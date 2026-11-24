@@ -1,0 +1,65 @@
+{
+  "name": "polymatica-ai",
+  "productName": "Polymatica AI",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Polymatica AI — Local-first macOS AI Workspace",
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.electron.json && tsc -b && vite build",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "preview": "vite preview",
+    "electron:dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on http://localhost:5174 && ELECTRON_START_URL=http://localhost:5174 sh electron/run-daedalus.sh .\"",
+    "electron:start": "npm run build && sh electron/run-daedalus.sh .",
+    "electron:pack": "npm run build && electron-builder --mac --dir"
+  },
+  "build": {
+    "appId": "com.polymatica.ai",
+    "productName": "Polymatica AI",
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "electron/ensure-dock-name.cjs",
+      "build/icon.png"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "target": [
+        "dir",
+        "dmg"
+      ]
+    }
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^1.2.12",
+    "@ai-sdk/google": "^1.2.18",
+    "@ai-sdk/openai": "^1.3.22",
+    "@blocknote/core": "^0.29.1",
+    "@blocknote/react": "^0.29.1",
+    "ai": "^4.3.16",
+    "chokidar": "^4.0.3",
+    "dotenv": "^16.5.0",
+    "lucide-react": "^0.468.0",
+    "pdfjs-dist": "^4.10.38",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.2.1",
+    "electron": "^41.2.1",
+    "electron-builder": "^26.8.1",
+    "tailwindcss": "^4.0.0",
+    "typescript": "~5.6.2",
+    "vite": "^6.0.1",
+    "wait-on": "^9.0.4"
+  }
+}

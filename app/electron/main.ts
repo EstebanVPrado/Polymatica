@@ -1,0 +1,659 @@
+import { app, BrowserWindow, clipboard, ipcMain, Menu, dialog, shell, globalShortcut } from 'electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import { IPC } from '../shared/ipc'
+import { ProjectStore, fileIdForRelative } from './project'
+import { clearActiveProject, forgetProject, projectSnapshot, rememberProject } from './catalog'
+import { ensureProjectScaffold } from './seed'
+import { configuredProviderIds, providersFromEnv, readEnvFile, writeEnvFile } from './env'
+import { runAgentCompletion } from './chat'
+import { buildReviewNote, persistLiteratureChat, suggestLiteratureSources } from './literature'
+import {
+  literatureScopePhrase,
+  literatureSearchQuery,
+  normalizeLiteratureScopes,
+} from '../shared/literatureFields'
+import type { ChatMessage, ChatQuote, LLMProviderConfig, ReferenceRecord, WorkspaceFile } from '../shared/types'
+import { NOTES_FOLDER, withClaimOnReferencesNote, createReferencesNote } from '../shared/types'
+import { serializeBlocksToMarkdown } from '../shared/markdown'
+import { parseMarkdownToBlocks } from '../shared/markdown'
+
+const isDev = !app.isPackaged && Boolean(process.env.ELECTRON_START_URL)
+const MODE_SWITCH_ACCELERATOR = 'CommandOrControl+Tab'
+let mainWindow: BrowserWindow | null = null
+let projectStore: ProjectStore
+let modeShortcutWanted = false
+
+function syncModeShortcut() {
+  // Command-Tab is the macOS app switcher, so the page never sees it.
+  // Hold the shortcut only while a chat screen wants it and this window is focused.
+  const focused = BrowserWindow.getFocusedWindow()
+  const shouldHold = modeShortcutWanted && focused != null && !focused.isDestroyed()
+  const registered = globalShortcut.isRegistered(MODE_SWITCH_ACCELERATOR)
+  if (shouldHold && !registered) {
+    globalShortcut.register(MODE_SWITCH_ACCELERATOR, () => {
+      const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+      if (!win || win.isDestroyed()) return
+      win.webContents.send(IPC.modeShortcut)
+    })
+    return
+  }
+  if (!shouldHold && registered) globalShortcut.unregister(MODE_SWITCH_ACCELERATOR)
+}
+
+function broadcastProject() {
+  const state = projectSnapshot()
+  mainWindow?.webContents.send(IPC.projectChanged, state)
+  if (projectStore.projectRoot) {
+    mainWindow?.webContents.send(IPC.filesChanged, projectStore.listFiles())
+  }
+}
+
+function sendNewFile(type: 'note' | 'chat') {
+  const target = BrowserWindow.getFocusedWindow() ?? mainWindow
+  if (!target || target.isDestroyed()) return
+  target.webContents.send(IPC.commandNewFile, type)
+}
+
+function sendCloseTab() {
+  const target = BrowserWindow.getFocusedWindow() ?? mainWindow
+  if (!target || target.isDestroyed()) return
+  target.webContents.send(IPC.commandCloseTab)
+}
+
+function createMenu() {
+  const isMac = process.platform === 'darwin'
+  const template = [
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { role: 'services' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit' },
+            ],
+          },
+        ]
+      : []),
+    {
+      label: 'File',
+      submenu: [
+        {
+          label: 'New Tab',
+          accelerator: 'CmdOrCtrl+T',
+          click: () => sendNewFile('note'),
+        },
+        {
+          label: 'New Note',
+          accelerator: 'CmdOrCtrl+N',
+          click: () => sendNewFile('note'),
+        },
+        {
+          label: 'New Chat',
+          accelerator: 'CmdOrCtrl+Shift+N',
+          click: () => sendNewFile('chat'),
+        },
+        { type: 'separator' },
+        {
+          label: 'Open Project…',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => pickProject(),
+        },
+        {
+          label: 'Close Project',
+          click: () => closeActiveProject(),
+        },
+        { type: 'separator' },
+        {
+          label: 'Close Tab',
+          accelerator: 'CmdOrCtrl+W',
+          click: () => sendCloseTab(),
+        },
+        ...(isMac ? [] : [{ role: 'quit' as const }]),
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'pasteAndMatchStyle' },
+        { role: 'delete' },
+        { type: 'separator' },
+        { role: 'selectAll' },
+      ],
+    },
+    { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }] },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
+  ]
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[])
+  )
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 920,
+    minHeight: 600,
+    title: 'Polymatica AI',
+    backgroundColor: '#ffffff',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 14, y: 13 },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  })
+
+  if (isDev && process.env.ELECTRON_START_URL) {
+    mainWindow.loadURL(process.env.ELECTRON_START_URL)
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'))
+  }
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+}
+
+async function openAndRemember(root: string) {
+  const resolved = path.resolve(root)
+  if (!fs.existsSync(resolved)) throw new Error('That folder is missing')
+  ensureProjectScaffold(resolved)
+  const opened = await projectStore.openProject(resolved, mainWindow)
+  rememberProject(resolved)
+  broadcastProject()
+  return opened
+}
+
+function closeActiveProject() {
+  projectStore.close()
+  clearActiveProject()
+  broadcastProject()
+}
+
+function dialogParent() {
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow ?? BrowserWindow.getAllWindows()[0]
+  win?.show()
+  win?.focus()
+  return win
+}
+
+async function showFolderDialog(options: Electron.OpenDialogOptions) {
+  const parent = dialogParent()
+  return parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options)
+}
+
+async function pickProject() {
+  const result = await showFolderDialog({
+    title: 'Open an existing folder',
+    message: 'Choose a workspace folder',
+    buttonLabel: 'Open',
+    properties: ['openDirectory'],
+    defaultPath: path.join(os.homedir(), 'Documents'),
+  })
+  if (result.canceled || !result.filePaths[0]) return null
+  return openAndRemember(result.filePaths[0])
+}
+
+async function chooseDirectory() {
+  const result = await showFolderDialog({
+    title: 'Choose where to create the workspace',
+    message: 'Choose a parent folder',
+    buttonLabel: 'Choose',
+    properties: ['openDirectory', 'createDirectory'],
+    defaultPath: path.join(os.homedir(), 'Documents'),
+  })
+  if (result.canceled || !result.filePaths[0]) return null
+  return result.filePaths[0]
+}
+
+function projectFolderName(name: string) {
+  const trimmed = name.trim()
+  if (!trimmed || trimmed === '.' || trimmed === '..' || trimmed.includes('..')) {
+    throw new Error('Name this workspace')
+  }
+  if (/[\\/]/.test(trimmed)) throw new Error('Use a name without folders')
+  return trimmed.replace(/:/g, '-')
+}
+
+function envPath(): string {
+  if (!projectStore.projectRoot) throw new Error('No project')
+  return path.join(projectStore.projectRoot, '.daedalus', '.env')
+}
+
+function workspacePath(): string {
+  if (!projectStore.projectRoot) throw new Error('No project')
+  return path.join(projectStore.projectRoot, '.daedalus', 'workspace.json')
+}
+
+// Menu bar and process name. The Dock label is the Polymatica AI.app bundle
+// launched by electron/run-daedalus.sh, not this call.
+app.setName('Polymatica AI')
+
+function dockIconPath() {
+  // Compiled main lives in dist-electron/electron; the PNG stays at app/build.
+  return path.join(__dirname, '..', '..', 'build', 'icon.png')
+}
+
+function applyDockIcon() {
+  // Packaged builds take the icon from electron-builder `mac.icon`.
+  // `electron .` is the Electron bundle, so the Dock needs this call.
+  if (app.isPackaged || process.platform !== 'darwin' || !app.dock) return
+  const iconPath = dockIconPath()
+  if (fs.existsSync(iconPath)) app.dock.setIcon(iconPath)
+}
+
+app.whenReady().then(async () => {
+  applyDockIcon()
+  projectStore = new ProjectStore(() => {
+    mainWindow?.webContents.send(IPC.filesChanged, projectStore.listFiles())
+  })
+  createMenu()
+  createWindow()
+  registerIpc()
+
+  app.on('browser-window-focus', syncModeShortcut)
+  app.on('browser-window-blur', syncModeShortcut)
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll()
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
+
+function registerIpc() {
+  ipcMain.handle(IPC.windowToggleMaximize, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+  })
+
+  ipcMain.handle(IPC.editClipboardRead, () => clipboard.readText())
+  ipcMain.handle(IPC.editClipboardWrite, (_event, text: string) => {
+    clipboard.writeText(typeof text === 'string' ? text : '')
+  })
+
+  ipcMain.on(IPC.modeShortcutSet, (_e, enabled: boolean) => {
+    modeShortcutWanted = Boolean(enabled)
+    syncModeShortcut()
+  })
+
+  ipcMain.handle(IPC.projectGetState, () => projectSnapshot())
+
+  ipcMain.handle(IPC.projectOpen, async (_e, root?: string) => {
+    if (!root) throw new Error('Choose a workspace folder')
+    return openAndRemember(root)
+  })
+
+  ipcMain.handle(IPC.projectCreate, async (_e, name: string, directory: string, emoji?: string) => {
+    const folderName = projectFolderName(name || '')
+    if (!directory || !fs.existsSync(directory)) throw new Error('Choose a folder for the workspace')
+    const root = path.join(directory, folderName)
+    fs.mkdirSync(root, { recursive: true })
+    const icon = typeof emoji === 'string' ? emoji.trim() : ''
+    ensureProjectScaffold(root, {
+      name: name.trim(),
+      ...(icon ? { emoji: icon } : {}),
+    })
+    return openAndRemember(root)
+  })
+
+  ipcMain.handle(IPC.projectPick, () => pickProject())
+
+  ipcMain.handle(IPC.projectChooseDirectory, () => chooseDirectory())
+
+  ipcMain.handle(IPC.projectClose, () => {
+    closeActiveProject()
+    return projectSnapshot()
+  })
+
+  ipcMain.handle(IPC.projectForget, (_e, root: string) => {
+    const wasActive = forgetProject(root)
+    if (wasActive) projectStore.close()
+    broadcastProject()
+    return projectSnapshot()
+  })
+
+  ipcMain.handle(IPC.filesList, () => projectStore.listFiles())
+
+  ipcMain.handle(IPC.fileReadPlain, (_e, fileId: string) =>
+    projectStore.readPlain(fileId)
+  )
+
+  ipcMain.handle(IPC.fileWritePlain, (_e, fileId: string, text: string) => {
+    projectStore.writePlain(fileId, text)
+    return projectStore.listFiles()
+  })
+
+  ipcMain.handle(IPC.fileWriteNote, (_e, fileId: string, file: WorkspaceFile) => {
+    const abs = projectStore.resolve(fileId)
+    projectStore.expectOwnWrite(abs)
+    fs.writeFileSync(abs, serializeBlocksToMarkdown(file))
+    return projectStore.fileEntry(
+      path.relative(projectStore.projectRoot!, abs).split(path.sep).join('/'),
+      abs,
+      Date.now()
+    )
+  })
+
+  ipcMain.handle(IPC.fileWriteChat, (_e, fileId: string, payload: Record<string, unknown>) => {
+    const abs = projectStore.resolve(fileId)
+    fs.writeFileSync(abs, JSON.stringify(payload, null, 2) + '\n')
+    return projectStore.listFiles()
+  })
+
+  ipcMain.handle(
+    IPC.fileCreate,
+    (_e, type: 'note' | 'chat', name: string, folder?: string) =>
+      projectStore.createFile(type, name, folder)
+  )
+
+  ipcMain.handle(IPC.fileCreateFolder, (_e, name: string, parent?: string) =>
+    projectStore.createFolder(name, parent)
+  )
+
+  ipcMain.handle(IPC.fileCreateProject, (_e, name: string) => projectStore.createUserProject(name))
+
+  ipcMain.handle(IPC.fileRenameProject, (_e, fileId: string, name: string) =>
+    projectStore.renameUserProject(fileId, name)
+  )
+
+  ipcMain.handle(IPC.fileMove, (_e, fileId: string, destFolder: string) =>
+    projectStore.moveFile(fileId, destFolder)
+  )
+
+  ipcMain.handle(IPC.fileImport, async (_e, kind: 'file' | 'folder', parent?: string) => {
+    const properties: Electron.OpenDialogOptions['properties'] =
+      kind === 'folder' ? ['openDirectory'] : ['openFile', 'multiSelections']
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, { properties })
+      : await dialog.showOpenDialog({ properties })
+    if (result.canceled || result.filePaths.length === 0) return projectStore.listFiles()
+    return projectStore.importInto(result.filePaths, typeof parent === 'string' ? parent : '')
+  })
+
+  ipcMain.handle(IPC.filePreview, (_e, fileId: string) => projectStore.preview(fileId))
+
+  ipcMain.handle(IPC.fileReadBytes, (_e, fileId: string) => projectStore.readBytes(fileId))
+
+  ipcMain.handle(IPC.fileReveal, (_e, fileId: string) => {
+    shell.showItemInFolder(projectStore.resolve(fileId))
+  })
+
+  ipcMain.handle(IPC.fileDelete, (_e, fileId: string) => {
+    projectStore.deleteFile(fileId)
+    return projectStore.listFiles()
+  })
+
+  ipcMain.handle(IPC.fileRename, (_e, fileId: string, newName: string) =>
+    projectStore.renameFile(fileId, newName)
+  )
+
+  ipcMain.handle(IPC.fileDuplicate, (_e, fileId: string, newName: string) =>
+    projectStore.duplicateFile(fileId, newName)
+  )
+
+  ipcMain.handle(IPC.envReadFull, () => {
+    return { text: readEnvFile(envPath()), providers: providersFromEnv(envPath()) }
+  })
+
+  ipcMain.handle(IPC.envWrite, (_e, patch: Record<string, string>) => {
+    writeEnvFile(envPath(), patch)
+    return { providers: providersFromEnv(envPath()), configured: configuredProviderIds(envPath()) }
+  })
+
+  ipcMain.handle(IPC.envProviderStatus, () => configuredProviderIds(envPath()))
+
+  ipcMain.handle(IPC.sessionGet, () => {
+    const p = path.join(app.getPath('userData'), 'session.json')
+    if (!fs.existsSync(p)) return null
+    try {
+      return JSON.parse(fs.readFileSync(p, 'utf8')) as { email: string }
+    } catch {
+      return null
+    }
+  })
+
+  ipcMain.handle(IPC.sessionSet, (_e, email: string | null) => {
+    const p = path.join(app.getPath('userData'), 'session.json')
+    if (!email) {
+      if (fs.existsSync(p)) fs.unlinkSync(p)
+      return
+    }
+    fs.writeFileSync(p, JSON.stringify({ email }))
+  })
+
+  ipcMain.handle(
+    IPC.chatSend,
+    async (
+      _e,
+      payload: {
+        chatId: string
+        mode: 'agent' | 'literature' | 'polymath'
+        userText: string
+        modelId: string
+        contextSummary?: string
+        contextNoteIds?: string[]
+        attachments?: ChatMessage['attachments']
+        quotes?: ChatQuote[]
+        literatureAction?: 'message' | 'approve'
+        approvedSourceIds?: string[]
+        rewindBeforeMessageId?: string
+        literatureScopes?: {
+          fieldId: string
+          subfieldId: string
+          fieldLabel?: string
+          subfieldLabel?: string
+        }[]
+      }
+    ) => {
+      const chatAbs = projectStore.resolve(payload.chatId)
+      const bundle = JSON.parse(fs.readFileSync(chatAbs, 'utf8')) as Record<string, unknown>
+      const messages = (bundle.messages as ChatMessage[]) ?? []
+      if (payload.rewindBeforeMessageId && payload.literatureAction !== 'approve') {
+        const index = messages.findIndex((message) => message.id === payload.rewindBeforeMessageId)
+        if (index >= 0) {
+          messages.splice(index)
+          bundle.messages = messages
+          if (payload.mode === 'literature') {
+            const previous = bundle.literature as { scopes?: unknown } | undefined
+            bundle.literature = {
+              phase: 'idle',
+              researchQuestion: '',
+              pendingSources: [],
+              approvedSources: [],
+              scopes: normalizeLiteratureScopes(previous?.scopes),
+            }
+          }
+          projectStore.expectOwnWrite(chatAbs)
+          fs.writeFileSync(chatAbs, JSON.stringify(bundle, null, 2) + '\n')
+        }
+      }
+      const workspace = JSON.parse(fs.readFileSync(workspacePath(), 'utf8')) as {
+        contactEmail?: string
+      }
+      const mailto = workspace.contactEmail || 'researcher@example.com'
+
+      if (payload.mode === 'literature') {
+        const lit = (bundle.literature as Record<string, unknown>) ?? {}
+        const phase = (lit.phase as string) || 'idle'
+
+        const scopes = normalizeLiteratureScopes(
+          payload.literatureAction === 'approve'
+            ? lit.scopes
+            : payload.literatureScopes ?? lit.scopes
+        )
+
+        if (payload.literatureAction === 'approve') {
+          const pending = (lit.pendingSources as Array<{ id: string; selected: boolean }>) ?? []
+          const approved = pending.filter((s) => s.selected)
+          lit.phase = 'searching'
+          lit.scopes = scopes
+          persistLiteratureChat(chatAbs, { literature: lit })
+          const question = (lit.researchQuestion as string) || 'Research question'
+          const sources = approved as import('../shared/types').LiteratureSource[]
+          const { relPath, title } = await buildReviewNote(
+            projectStore.projectRoot!,
+            question,
+            sources,
+            envPath(),
+            scopes
+          )
+          const files = projectStore.listFiles()
+          const noteFile = files.find((f) => f.name === title)
+          const completion: ChatMessage = {
+            id: `a-lit-${Date.now()}`,
+            role: 'assistant',
+            timestamp: 'Just now',
+            content: `I saved the literature review in ${title}.`,
+            literatureKind: 'literature_complete',
+            createdFileId: noteFile?.id,
+          }
+          messages.push(completion)
+          lit.phase = 'complete'
+          lit.linkedReviewNoteId = noteFile?.id
+          persistLiteratureChat(chatAbs, { messages, literature: lit })
+          return { files: projectStore.listFiles(), noteId: noteFile?.id }
+        }
+
+        const userMsg: ChatMessage = {
+          id: `u-${Date.now()}`,
+          role: 'user',
+          content: payload.userText,
+          timestamp: 'Just now',
+          contextRefs: payload.contextNoteIds?.length ? payload.contextNoteIds : undefined,
+          attachments: payload.attachments?.length ? payload.attachments : undefined,
+          quotes: payload.quotes?.length ? payload.quotes : undefined,
+        }
+        messages.push(userMsg)
+
+        if (phase === 'idle' || phase === 'complete') {
+          const quoteText = (payload.quotes ?? [])
+            .map((quote) => quote.text.trim())
+            .filter(Boolean)
+            .join('\n\n')
+          const asked = payload.userText.trim()
+          const pending = await suggestLiteratureSources(
+            literatureSearchQuery([asked, quoteText].filter(Boolean).join('\n\n'), scopes),
+            mailto
+          )
+          const fields = literatureScopePhrase(scopes)
+          const suggest: ChatMessage = {
+            id: `a-suggest-${Date.now()}`,
+            role: 'assistant',
+            timestamp: 'Just now',
+            content: fields
+              ? `I picked candidate papers in ${fields}. Adjust the checklist, then **Approve & run search**.`
+              : 'I picked candidate papers for your question. Adjust the checklist, then **Approve & run search**.',
+            literatureKind: 'source_suggestions',
+          }
+          messages.push(suggest)
+          persistLiteratureChat(chatAbs, {
+            messages,
+            chatMode: 'literature',
+            literature: {
+              phase: 'awaiting_approval',
+              researchQuestion: asked || quoteText,
+              pendingSources: pending,
+              approvedSources: [],
+              scopes,
+            },
+          })
+          return { files: projectStore.listFiles() }
+        }
+
+        persistLiteratureChat(chatAbs, { messages })
+        return { files: projectStore.listFiles() }
+      }
+
+      await runAgentCompletion({
+        envPath: envPath(),
+        chatAbs,
+        chatId: payload.chatId,
+        modelId: payload.modelId,
+        userText: payload.userText,
+        contextSummary: payload.contextSummary ?? '',
+        mode: payload.mode === 'polymath' ? 'polymath' : 'agent',
+        contextNoteIds: payload.contextNoteIds,
+        attachments: payload.attachments,
+        quotes: payload.quotes,
+        push: ({ chatId, chunk, done, error }) => {
+          mainWindow?.webContents.send(IPC.chatStream, { chatId, chunk, done, error })
+        },
+      })
+      return { files: projectStore.listFiles() }
+    }
+  )
+
+  ipcMain.handle(
+    IPC.chatLiteratureToggle,
+    (_e, chatId: string, sourceId: string) => {
+      const chatAbs = projectStore.resolve(chatId)
+      const bundle = JSON.parse(fs.readFileSync(chatAbs, 'utf8')) as Record<string, unknown>
+      const lit = bundle.literature as Record<string, unknown>
+      if (!lit?.pendingSources) return
+      lit.pendingSources = (lit.pendingSources as Array<{ id: string; selected: boolean }>).map(
+        (s) => (s.id === sourceId ? { ...s, selected: !s.selected } : s)
+      )
+      persistLiteratureChat(chatAbs, { literature: lit })
+      return projectStore.listFiles()
+    }
+  )
+
+  ipcMain.handle(IPC.refsSaveClaim, (_e, row: ReferenceRecord, reviewNoteId?: string) => {
+    const refPath = path.join(projectStore.projectRoot!, NOTES_FOLDER, 'references.md')
+    let file: WorkspaceFile
+    if (!fs.existsSync(refPath)) {
+      file = createReferencesNote([{ ...row, lit_review_note_id: reviewNoteId }])
+      fs.mkdirSync(path.dirname(refPath), { recursive: true })
+      fs.writeFileSync(refPath, serializeBlocksToMarkdown(file))
+      return projectStore.listFiles()
+    }
+    const md = fs.readFileSync(refPath, 'utf8')
+    const blocks = parseMarkdownToBlocks(md)
+    const id = fileIdForRelative(path.join(NOTES_FOLDER, 'references.md'))
+    file = {
+      id,
+      name: 'references.md',
+      folder: NOTES_FOLDER,
+      type: 'note',
+      extension: '.md',
+      icon: '📎',
+      updatedAt: 'Just now',
+      localPath: refPath,
+      blocks,
+    }
+    file = withClaimOnReferencesNote(file, { ...row, lit_review_note_id: reviewNoteId })
+    fs.writeFileSync(refPath, serializeBlocksToMarkdown(file))
+    return projectStore.listFiles()
+  })
+}

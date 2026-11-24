@@ -1,0 +1,27 @@
+{
+  "schema": "daedalus.chat.v1",
+  "file": "AI Thread 4.json",
+  "selectedModel": "anthropic/claude-sonnet-4-6",
+  "chatMode": "literature",
+  "literature": {
+    "phase": "idle",
+    "researchQuestion": "",
+    "pendingSources": [],
+    "approvedSources": []
+  },
+  "messages": [
+    {
+      "id": "u-1795506774003",
+      "role": "user",
+      "content": "Hi",
+      "timestamp": "Just now"
+    },
+    {
+      "id": "a-1795506775450",
+      "role": "assistant",
+      "model": "anthropic/claude-sonnet-4-6",
+      "content": "Hi! I'm Polymatica AI, your research assistant. How can I help you today?",
+      "timestamp": "Just now"
+    }
+  ]
+}

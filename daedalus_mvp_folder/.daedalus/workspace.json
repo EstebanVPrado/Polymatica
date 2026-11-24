@@ -1,0 +1,22 @@
+{
+  "schema": "daedalus.workspace.v1",
+  "activeId": "esteban-inc",
+  "workspaces": [
+    {
+      "id": "esteban-inc",
+      "name": "Esteban Inc. OG",
+      "emoji": "🚀",
+      "initial": "E"
+    }
+  ],
+  "contactEmail": "researcher@example.com",
+  "sidebar": {
+    "moduleOrder": [
+      "projects",
+      "files",
+      "notes",
+      "chat"
+    ],
+    "showFileSystem": true
+  }
+}

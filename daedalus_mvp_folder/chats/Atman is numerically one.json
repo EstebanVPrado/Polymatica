@@ -1,0 +1,178 @@
+{
+  "schema": "daedalus.chat.v1",
+  "file": "Atman is numerically one.json",
+  "updatedAt": "Today",
+  "selectedModel": "anthropic/claude-3-7-sonnet-latest",
+  "chatMode": "literature",
+  "literature": {
+    "phase": "complete",
+    "researchQuestion": "According to Advaita Vedanta, why is the Atman Self numerically one and not many?",
+    "pendingSources": [
+      {
+        "id": "src-atman-gaudapada",
+        "title": "Māṇḍūkya Kārikā 3.3–3.6",
+        "url": "https://www.wisdomlib.org/hinduism/book/mandukya-upanishad-karika-bhashya/d/doc143676.html",
+        "kind": "web",
+        "authors": "Gauḍapāda",
+        "year": "c. 6th century CE",
+        "abstract": "Many jīvas are one Ātman delimited by adjuncts, as pots seem to divide one space.",
+        "selected": true
+      },
+      {
+        "id": "src-atman-bs243",
+        "title": "Brahma-sūtra-bhāṣya II.3.43",
+        "url": "https://www.wisdomlib.org/hinduism/book/brahma-sutras-thibaut/d/doc63940.html",
+        "kind": "web",
+        "authors": "Śaṅkara",
+        "year": "c. 8th century CE",
+        "abstract": "The jīva is a part only as it were, because a partless Self cannot be numerically many.",
+        "selected": true
+      },
+      {
+        "id": "src-atman-chu621",
+        "title": "Chāndogya Upaniṣad 6.2.1, with Śaṅkara’s bhāṣya",
+        "url": "https://www.wisdomlib.org/hinduism/book/chandogya-upanishad-english/d/doc239260.html",
+        "kind": "web",
+        "authors": "Chāndogya Upaniṣad; Śaṅkara (bhāṣya)",
+        "year": "c. 7th–6th century BCE",
+        "abstract": "Ekam eva denies another of the same kind; advitīyam denies a second of a different kind.",
+        "selected": true
+      },
+      {
+        "id": "src-atman-bu4515",
+        "title": "Bṛhadāraṇyaka Upaniṣad 4.5.15",
+        "url": "https://upanishads.org.in/u/brihadaranyaka/p/4.5.15",
+        "kind": "web",
+        "authors": "Bṛhadāraṇyaka Upaniṣad (Yājñavalkya)",
+        "year": "c. 8th–7th century BCE",
+        "abstract": "Where all is the Self alone, there is no second who could be counted as another self.",
+        "selected": true
+      },
+      {
+        "id": "src-atman-bu1410",
+        "title": "Bṛhadāraṇyaka Upaniṣad 1.4.10",
+        "kind": "web",
+        "authors": "Bṛhadāraṇyaka Upaniṣad",
+        "year": "c. 8th–7th century BCE",
+        "abstract": "In the beginning this was Brahman alone; aham brahmāsmi.",
+        "selected": false
+      },
+      {
+        "id": "src-atman-mand7",
+        "title": "Māṇḍūkya Upaniṣad 7",
+        "kind": "web",
+        "authors": "Māṇḍūkya Upaniṣad",
+        "year": "c. 6th–1st century BCE",
+        "abstract": "Turīya, the non-dual fourth, is not one among many states.",
+        "selected": false
+      },
+      {
+        "id": "src-atman-chu614",
+        "title": "Chāndogya Upaniṣad 6.1.4",
+        "kind": "web",
+        "authors": "Chāndogya Upaniṣad",
+        "year": "c. 7th–6th century BCE",
+        "abstract": "By one lump of clay every clay thing is known; modification is only a name.",
+        "selected": false
+      },
+      {
+        "id": "src-atman-gita132",
+        "title": "Bhagavad Gītā 13.2, with Śaṅkara’s bhāṣya",
+        "kind": "web",
+        "authors": "Bhagavad Gītā; Śaṅkara (bhāṣya)",
+        "year": "c. 8th century CE",
+        "abstract": "The knower of the field in all fields is one.",
+        "selected": false
+      },
+      {
+        "id": "src-atman-ait111",
+        "title": "Aitareya Upaniṣad 1.1.1",
+        "kind": "web",
+        "authors": "Aitareya Upaniṣad",
+        "year": "c. 8th–6th century BCE",
+        "abstract": "In the beginning this was the Self, one only.",
+        "selected": false
+      },
+      {
+        "id": "src-atman-katha",
+        "title": "Kaṭha Upaniṣad 2.2.12",
+        "kind": "web",
+        "authors": "Kaṭha Upaniṣad",
+        "year": "c. 5th century BCE",
+        "abstract": "One controller, the inner self of all beings.",
+        "selected": false
+      }
+    ],
+    "approvedSources": [
+      {
+        "id": "src-atman-gaudapada",
+        "title": "Māṇḍūkya Kārikā 3.3–3.6",
+        "url": "https://www.wisdomlib.org/hinduism/book/mandukya-upanishad-karika-bhashya/d/doc143676.html",
+        "kind": "web",
+        "authors": "Gauḍapāda",
+        "year": "c. 6th century CE",
+        "abstract": "Many jīvas are one Ātman delimited by adjuncts, as pots seem to divide one space.",
+        "selected": true
+      },
+      {
+        "id": "src-atman-bs243",
+        "title": "Brahma-sūtra-bhāṣya II.3.43",
+        "url": "https://www.wisdomlib.org/hinduism/book/brahma-sutras-thibaut/d/doc63940.html",
+        "kind": "web",
+        "authors": "Śaṅkara",
+        "year": "c. 8th century CE",
+        "abstract": "The jīva is a part only as it were, because a partless Self cannot be numerically many.",
+        "selected": true
+      },
+      {
+        "id": "src-atman-chu621",
+        "title": "Chāndogya Upaniṣad 6.2.1, with Śaṅkara’s bhāṣya",
+        "url": "https://www.wisdomlib.org/hinduism/book/chandogya-upanishad-english/d/doc239260.html",
+        "kind": "web",
+        "authors": "Chāndogya Upaniṣad; Śaṅkara (bhāṣya)",
+        "year": "c. 7th–6th century BCE",
+        "abstract": "Ekam eva denies another of the same kind; advitīyam denies a second of a different kind.",
+        "selected": true
+      },
+      {
+        "id": "src-atman-bu4515",
+        "title": "Bṛhadāraṇyaka Upaniṣad 4.5.15",
+        "url": "https://upanishads.org.in/u/brihadaranyaka/p/4.5.15",
+        "kind": "web",
+        "authors": "Bṛhadāraṇyaka Upaniṣad (Yājñavalkya)",
+        "year": "c. 8th–7th century BCE",
+        "abstract": "Where all is the Self alone, there is no second who could be counted as another self.",
+        "selected": true
+      }
+    ],
+    "linkedReviewNoteId": "file-notes-Literature_Review___Atman_is_one.md"
+  },
+  "messages": [
+    {
+      "id": "atman-msg-user",
+      "role": "user",
+      "content": "According to Advaita Vedanta, why is the Atman Self numerically one and not many?",
+      "timestamp": "Today"
+    },
+    {
+      "id": "atman-msg-sources",
+      "role": "assistant",
+      "timestamp": "Today",
+      "content": "Here are ten sources that speak to numerical oneness of the Self. Tell me which to keep.\n\n1. Gauḍapāda, Māṇḍūkya Kārikā 3.3–3.6 — many jīvas are one Ātman, as pots seem to divide one space\n2. Śaṅkara, Brahma-sūtra-bhāṣya II.3.43 — the jīva is a “part” only as it were, because a partless Self cannot be many\n3. Chāndogya Upaniṣad 6.2.1, with Śaṅkara — ekam eva advitīyam, one only, without a second\n4. Bṛhadāraṇyaka Upaniṣad 4.5.15 — where all is the Self, there is no second who could be counted\n5. Bṛhadāraṇyaka Upaniṣad 1.4.10 — in the beginning this was Brahman alone\n6. Māṇḍūkya Upaniṣad 7 — turīya, the non-dual fourth, is not one state among many\n7. Chāndogya Upaniṣad 6.1.4 — by one lump of clay every clay thing is known; difference is only a name\n8. Bhagavad Gītā 13.2, with Śaṅkara — the knower of the field in all fields is one\n9. Aitareya Upaniṣad 1.1.1 — in the beginning this was the Self, one only\n10. Kaṭha Upaniṣad 2.2.12 — one controller, the inner self of all beings"
+    },
+    {
+      "id": "atman-msg-accept",
+      "role": "user",
+      "content": "Use only these four:\n\n1. Gauḍapāda, Māṇḍūkya Kārikā 3.3–3.6\n2. Śaṅkara, Brahma-sūtra-bhāṣya II.3.43\n3. Chāndogya Upaniṣad 6.2.1, with Śaṅkara\n4. Bṛhadāraṇyaka Upaniṣad 4.5.15",
+      "timestamp": "Today"
+    },
+    {
+      "id": "atman-msg-done",
+      "role": "assistant",
+      "timestamp": "Today",
+      "literatureKind": "literature_complete",
+      "createdFileId": "file-notes-Literature_Review___Atman_is_one.md",
+      "content": "I saved the literature review from those four sources in Literature Review — Atman is one.md."
+    }
+  ]
+}

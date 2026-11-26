@@ -4,13 +4,23 @@ export type BlockType =
   | 'h3'
   | 'paragraph'
   | 'bullet'
+  | 'numbered'
   | 'todo'
+  | 'toggle'
+  | 'quote'
   | 'callout'
   | 'code'
   | 'divider'
+  | 'image'
+  | 'file'
+  | 'bookmark'
+  | 'table'
+  | 'columnList'
+  | 'column'
   | 'paperCard'
   | 'referencesTable'
-  | 'pageLink';
+  | 'pageLink'
+  | 'page';
 
 export type SourceKind = 'local' | 'url' | 'web';
 
@@ -29,8 +39,28 @@ export interface NoteBlock {
   sourceKind?: SourceKind;
   sourceId?: string;
   records?: ReferenceRecord[];
-  linkKind?: 'note' | 'chat';
+  linkKind?: 'note' | 'chat' | 'file';
   linkTargetId?: string;
+  /** Nested blocks (lists, toggles, columns). */
+  children?: NoteBlock[];
+  /** Toggle list expanded state. */
+  toggleOpen?: boolean;
+  /** Block background / text tint token. */
+  color?: string;
+  /** Workspace-relative asset path or URL for image/file blocks. */
+  assetPath?: string;
+  /** Display width in pixels for image blocks. */
+  imageWidth?: number;
+  /** Horizontal alignment for image blocks. */
+  imageAlign?: 'left' | 'center' | 'full';
+  /** Simple table cells row-major. */
+  tableCells?: string[][];
+  /** Column width fraction for column blocks. */
+  widthFraction?: number;
+  /** 1-based index for numbered list items. */
+  listIndex?: number;
+  /** Nesting depth for flat block lists (0 = root). */
+  depth?: number;
 }
 
 export type ChatMode = 'agent' | 'literature' | 'polymath';
@@ -103,12 +133,140 @@ export interface ChatAttachment {
   previewUrl?: string;
 }
 
-/** A passage pinned to a prompt. Shown as a card; the model receives it as labeled context. */
+/** A passage pinned to a prompt. The model receives it as labeled context. */
 export interface ChatQuote {
   id: string;
   text: string;
   sourceName: string;
   fileId?: string;
+  /** Document text represented by an attachment chip, not a quote card. */
+  fileContext?: boolean;
+  /** Highlight shown as an @ pill instead of a quote card. */
+  mention?: boolean;
+  /** 1-based line in the note body, or on the PDF page. */
+  startLine?: number;
+  endLine?: number;
+  /** PDF page the highlight starts on. */
+  page?: number;
+  /** PDF page the highlight ends on, when it crosses a page. */
+  endPage?: number;
+}
+
+/** Highlighted text sent from a PDF or a note, with where it sits in the file. */
+export interface ChatSelectionRef {
+  text: string;
+  startLine?: number;
+  endLine?: number;
+  page?: number;
+  endPage?: number;
+  /** Full note body, when the highlight comes from a note. Lines are counted in this text. */
+  documentText?: string;
+}
+
+function quoteWhere(quote: ChatQuote): string {
+  const where: string[] = [];
+  if (quote.page) {
+    where.push(
+      quote.endPage && quote.endPage !== quote.page
+        ? `pages ${quote.page}–${quote.endPage}`
+        : `page ${quote.page}`
+    );
+  }
+  if (quote.startLine) {
+    where.push(
+      quote.endLine && quote.endLine !== quote.startLine
+        ? `lines ${quote.startLine}–${quote.endLine}`
+        : `line ${quote.startLine}`
+    );
+  }
+  return where.join(', ');
+}
+
+const QUOTE_TOKEN_EDGE = '\uE000';
+const QUOTE_TOKEN_RE = /\uE000([^\uE000]+)\uE000/g;
+
+/** Hidden marker that holds a quote chip inside composer text. */
+export function quoteToken(id: string): string {
+  return `${QUOTE_TOKEN_EDGE}${id}${QUOTE_TOKEN_EDGE}`;
+}
+
+export function composerParts(
+  value: string
+): Array<{ type: 'text'; text: string } | { type: 'quote'; id: string }> {
+  const parts: Array<{ type: 'text'; text: string } | { type: 'quote'; id: string }> = [];
+  const re = new RegExp(QUOTE_TOKEN_RE.source, 'g');
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(value))) {
+    if (match.index > last) parts.push({ type: 'text', text: value.slice(last, match.index) });
+    parts.push({ type: 'quote', id: match[1] });
+    last = match.index + match[0].length;
+  }
+  if (last < value.length) parts.push({ type: 'text', text: value.slice(last) });
+  return parts;
+}
+
+/** Drop a quote chip into the composer text and leave the caret after it. */
+export function insertQuoteToken(
+  value: string,
+  id: string,
+  caret: number
+): { value: string; caret: number } {
+  const token = quoteToken(id);
+  const existing = value.indexOf(token);
+  if (existing >= 0) return { value, caret: existing + token.length };
+  const at = Math.max(0, Math.min(caret, value.length));
+  const before = value.slice(0, at);
+  const after = value.slice(at);
+  const padBefore = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+  const padAfter = after.length === 0 || !/^\s/.test(after) ? ' ' : '';
+  const next = before + padBefore + token + padAfter + after;
+  return {
+    value: next,
+    caret: before.length + padBefore.length + token.length + padAfter.length,
+  };
+}
+
+export function removeQuoteToken(value: string, id: string): string {
+  return value.replace(quoteToken(id), '');
+}
+
+export function composerIsBlank(value: string): boolean {
+  return !value.includes(QUOTE_TOKEN_EDGE) && value.trim().length === 0;
+}
+
+/** `@name:12-18` or `@name:p2:12-18`, the label on a composer mention pill. */
+export function quoteMentionParts(quote: ChatQuote): { name: string; location: string } {
+  const name = quote.sourceName.replace(/\.md$/i, '').trim() || 'File';
+  const line =
+    quote.startLine == null
+      ? ''
+      : quote.endLine && quote.endLine !== quote.startLine
+        ? `${quote.startLine}-${quote.endLine}`
+        : `${quote.startLine}`;
+  let location = line;
+  if (quote.page) {
+    const page =
+      quote.endPage && quote.endPage !== quote.page
+        ? `p${quote.page}-p${quote.endPage}`
+        : `p${quote.page}`;
+    location = line ? `${page}:${line}` : page;
+  }
+  return { name, location };
+}
+
+export function quoteChipLabel(quote: ChatQuote): string {
+  const { name, location } = quoteMentionParts(quote);
+  return location ? `${name}:${location}` : name;
+}
+
+/** Turn inline quote markers into `@file:lines` for the model and the clipboard. */
+export function expandQuoteTokens(content: string, quotes?: ChatQuote[]): string {
+  const byId = new Map((quotes ?? []).map((quote) => [quote.id, quote]));
+  return content.replace(new RegExp(QUOTE_TOKEN_RE.source, 'g'), (_match, id: string) => {
+    const quote = byId.get(id);
+    return quote ? `@${quoteChipLabel(quote)}` : '';
+  });
 }
 
 /** User words plus any pinned passages, in the form the model should read. */
@@ -117,11 +275,15 @@ export function promptTextForModel(content: string, quotes?: ChatQuote[]): strin
     .map((quote) => {
       const body = quote.text.trim();
       if (!body) return '';
+      if (quote.fileContext) return body;
       const source = quote.sourceName.trim() || 'a document';
-      return `Quoted from ${source}:\n${body}`;
+      const where = quoteWhere(quote);
+      if (!where) return `Quoted from ${source}:\n${body}`;
+      const scope = quote.page || !quote.startLine ? '' : ' of the note';
+      return `Quoted from ${source}, ${where}${scope}:\n${body}`;
     })
     .filter(Boolean);
-  const question = content.trim();
+  const question = expandQuoteTokens(content, quotes).trim();
   if (blocks.length === 0) return question;
   if (!question) return blocks.join('\n\n');
   return `${blocks.join('\n\n')}\n\n${question}`;
@@ -169,6 +331,13 @@ export function parseChatDropPayload(raw: string): ChatDropPayload | null {
 
 export type LiteratureMessageKind = 'source_suggestions' | 'searching' | 'literature_complete';
 
+export interface ChatMessageUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  costUsd?: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -177,6 +346,7 @@ export interface ChatMessage {
   model?: string;
   tokens?: number;
   cost?: string;
+  usage?: ChatMessageUsage;
   contextRefs?: string[]; // IDs of files referenced with @
   attachments?: ChatAttachment[];
   /** Passages pinned from a document. Displayed as cards, separate from content. */
@@ -198,6 +368,13 @@ export interface WorkspaceFile {
   localPath: string;
   // For notes (.md)
   blocks?: NoteBlock[];
+  cover?: string;
+  /** Row tint in sidebar / page chrome. */
+  color?: string;
+  /** Sibling sort order in the Notes tree. */
+  order?: number;
+  /** Workspace-relative project folder, e.g. `projects/literature_review`. */
+  project?: string;
   // For chats (.json)
   messages?: ChatMessage[];
   selectedModel?: string;
@@ -218,12 +395,44 @@ export const DAEDALUS_FOLDER = '.daedalus';
 export const NOTES_FOLDER = 'notes';
 export const CHATS_FOLDER = 'chats';
 export const REFS_FOLDER = 'refs';
+/** User folders and imported files. Notes and chats stay in their own folders. */
+export const FILES_FOLDER = 'files';
+/** Tag map for the Files library, stored at `.daedalus/files.json`. */
+export const FILES_INDEX = 'files.json';
+export const FILES_INDEX_SCHEMA = 'daedalus.files.v1';
 /** Every user project lives under this folder, as `projects/<slug>`. */
 export const PROJECTS_FOLDER = 'projects';
+
+/** Tab id prefix for an in-workspace project home tab (`project:projects/<slug>`). */
+export const USER_PROJECT_TAB_PREFIX = 'project:';
+
+export function userProjectTabId(projectFolder: string): string {
+  return `${USER_PROJECT_TAB_PREFIX}${projectFolder}`;
+}
+
+export function isUserProjectTab(tabId: string | null | undefined): boolean {
+  return (
+    typeof tabId === 'string' &&
+    tabId.startsWith(USER_PROJECT_TAB_PREFIX) &&
+    tabId.length > USER_PROJECT_TAB_PREFIX.length
+  );
+}
+
+export function parseUserProjectTabId(tabId: string): string | null {
+  if (!isUserProjectTab(tabId)) return null;
+  return tabId.slice(USER_PROJECT_TAB_PREFIX.length);
+}
 
 /** Hidden marker inside a user project folder. Its `name` is the label shown in the sidebar. */
 export const PROJECT_MARKER = '.project.json';
 export const PROJECT_MARKER_SCHEMA = 'daedalus.project.v1';
+
+/** In-memory note or chat. It is not a file until the user writes or sends. */
+export const DRAFT_FILE_PREFIX = '__draft__:';
+
+export function isDraftFileId(id: string | null | undefined): boolean {
+  return typeof id === 'string' && id.startsWith(DRAFT_FILE_PREFIX);
+}
 
 /** Stable id for a workspace-relative path. Slashes become hyphens. */
 export function fileIdForRelative(rel: string): string {
@@ -239,6 +448,34 @@ export function fileIdForRelative(rel: string): string {
 
 export function relativePathOf(file: { folder: string; name: string }): string {
   return file.folder ? `${file.folder}/${file.name}` : file.name;
+}
+
+/** A path inside the Files library, such as `files/papers/notes.pdf`. */
+export function isLibraryRel(rel: string): boolean {
+  const normalized = rel.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  return normalized === FILES_FOLDER || normalized.startsWith(`${FILES_FOLDER}/`);
+}
+
+/**
+ * Project folder for a library path.
+ * A tag on a folder applies to everything inside it.
+ * An empty-string tag means that path is explicitly untagged.
+ */
+export function libraryProjectForPath(
+  rel: string,
+  tags: Record<string, string>
+): string | null {
+  let current = rel.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  while (current.startsWith(`${FILES_FOLDER}/`)) {
+    if (Object.prototype.hasOwnProperty.call(tags, current)) {
+      const value = tags[current];
+      return value ? value : null;
+    }
+    const slash = current.lastIndexOf('/');
+    if (slash < 0) break;
+    current = current.slice(0, slash);
+  }
+  return null;
 }
 
 /** Old id → new id after a folder path changes. Includes the folder itself. */
@@ -259,12 +496,21 @@ export function idsAfterFolderRename(
   return pairs;
 }
 
+export interface ProjectMarkerData {
+  schema: string;
+  name: string;
+  emoji?: string;
+  description?: string;
+}
+
 export interface UserProject {
   id: string;
   /** Label shown in the sidebar, such as "New project". */
   name: string;
   /** Workspace-relative folder, such as "projects/new_project". */
   folder: string;
+  emoji?: string;
+  description?: string;
 }
 
 /** A project label, or null when it cannot be used. */
@@ -285,14 +531,24 @@ export function projectSlug(name: string): string {
   return slug || 'project';
 }
 
-function projectDisplayName(marker: WorkspaceFile, slug: string): string {
-  if (!marker.textContent) return slug;
+export function parseProjectMarker(raw: string | undefined): Partial<ProjectMarkerData> {
+  if (!raw?.trim()) return {};
   try {
-    const data = JSON.parse(marker.textContent) as { name?: unknown };
-    if (typeof data.name === 'string' && data.name.trim()) return data.name.trim();
+    const data = JSON.parse(raw) as Record<string, unknown>;
+    const out: Partial<ProjectMarkerData> = {};
+    if (typeof data.schema === 'string') out.schema = data.schema;
+    if (typeof data.name === 'string' && data.name.trim()) out.name = data.name.trim();
+    if (typeof data.emoji === 'string' && data.emoji.trim()) out.emoji = data.emoji.trim();
+    if (typeof data.description === 'string') out.description = data.description;
+    return out;
   } catch {
-    /* the folder slug is the fallback label */
+    return {};
   }
+}
+
+function projectDisplayName(marker: WorkspaceFile, slug: string): string {
+  const data = parseProjectMarker(marker.textContent);
+  if (data.name) return data.name;
   return slug;
 }
 
@@ -310,10 +566,13 @@ export function userProjects(files: WorkspaceFile[]): UserProject[] {
     if (parts.length !== 2 || parts[0] !== PROJECTS_FOLDER || !parts[1]) continue;
     const folder = folders.get(parts[1]);
     if (!folder) continue;
+    const marker = parseProjectMarker(file.textContent);
     projects.push({
       id: folder.id,
       name: projectDisplayName(file, parts[1]),
       folder: file.folder,
+      emoji: marker.emoji,
+      description: marker.description,
     });
   }
   projects.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
@@ -342,30 +601,84 @@ export function defaultFolderFor(file: WorkspaceFile): string {
   return '';
 }
 
-/** Notes, chats, and ordinary files can be stored in a project. Workspace metadata cannot. */
+/** Notes, chats, and Files-library items can belong to a project. Workspace metadata cannot. */
 export function canTagToProject(file: WorkspaceFile): boolean {
-  if (file.type === 'folder' || file.type === 'env' || file.type === 'workspace') return false;
+  if (file.type === 'env' || file.type === 'workspace') return false;
   if (!file.name || file.name.startsWith('.')) return false;
+  const rel = relativePathOf(file);
+  if (file.type === 'folder') return rel.startsWith(`${FILES_FOLDER}/`);
   const top = file.folder ? file.folder.split('/')[0] : '';
-  if (top === DAEDALUS_FOLDER) return false;
+  if (top === DAEDALUS_FOLDER || top === PROJECTS_FOLDER) return false;
   return true;
 }
 
-/** Notes listed in the sidebar Notes module, including notes stored in a project. */
-export function isSidebarNote(file: WorkspaceFile, projectFolders: ReadonlySet<string>): boolean {
+/** Notes listed in the sidebar Notes module (under `notes/` or legacy workspace root). */
+export function isSidebarNote(
+  file: WorkspaceFile,
+  _projectFolders: ReadonlySet<string> = new Set()
+): boolean {
+  void _projectFolders;
   if (file.type !== 'note' || file.name.startsWith('.')) return false;
-  if (file.folder === NOTES_FOLDER || file.folder === '') return true;
-  return containingProject(file, projectFolders) !== null;
+  const folder = file.folder.replace(/\\/g, '/');
+  if (folder === DAEDALUS_FOLDER || folder.startsWith(`${DAEDALUS_FOLDER}/`)) return false;
+  if (folder.includes('/_assets') || folder.endsWith('_assets')) return false;
+  if (folder === NOTES_FOLDER || folder.startsWith(`${NOTES_FOLDER}/`)) return true;
+  if (folder === '' && file.name.toLowerCase().endsWith('.md')) return true;
+  return false;
 }
 
-/** Chats listed in the sidebar Chat module, including chats stored in a project. */
+/** Chats listed in the sidebar Chat module (under `chats/` or legacy workspace root). */
 export function isSidebarChat(
   file: WorkspaceFile,
-  projectFolders: ReadonlySet<string> = new Set()
+  _projectFolders: ReadonlySet<string> = new Set()
 ): boolean {
+  void _projectFolders;
   if (file.type !== 'chat' || file.name.startsWith('.')) return false;
-  if (file.folder === CHATS_FOLDER || file.folder === '') return true;
-  return containingProject(file, projectFolders) !== null;
+  return file.folder === CHATS_FOLDER || file.folder === '';
+}
+
+/** Effective project membership for a note (child pages inherit from the root page). */
+export function effectiveNoteProject(
+  file: WorkspaceFile,
+  notes: WorkspaceFile[]
+): string | null {
+  if (file.project) return file.project;
+  const rel = relativePathOf(file);
+  let current = rel;
+  for (;;) {
+    const parentRel = parentNoteRelFromPath(current);
+    if (!parentRel) return null;
+    const parent = notes.find((n) => n.type === 'note' && relativePathOf(n) === parentRel);
+    if (!parent) return null;
+    if (parent.project) return parent.project;
+    current = parentRel;
+  }
+}
+
+function parentNoteRelFromPath(childRel: string): string | null {
+  const normalized = childRel.replace(/\\/g, '/');
+  if (!normalized.toLowerCase().endsWith('.md')) return null;
+  const dir = normalized.includes('/') ? normalized.slice(0, normalized.lastIndexOf('/')) : '';
+  if (!dir) return null;
+  return `${dir}.md`;
+}
+
+export function effectiveFileProject(
+  file: WorkspaceFile,
+  notes: WorkspaceFile[]
+): string | null {
+  if (file.type === 'note') return effectiveNoteProject(file, notes);
+  if (file.type === 'chat') return file.project ?? null;
+  return containingProject(file, new Set()) ?? file.project ?? null;
+}
+
+export function matchesProjectFilter(
+  file: WorkspaceFile,
+  activeProject: string | null,
+  notes: WorkspaceFile[]
+): boolean {
+  if (activeProject === null) return true;
+  return effectiveFileProject(file, notes) === activeProject;
 }
 
 /** Label used for a chat in the sidebar and in chat history. */
@@ -428,15 +741,63 @@ export interface AccountWorkspace {
   guest?: boolean;
 }
 
-export const DEFAULT_SIDEBAR_MODULE_ORDER = ['projects', 'files', 'notes', 'chat'] as const;
+export const DEFAULT_SIDEBAR_MODULE_ORDER = ['files', 'notes', 'chat'] as const;
 
 export type SidebarModuleId = (typeof DEFAULT_SIDEBAR_MODULE_ORDER)[number];
 
 /** Sidebar layout stored in `.daedalus/workspace.json`. */
 export interface SidebarConfig {
   moduleOrder: SidebarModuleId[];
-  /** When false, the File System module is omitted from the sidebar. */
-  showFileSystem: boolean;
+}
+
+export interface NotesUiConfig {
+  /** Workspace-relative paths of favorited notes, e.g. `notes/Welcome.md`. */
+  favorites?: string[];
+  /** Companion dirs or note paths kept expanded in the Notes module. */
+  expanded?: string[];
+}
+
+export interface ProjectsUiConfig {
+  /** Selected project folder, e.g. `projects/lit_review`. Null means **All**. */
+  active: string | null;
+  /** Project folder paths in switcher order. */
+  order: string[];
+}
+
+/** A New Tab launcher in a saved workstation pane. It is not a file. */
+export const WORKSTATION_LAUNCHER = '__launcher__';
+
+export const SIDEBAR_WIDTH_DEFAULT = 240;
+export const SIDEBAR_WIDTH_MIN = 200;
+export const SIDEBAR_WIDTH_MAX = 440;
+export const SPLIT_RATIO_DEFAULT = 0.52;
+export const SPLIT_RATIO_MIN = 0.28;
+export const SPLIT_RATIO_MAX = 0.72;
+
+/** One editor pane, stored by path so it still resolves after a restart. */
+export interface WorkstationPaneState {
+  /**
+   * Workspace-relative file paths, `project:<folder>` home tabs, or `__launcher__`.
+   * Order is the tab strip order.
+   */
+  tabs: string[];
+  activeIndex: number;
+}
+
+/**
+ * Workstation session stored in `.daedalus/workspace.json`.
+ * Written when the workspace closes or another one opens, and restored on the next open.
+ */
+export interface WorkstationState {
+  sidebarOpen: boolean;
+  sidebarWidth: number;
+  splitRatio: number;
+  focused: 'main' | 'split';
+  main: WorkstationPaneState;
+  split: WorkstationPaneState | null;
+  modulesCollapsed?: Partial<Record<SidebarModuleId, boolean>>;
+  /** Sidebar folder paths left expanded, such as `files/papers`. */
+  expandedFolders?: string[];
 }
 
 export interface WorkspaceMetadata {
@@ -447,6 +808,9 @@ export interface WorkspaceMetadata {
   /** True until the first open of a newly scaffolded project has left the home chat. */
   homePending?: boolean;
   sidebar?: SidebarConfig;
+  notes?: NotesUiConfig;
+  projects?: ProjectsUiConfig;
+  workstation?: WorkstationState;
 }
 
 export function isSidebarModuleId(value: unknown): value is SidebarModuleId {
@@ -478,7 +842,6 @@ export function mergeModuleOrder(stored: SidebarModuleId[]): SidebarModuleId[] {
 export function defaultSidebarConfig(): SidebarConfig {
   return {
     moduleOrder: [...DEFAULT_SIDEBAR_MODULE_ORDER],
-    showFileSystem: true,
   };
 }
 
@@ -495,7 +858,6 @@ export function normalizeSidebarConfig(value: unknown): SidebarConfig {
       moduleOrder.length === DEFAULT_SIDEBAR_MODULE_ORDER.length
         ? moduleOrder
         : [...DEFAULT_SIDEBAR_MODULE_ORDER],
-    showFileSystem: record.showFileSystem === false ? false : true,
   };
 }
 
@@ -569,6 +931,91 @@ function readWorkspace(value: unknown): AccountWorkspace | null {
   };
 }
 
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, number));
+}
+
+function isSafeWorkspaceRelative(value: string): boolean {
+  if (!value || value.length > 500) return false;
+  if (value.startsWith('/') || value.startsWith('\\')) return false;
+  if (value.includes('\\') || value.includes('\0')) return false;
+  const parts = value.split('/');
+  return parts.every((part) => part.length > 0 && part !== '.' && part !== '..');
+}
+
+function isWorkstationTabToken(value: string): boolean {
+  if (value === WORKSTATION_LAUNCHER) return true;
+  if (value.startsWith(USER_PROJECT_TAB_PREFIX)) {
+    return isSafeWorkspaceRelative(value.slice(USER_PROJECT_TAB_PREFIX.length));
+  }
+  return isSafeWorkspaceRelative(value);
+}
+
+function readWorkstationPane(value: unknown): WorkstationPaneState | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.tabs)) return null;
+  const tabs = record.tabs
+    .filter((item): item is string => typeof item === 'string' && isWorkstationTabToken(item))
+    .slice(0, 40);
+  const requested =
+    typeof record.activeIndex === 'number' && Number.isFinite(record.activeIndex)
+      ? Math.floor(record.activeIndex)
+      : 0;
+  const activeIndex =
+    tabs.length === 0 ? 0 : Math.min(Math.max(0, requested), tabs.length - 1);
+  return { tabs, activeIndex };
+}
+
+/** Accept a saved workstation session, or null when the payload is not one. */
+export function parseWorkstationState(value: unknown): WorkstationState | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const main = readWorkstationPane(record.main);
+  if (!main) return null;
+  const splitPane = record.split == null ? null : readWorkstationPane(record.split);
+  const split = splitPane && splitPane.tabs.length > 0 ? splitPane : null;
+  let modulesCollapsed: WorkstationState['modulesCollapsed'];
+  if (record.modulesCollapsed && typeof record.modulesCollapsed === 'object') {
+    const collapsed = record.modulesCollapsed as Record<string, unknown>;
+    const next: Partial<Record<SidebarModuleId, boolean>> = {};
+    for (const id of DEFAULT_SIDEBAR_MODULE_ORDER) {
+      if (typeof collapsed[id] === 'boolean') next[id] = collapsed[id];
+    }
+    if (Object.keys(next).length > 0) modulesCollapsed = next;
+  }
+  let expandedFolders: string[] | undefined;
+  if (Array.isArray(record.expandedFolders)) {
+    const paths = record.expandedFolders
+      .filter((item): item is string => typeof item === 'string' && isSafeWorkspaceRelative(item))
+      .slice(0, 200);
+    const unique = paths.filter((item, index) => paths.indexOf(item) === index);
+    if (unique.length > 0) expandedFolders = unique;
+  }
+  return {
+    sidebarOpen: record.sidebarOpen !== false,
+    sidebarWidth: clampNumber(
+      record.sidebarWidth,
+      SIDEBAR_WIDTH_MIN,
+      SIDEBAR_WIDTH_MAX,
+      SIDEBAR_WIDTH_DEFAULT
+    ),
+    splitRatio: clampNumber(
+      record.splitRatio,
+      SPLIT_RATIO_MIN,
+      SPLIT_RATIO_MAX,
+      SPLIT_RATIO_DEFAULT
+    ),
+    focused: record.focused === 'split' && split ? 'split' : 'main',
+    main,
+    split,
+    modulesCollapsed,
+    expandedFolders,
+  };
+}
+
 export function parseWorkspaceMetadata(raw: string | undefined): WorkspaceMetadata {
   const fallback = defaultWorkspaceMetadata();
   if (!raw?.trim()) return fallback;
@@ -591,6 +1038,34 @@ export function parseWorkspaceMetadata(raw: string | undefined): WorkspaceMetada
     const homePending = record.homePending === true ? true : undefined;
     const sidebar =
       record.sidebar !== undefined ? normalizeSidebarConfig(record.sidebar) : undefined;
+    let notes: NotesUiConfig | undefined;
+    if (record.notes && typeof record.notes === 'object') {
+      const notesRecord = record.notes as Record<string, unknown>;
+      const favorites = Array.isArray(notesRecord.favorites)
+        ? notesRecord.favorites.filter((item): item is string => typeof item === 'string')
+        : undefined;
+      const expanded = Array.isArray(notesRecord.expanded)
+        ? notesRecord.expanded.filter((item): item is string => typeof item === 'string')
+        : undefined;
+      if ((favorites && favorites.length > 0) || (expanded && expanded.length > 0)) {
+        notes = { favorites, expanded };
+      }
+    }
+    let projects: ProjectsUiConfig | undefined;
+    if (record.projects && typeof record.projects === 'object') {
+      const projectsRecord = record.projects as Record<string, unknown>;
+      const order = Array.isArray(projectsRecord.order)
+        ? projectsRecord.order.filter((item): item is string => typeof item === 'string')
+        : [];
+      const active =
+        projectsRecord.active === null
+          ? null
+          : typeof projectsRecord.active === 'string'
+            ? projectsRecord.active
+            : null;
+      projects = { active, order };
+    }
+    const workstation = parseWorkstationState(record.workstation) ?? undefined;
     return {
       schema: 'daedalus.workspace.v1',
       activeId,
@@ -598,6 +1073,9 @@ export function parseWorkspaceMetadata(raw: string | undefined): WorkspaceMetada
       contactEmail,
       homePending,
       sidebar,
+      notes,
+      projects,
+      workstation,
     };
   } catch {
     return fallback;
@@ -1520,22 +1998,58 @@ export function parseReferencesMarkdown(md: string): ReferenceRecord[] {
 }
 
 export function serializeChatToJson(file: WorkspaceFile): string {
-  return JSON.stringify(
-    {
-      schema: 'daedalus.chat.v1',
-      file: file.name,
-      localPath: file.localPath,
-      updatedAt: file.updatedAt,
-      openRouterConfig: {
-        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-        activeModel: file.selectedModel || 'anthropic/claude-3.7-sonnet',
-        temperature: 0.7,
-      },
-      chatMode: file.chatMode || 'agent',
-      literature: file.literature,
-      messages: file.messages || [],
+  const payload: Record<string, unknown> = {
+    schema: 'daedalus.chat.v1',
+    file: file.name,
+    localPath: file.localPath,
+    updatedAt: file.updatedAt,
+    openRouterConfig: {
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      activeModel: file.selectedModel || 'anthropic/claude-3.7-sonnet',
+      temperature: 0.7,
     },
-    null,
-    2
-  );
+    chatMode: file.chatMode || 'agent',
+    literature: file.literature,
+    messages: file.messages || [],
+  };
+  if (file.project) payload.project = file.project;
+  return JSON.stringify(payload, null, 2);
+}
+
+export function defaultProjectsUiConfig(): ProjectsUiConfig {
+  return { active: null, order: [] };
+}
+
+export function normalizeProjectsUiConfig(
+  value: unknown,
+  projectFolders: string[]
+): ProjectsUiConfig {
+  const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  const folderSet = new Set(projectFolders);
+  const orderRaw = Array.isArray(record.order)
+    ? record.order.filter((item): item is string => typeof item === 'string')
+    : [];
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const folder of orderRaw) {
+    if (!folderSet.has(folder) || seen.has(folder)) continue;
+    seen.add(folder);
+    order.push(folder);
+  }
+  for (const folder of projectFolders) {
+    if (seen.has(folder)) continue;
+    order.push(folder);
+  }
+  let active: string | null = null;
+  if (typeof record.active === 'string' && folderSet.has(record.active)) {
+    active = record.active;
+  }
+  return { active, order };
+}
+
+export function projectsUiConfigOf(
+  metadata: WorkspaceMetadata,
+  projectFolders: string[]
+): ProjectsUiConfig {
+  return normalizeProjectsUiConfig(metadata.projects, projectFolders);
 }

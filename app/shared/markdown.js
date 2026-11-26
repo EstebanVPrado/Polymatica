@@ -1,0 +1,557 @@
+import { normalizeLegacyDepth } from './noteBlockTree';
+import { serializeReferencesToMarkdown } from './types';
+/** Written when the user has removed every block, so an empty note is not refilled. */
+const EMPTY_NOTE_MARKER = '<!-- daedalus-empty -->';
+export function parseNoteFrontMatter(md) {
+    const match = md.match(/^---\n([\s\S]*?)\n---/);
+    if (!match)
+        return {};
+    const body = match[1];
+    const read = (key) => body.match(new RegExp(`^${key}:\\s*"?([^"\\n]*)"`, 'm'))?.[1];
+    const readNum = (key) => {
+        const raw = body.match(new RegExp(`^${key}:\\s*(\\d+)`, 'm'))?.[1];
+        return raw ? Number(raw) : undefined;
+    };
+    const readQuoted = (key) => {
+        const m = body.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'));
+        if (!m)
+            return undefined;
+        const val = m[1].trim();
+        if (val.startsWith('"') && val.endsWith('"'))
+            return val.slice(1, -1);
+        return val;
+    };
+    return {
+        title: read('title'),
+        icon: read('icon'),
+        updated: read('updated'),
+        path: read('path'),
+        cover: readQuoted('cover'),
+        color: read('color'),
+        order: readNum('order'),
+        project: readQuoted('project'),
+    };
+}
+function buildFrontMatter(file) {
+    const title = file.name.replace(/\.md$/i, '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const path = (file.localPath || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const lines = [
+        `title: "${title}"`,
+        `icon: "${file.icon || ''}"`,
+        `updated: "${file.updatedAt || 'Just now'}"`,
+        `path: "${path}"`,
+    ];
+    if (file.cover)
+        lines.push(`cover: ${JSON.stringify(file.cover)}`);
+    if (file.color)
+        lines.push(`color: "${file.color}"`);
+    if (typeof file.order === 'number')
+        lines.push(`order: ${file.order}`);
+    if (file.project)
+        lines.push(`project: ${JSON.stringify(file.project)}`);
+    return `---\n${lines.join('\n')}\n---\n\n`;
+}
+export function serializeBlocksToMarkdown(file) {
+    const blocks = file.blocks || [];
+    const body = blocks.length === 0 ? EMPTY_NOTE_MARKER : blocks.map((b) => blockToMarkdown(b)).join('\n\n');
+    return buildFrontMatter(file) + body + '\n';
+}
+function indent(depth, text) {
+    if (depth <= 0)
+        return text;
+    const pad = '  '.repeat(depth);
+    return text
+        .split('\n')
+        .map((line) => (line.length ? `${pad}${line}` : line))
+        .join('\n');
+}
+function escapeTableCell(cell) {
+    return cell.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+}
+function childrenMarkdown(children, parentDepth) {
+    if (!children?.length)
+        return '';
+    return children.map((child) => blockToMarkdown(child, parentDepth + 1)).join('\n');
+}
+function imageTitleAttr(block) {
+    const parts = [];
+    if (block.imageWidth)
+        parts.push(`w=${block.imageWidth}`);
+    if (block.imageAlign && block.imageAlign !== 'left')
+        parts.push(`a=${block.imageAlign}`);
+    return parts.length ? ` "${parts.join(' ')}"` : '';
+}
+function parseImageTitle(title) {
+    const out = {};
+    const wm = title.match(/\bw=(\d+)/);
+    if (wm)
+        out.imageWidth = Number(wm[1]);
+    const am = title.match(/\ba=(left|center|full)/);
+    if (am)
+        out.imageAlign = am[1];
+    return out;
+}
+function blockToMarkdown(b, depth = 0) {
+    switch (b.type) {
+        case 'h1':
+            return `# ${b.content}`;
+        case 'h2':
+            return `## ${b.content}`;
+        case 'h3':
+            return `### ${b.content}`;
+        case 'bullet': {
+            const head = indent(depth, `- ${b.content}`);
+            const kids = childrenMarkdown(b.children, depth);
+            return kids ? `${head}\n${kids}` : head;
+        }
+        case 'todo': {
+            const head = indent(depth, `- [${b.checked ? 'x' : ' '}] ${b.content}`);
+            const kids = childrenMarkdown(b.children, depth);
+            return kids ? `${head}\n${kids}` : head;
+        }
+        case 'callout':
+            return `> ${b.calloutIcon || '💡'} **Note:** ${b.content}`;
+        case 'code':
+            return `\`\`\`${b.language || 'text'}\n${b.content}\n\`\`\``;
+        case 'divider':
+            return '---';
+        case 'referencesTable':
+            return serializeReferencesToMarkdown(b.records ?? []).trimEnd();
+        case 'paperCard': {
+            const lines = [
+                `title: ${b.paperTitle || ''}`,
+                `authors: ${b.paperAuthors || ''}`,
+                `year: "${b.paperYear || ''}"`,
+                b.paperUrl ? `url: ${b.paperUrl}` : null,
+                b.sourceId ? `sourceId: ${b.sourceId}` : null,
+                b.paperAbstract ? `abstract: ${escapeYaml(b.paperAbstract)}` : null,
+                '---',
+                b.content,
+            ].filter((line) => Boolean(line));
+            return '```paper\n' + lines.join('\n') + '\n```';
+        }
+        case 'pageLink':
+            return `[[${b.linkKind || 'note'}:${b.linkTargetId || ''}|${b.content}]]`;
+        case 'page':
+            return `[[page:${b.linkTargetId || ''}|${b.content}]]`;
+        case 'numbered': {
+            const head = indent(depth, `${b.listIndex ?? 1}. ${b.content}`);
+            const kids = childrenMarkdown(b.children, depth);
+            return kids ? `${head}\n${kids}` : head;
+        }
+        case 'quote':
+            return `> ${b.content}`;
+        case 'toggle': {
+            const kids = (b.children ?? []).map((child) => indent(1, blockToMarkdown(child, 0))).join('\n');
+            return `> [!toggle] ${b.content}${kids ? `\n${kids}` : ''}`;
+        }
+        case 'image':
+            return `![${b.content || 'image'}](${b.assetPath || ''}${imageTitleAttr(b)})`;
+        case 'file':
+            return `[📎 ${b.content || 'File'}](${b.assetPath || ''})`;
+        case 'bookmark':
+            return `[🔗 ${b.content}](${b.assetPath || b.content})`;
+        case 'table': {
+            const rows = b.tableCells ?? [];
+            if (rows.length === 0)
+                return '| | |\n| --- | --- |';
+            const header = rows[0];
+            const sep = header.map(() => '---');
+            const lines = [
+                `| ${header.map(escapeTableCell).join(' | ')} |`,
+                `| ${sep.join(' | ')} |`,
+                ...rows.slice(1).map((row) => `| ${row.map(escapeTableCell).join(' | ')} |`),
+            ];
+            return lines.join('\n');
+        }
+        case 'columnList':
+            return '```columns\n' + JSON.stringify({ columns: b.children ?? [] }, null, 2) + '\n```';
+        case 'column':
+            return (b.children ?? []).map((child) => blockToMarkdown(child)).join('\n\n');
+        default:
+            // A blank paragraph is otherwise skipped when the note is read back.
+            return b.content.length === 0 ? '\u200b' : b.content;
+    }
+}
+function escapeYaml(text) {
+    if (text.includes('\n') || text.includes(':'))
+        return JSON.stringify(text);
+    return text;
+}
+/** True when two block lists are the same note, ignoring ids assigned by a fresh parse. */
+export function noteBlocksMatch(a, b) {
+    return canonicalNoteBlocks(a) === canonicalNoteBlocks(b);
+}
+function canonicalNoteBlocks(blocks) {
+    return JSON.stringify((blocks ?? []).map((block) => Object.entries(block)
+        .filter(([key, value]) => key !== 'id' && value !== undefined)
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))));
+}
+let blockCounter = 0;
+function nextBlockId() {
+    blockCounter += 1;
+    return `b-${Date.now()}-${blockCounter}`;
+}
+export function parseMarkdownToBlocks(md) {
+    blockCounter = 0;
+    const body = stripFrontMatter(md);
+    if (body.trim() === EMPTY_NOTE_MARKER)
+        return [];
+    const blocks = [];
+    const parts = splitCustomFences(body);
+    for (const part of parts) {
+        if (part.kind === 'paper') {
+            blocks.push(parsePaperFence(part.text));
+            continue;
+        }
+        if (part.kind === 'refs-table') {
+            blocks.push({
+                id: nextBlockId(),
+                type: 'referencesTable',
+                content: '',
+                records: part.records,
+            });
+            continue;
+        }
+        blocks.push(...parseStandardMarkdown(part.text));
+    }
+    return normalizeLegacyDepth(blocks);
+}
+function stripFrontMatter(md) {
+    const match = md.match(/^---\n[\s\S]*?\n---\n*/);
+    return match ? md.slice(match[0].length) : md;
+}
+function splitCustomFences(body) {
+    const parts = [];
+    const regex = /```paper\n([\s\S]*?)```/g;
+    let last = 0;
+    let m;
+    while ((m = regex.exec(body)) !== null) {
+        if (m.index > last) {
+            parts.push({ kind: 'text', text: body.slice(last, m.index) });
+        }
+        parts.push({ kind: 'paper', text: m[1] });
+        last = m.index + m[0].length;
+    }
+    const tail = body.slice(last);
+    if (tail.trim()) {
+        const tableStart = tail.indexOf('| claim |');
+        if (tableStart >= 0) {
+            if (tableStart > 0)
+                parts.push({ kind: 'text', text: tail.slice(0, tableStart) });
+            const tableMd = tail.slice(tableStart);
+            parts.push({ kind: 'refs-table', records: parseReferencesTable(tableMd) });
+        }
+        else {
+            parts.push({ kind: 'text', text: tail });
+        }
+    }
+    return parts;
+}
+function parsePaperFence(text) {
+    const split = text.split('\n---\n');
+    const meta = split[0] || '';
+    const content = split.slice(1).join('\n---\n').trim();
+    const map = {};
+    for (const line of meta.split('\n')) {
+        const idx = line.indexOf(':');
+        if (idx < 0)
+            continue;
+        const key = line.slice(0, idx).trim();
+        let val = line.slice(idx + 1).trim();
+        if (val.startsWith('"') && val.endsWith('"'))
+            val = val.slice(1, -1);
+        map[key] = val;
+    }
+    return {
+        id: nextBlockId(),
+        type: 'paperCard',
+        content,
+        paperTitle: map.title,
+        paperAuthors: map.authors,
+        paperYear: map.year,
+        paperUrl: map.url,
+        paperAbstract: map.abstract,
+        sourceId: map.sourceId,
+        sourceKind: 'web',
+    };
+}
+function parseReferencesTable(md) {
+    const lines = md.split('\n');
+    const tableStart = lines.findIndex((l) => l.trim().startsWith('| claim |'));
+    if (tableStart === -1)
+        return [];
+    const headerCells = lines[tableStart]
+        .split('|')
+        .map((c) => c.trim())
+        .filter(Boolean);
+    const bodyLines = lines.slice(tableStart + 2).filter((l) => l.trim().startsWith('|'));
+    return bodyLines.map((line, idx) => {
+        const cells = line
+            .split('|')
+            .map((c) => c.trim())
+            .filter((_, i, arr) => i > 0 && i < arr.length - 1);
+        const row = {};
+        headerCells.forEach((key, i) => {
+            row[key] = cells[i] ?? '';
+        });
+        return {
+            id: `ref-parsed-${idx}`,
+            claim: row.claim ?? '',
+            paper_title: row.paper_title ?? '',
+            authors: row.authors ?? '',
+            year: row.year ?? '',
+            url: row.url ?? '',
+            doi: row.doi || undefined,
+            venue: row.venue || undefined,
+            quote: row.quote || undefined,
+            tags: row.tags ? row.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+            lit_review_note_id: row.lit_review_note_id || undefined,
+            created_at: row.created_at || new Date().toISOString().slice(0, 10),
+        };
+    });
+}
+function parseStandardMarkdown(text) {
+    const lines = text.split('\n');
+    const blocks = [];
+    let i = 0;
+    while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) {
+            i += 1;
+            continue;
+        }
+        if (line.startsWith('```')) {
+            const lang = line.slice(3).trim() || 'text';
+            i += 1;
+            const code = [];
+            while (i < lines.length && !lines[i].startsWith('```')) {
+                code.push(lines[i]);
+                i += 1;
+            }
+            if (i < lines.length)
+                i += 1;
+            if (lang === 'columns') {
+                try {
+                    const data = JSON.parse(code.join('\n'));
+                    blocks.push({
+                        id: nextBlockId(),
+                        type: 'columnList',
+                        content: '',
+                        children: data.columns ?? [],
+                    });
+                }
+                catch {
+                    blocks.push({ id: nextBlockId(), type: 'paragraph', content: code.join('\n') });
+                }
+                continue;
+            }
+            blocks.push({ id: nextBlockId(), type: 'code', content: code.join('\n'), language: lang });
+            continue;
+        }
+        const numberedIndent = line.match(/^( *)(\d+)\.\s(.*)$/);
+        if (numberedIndent) {
+            const depth = Math.floor(numberedIndent[1].length / 2);
+            blocks.push({
+                id: nextBlockId(),
+                type: 'numbered',
+                content: numberedIndent[3],
+                listIndex: Number(numberedIndent[2]),
+                depth,
+            });
+            i += 1;
+            continue;
+        }
+        if (line.startsWith('> [!toggle]')) {
+            const toggle = {
+                id: nextBlockId(),
+                type: 'toggle',
+                content: line.slice('> [!toggle]'.length).trim(),
+                toggleOpen: true,
+                children: [],
+            };
+            i += 1;
+            while (i < lines.length) {
+                const childLine = lines[i];
+                if (!childLine.trim()) {
+                    i += 1;
+                    continue;
+                }
+                if (/^  \S/.test(childLine) || /^\t\S/.test(childLine)) {
+                    const trimmed = childLine.replace(/^  /, '').replace(/^\t/, '');
+                    const childBlocks = parseStandardMarkdown(trimmed);
+                    toggle.children.push(...childBlocks);
+                    i += 1;
+                    continue;
+                }
+                break;
+            }
+            blocks.push(toggle);
+            continue;
+        }
+        if (line.startsWith('![')) {
+            const m = line.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/);
+            if (m) {
+                const meta = parseImageTitle(m[3] ?? '');
+                blocks.push({
+                    id: nextBlockId(),
+                    type: 'image',
+                    content: m[1],
+                    assetPath: m[2],
+                    ...meta,
+                });
+                i += 1;
+                continue;
+            }
+        }
+        if (line.startsWith('|') && line.endsWith('|')) {
+            const tableRows = [];
+            while (i < lines.length && lines[i].startsWith('|')) {
+                const rowLine = lines[i];
+                if (!/^\|[\s\-:|]+\|$/.test(rowLine)) {
+                    const cells = rowLine
+                        .slice(1, -1)
+                        .split('|')
+                        .map((cell) => cell.trim().replace(/\\\|/g, '|'));
+                    tableRows.push(cells);
+                }
+                i += 1;
+            }
+            if (tableRows.length > 0) {
+                blocks.push({
+                    id: nextBlockId(),
+                    type: 'table',
+                    content: '',
+                    tableCells: tableRows,
+                });
+                continue;
+            }
+        }
+        if (line.startsWith('# ')) {
+            blocks.push({ id: nextBlockId(), type: 'h1', content: line.slice(2) });
+            i += 1;
+            continue;
+        }
+        if (line.startsWith('## ')) {
+            blocks.push({ id: nextBlockId(), type: 'h2', content: line.slice(3) });
+            i += 1;
+            continue;
+        }
+        if (line.startsWith('### ')) {
+            blocks.push({ id: nextBlockId(), type: 'h3', content: line.slice(4) });
+            i += 1;
+            continue;
+        }
+        const todoIndent = line.match(/^( *)(- \[[ x]\] )(.*)$/);
+        if (todoIndent) {
+            const depth = Math.floor(todoIndent[1].length / 2);
+            const marker = todoIndent[2];
+            blocks.push({
+                id: nextBlockId(),
+                type: 'todo',
+                content: todoIndent[3],
+                checked: marker.startsWith('- [x]'),
+                depth,
+            });
+            i += 1;
+            continue;
+        }
+        const bulletIndent = line.match(/^( *)(- )(.*)$/);
+        if (bulletIndent && !bulletIndent[3].startsWith('[')) {
+            const depth = Math.floor(bulletIndent[1].length / 2);
+            blocks.push({ id: nextBlockId(), type: 'bullet', content: bulletIndent[3], depth });
+            i += 1;
+            continue;
+        }
+        if (line.startsWith('> ')) {
+            const m = line.match(/^> (\S+)\s\*\*Note:\*\*\s(.*)$/);
+            if (m) {
+                blocks.push({
+                    id: nextBlockId(),
+                    type: 'callout',
+                    calloutIcon: m?.[1] || '💡',
+                    content: m?.[2] || line.slice(2),
+                });
+                i += 1;
+                continue;
+            }
+            blocks.push({ id: nextBlockId(), type: 'quote', content: line.slice(2) });
+            i += 1;
+            continue;
+        }
+        if (line.startsWith('[[') && line.includes('|')) {
+            const page = line.match(/^\[\[page:([^|]+)\|(.+)\]\]$/);
+            if (page) {
+                blocks.push({
+                    id: nextBlockId(),
+                    type: 'page',
+                    content: page[2],
+                    linkTargetId: page[1],
+                });
+                i += 1;
+                continue;
+            }
+            const m = line.match(/^\[\[(note|chat|file):([^|]+)\|(.+)\]\]$/);
+            if (m) {
+                blocks.push({
+                    id: nextBlockId(),
+                    type: 'pageLink',
+                    content: m[3],
+                    linkKind: m[1],
+                    linkTargetId: m[2],
+                });
+                i += 1;
+                continue;
+            }
+        }
+        if (line.startsWith('[📎 ') && line.includes('](')) {
+            const m = line.match(/^\[📎 ([^\]]*)\]\(([^)]+)\)$/);
+            if (m) {
+                blocks.push({ id: nextBlockId(), type: 'file', content: m[1], assetPath: m[2] });
+                i += 1;
+                continue;
+            }
+        }
+        if (line.startsWith('[🔗 ') && line.includes('](')) {
+            const m = line.match(/^\[🔗 ([^\]]*)\]\(([^)]+)\)$/);
+            if (m) {
+                blocks.push({ id: nextBlockId(), type: 'bookmark', content: m[1], assetPath: m[2] });
+                i += 1;
+                continue;
+            }
+        }
+        if (line === '---') {
+            blocks.push({ id: nextBlockId(), type: 'divider', content: '' });
+            i += 1;
+            continue;
+        }
+        if (line === '\u200b') {
+            blocks.push({ id: nextBlockId(), type: 'paragraph', content: '' });
+            i += 1;
+            continue;
+        }
+        const para = [line];
+        i += 1;
+        while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) {
+            para.push(lines[i]);
+            i += 1;
+        }
+        blocks.push({ id: nextBlockId(), type: 'paragraph', content: para.join('\n') });
+    }
+    return blocks;
+}
+function isBlockStart(line) {
+    return (line.startsWith('#') ||
+        line.startsWith('- ') ||
+        /^\s+- /.test(line) ||
+        /^\d+\.\s/.test(line) ||
+        /^\s+\d+\.\s/.test(line) ||
+        line.startsWith('|') ||
+        line.startsWith('> ') ||
+        line.startsWith('```') ||
+        line === '---' ||
+        line.startsWith('[[') ||
+        line.startsWith('![') ||
+        line.startsWith('[📎') ||
+        line.startsWith('[🔗'));
+}

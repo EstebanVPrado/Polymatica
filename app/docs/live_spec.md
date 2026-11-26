@@ -24,7 +24,7 @@ Below is an overview of the main features. They will be described in detail in l
 Main Features: 
 - Basic UI: Side Bar, and Workstation.
 - Welcome screen: full-screen entry with the Polymatica AI name over a Roman fresco; project selection on the right (no sign-in gate in MVP).
-- File Explorer: A file explorer in the side bar to explore files in the workspace - the folder that contains `.daedalus/`.
+- Files: A sidebar library for folders and files the user creates or imports. They live under `files/` and can be linked from a note or attached to a chat.
 - Notes: 
   - Note explorer: Side bar section to explore workspace files. 
   - Notes are Notion like notes. Implementation with the open source BlockNote library. Notes are `.md` files. 
@@ -50,15 +50,18 @@ These are the main features of the workstation:
   - Tabs open notes, chats, PDFs, and project files (`.env`, `workspace.json`).
   - The bar under the tabs does not show the file path.
   - Double-clicking empty space in the tab bar toggles the window between its current size and the full screen. A double-click on a tab, button, or field does not.
-  - The `+` on a tab strip creates a note in that pane. Closing a tab is the `×` on the tab, the middle mouse button, or ⌘W.
+  - The `+` on a tab strip opens a new tab in that pane. That tab is a launcher, not a file. The cards are Note, Chat, Literature Review, Polymath, and PDF. Note creates a note and puts the caret in the title. Chat, Literature Review, and Polymath create a chat in that mode and put the caret in the composer. PDF lists the PDFs in the workspace, and choosing one opens it in the viewer. One PDF opens immediately. No PDFs offers to add one from the system. Closing the launcher does not write a file.
+  - Closing a tab is the `×` on the tab, the middle mouse button, or ⌘W.
 - Split screen: 
   - Styled like Cursor. 
   - A split control in the tab bar opens a second pane. ⌘\ does the same.
   - Single pane is the default. Each pane has its own tab strip at the same vertical position, with its own tab navigator. Tabs can be dragged between panes. Closing every tab in one pane leaves the other pane as the workstation. Closing the last tab in the only pane shows the home chat (see Home).
+  - When both panes are open, opening or creating a file, note, or chat adds a tab in the left pane and focuses that pane. The right pane stays as it is. A file already open on the left is selected there, not opened a second time. A New Tab launcher still belongs to the pane whose `+` opened it, and a file created from that launcher replaces the launcher in that pane. **Open in new tab** still uses the right pane. A chat opened beside a PDF, and a note opened beside its chat, still use the other pane.
 
 Keyboard shortcuts, also in the File menu:
 
-- ⌘N creates a note. ⌘⇧N creates a chat. ⌘T creates a note in the focused pane.
+- ⌘N creates a note. ⌘⇧N creates a chat. ⌘T opens a New Tab launcher in the focused pane, the same as the + on that pane's tab bar.
+- ⌘L, while a note or a PDF is focused, starts a new chat tab in the right pane and attaches that note or PDF. The note or PDF becomes the active tab in the left pane. A highlight still goes with the file. **Add to Chat** still uses the chat already open beside the file.
 - ⌘W closes the focused tab.
 - ⌘, opens Settings.
 - A new note puts the caret in the title. A new chat puts the caret in the composer.
@@ -69,71 +72,90 @@ Compact, resizable, Notion-like. Implementation based in ux-playground.
 
 Features of sidebar:
 - Search bar: sits in an elevated field. No logo or product name above it.
-- Four side bar modules: Projects, File explorer, Notes, and AI Chat. Projects sits under the search field. 
+- **Project switcher** under the search field: **All** or one project. The row shows the project emoji and name (or **All**). The menu lists projects in saved order, supports drag reorder, and **New project** (name + optional emoji before the folder is created). Choosing a project filters the Notes and Chat modules to that context and opens the project home tab.
+- Three sidebar modules: Files, Notes, and AI Chat.
   - All modules collapsible with chevron. The chevron keeps a pointer cursor.
   - Hovering a chat, note, folder, or file shows a `…` menu.
-  - Drag a section title to reorder. The order is saved in `.daedalus/workspace.json` under `sidebar.moduleOrder` (`projects`, `files`, `notes`, `chat`). A missing module is inserted where it sits in that default order.
+  - Drag a section title to reorder. The order is saved in `.daedalus/workspace.json` under `sidebar.moduleOrder` (`files`, `notes`, `chat`). Legacy installs that still list `projects` drop that id.
   - Folders start collapsed.
 - Profile under the sidebar: emoji, username, divider, workspace list, Log out (closes the active workspace and returns to the welcome screen). Settings opens only from that menu. The menu does not show the workspace path or a plan line.
+- **Send feedback** is the mail button in the sidebar footer, beside Settings, and the **Send feedback** control on the welcome screen. Either one opens the mail app to devs@polymatica.com with the subject “Polymatica AI feedback”.
 - **+ New workspace** in that menu asks whether to open a folder that already exists or to create one. Create asks for a name, an optional emoji, and a parent folder, then scaffolds `.daedalus/` and opens it. Open uses the native folder picker and remembers the folder in the catalog.
-- Settings is a Notion-style dialog over the app. Three sections:
-  - **General** — workspace name and emoji, written to `workspace.json`.
+- Settings is a Notion-style dialog over the app. Two sections:
+  - **General** — workspace name and emoji, written to `workspace.json`. **Show chat cost** is a switch on this machine (`localStorage`). Off hides the thread total and the model, token, and price line under each reply. On shows them. There is no Cost button in the chat.
   - **Models** — provider API keys and Azure connection fields, written to `.env`.
-  - **Sidebar** — **Show file system**. Off hides the File System module. The choice is `sidebar.showFileSystem` in `workspace.json`. Default is on.
+  - Sidebar module order is changed by dragging the section titles. The Files module is always shown.
 
 Modules in sidebar:
 
 ### Notes sidebar module
-- `+` button: New Note, New Folder. Note labels omit `.md`. A new note is `New note` (see Note editor).
-- `…` menu on a note: **Rename**, **Duplicate**, **Delete**. The menu floats over the sidebar so the row below it does not cover the items.
+- `+` button: New Note at `notes/` (⌘N). Note labels omit `.md`. A new note is `New note` and appears in this list immediately (see Note editor). It is not written until it has a real title or body.
+- Notes render as a **page tree**: child pages live in a companion folder next to the parent file (`notes/Parent.md` → `notes/Parent/Child.md`). Rows expand/collapse; hover `+` creates a subpage.
+- Drag a note onto another note to **nest**; hold **⌥ (Alt)** and drag to **reorder** among siblings (updates `order` in front matter).
+- **Favorites** (star) pin notes at the top of the module; state is stored in `.daedalus/workspace.json` under `notes.favorites`.
+- `…` menu on a note: **Rename**, **Duplicate**, **Delete**, **Favorite**, **Copy path**, **Open in new tab** (split pane), **Color** (sidebar tint). The menu floats over the sidebar so the row below it does not cover the items.
   - **Rename** replaces the label with a text field. The field shows the file name without `.md`, and the name is selected. Enter, or leaving the field, renames the `.md` file in place. Escape cancels and leaves the file as it was. A blank name is ignored. `/` and `\` are dropped. If that name is already used in the same folder, the file becomes `{name} 2.md`, then `{name} 3.md`, and so on. The note body is not rewritten. Front matter `title` and `path` are updated to the new file. An open tab follows the renamed file, and the note title in the editor follows the new file name.
   - **Duplicate** copies the note in the same folder. The copy is `{name} copy.md`. If that name exists, it is `{name} copy 2.md`, then `{name} copy 3.md`. The copy keeps the body, icon, and blocks. Its front matter `title` and `path` match the new file. The copy opens in the workstation.
   - **Delete** removes the `.md` file and closes any tab that had it open.
 - User can drag and drop notes from sidebar to a chat context window
 
 ### AI Chat sidebar module
-- `+` button: new chat. Chat labels omit `.json`.
+- `+` button: new chat. Chat labels omit `.json`. The new chat shows in the sidebar immediately, labeled `AI Thread N` (then `AI Thread N+1`, and so on). It is not written under `chats/` until the user sends a message. Closing it before that drops it from the sidebar and writes nothing. The first send creates `AI Thread N.json` and keeps the draft text, model, mode, and attachments.
 - `…` menu on a chat: **Rename**, **Duplicate**, **Delete**. The menu behaves like the note menu.
   - **Rename** edits the label in the row, without `.json`. Enter, or leaving the field, renames the `.json` file. Escape cancels. A blank name is ignored. A name already used in that folder gets the next numeric suffix. The chat's `file` field is updated to the new filename. An open tab follows the renamed file.
   - **Duplicate** copies the chat in the same folder as `{name} copy.json`, then `{name} copy 2.json`. The copy keeps the messages, the selected model, the mode, and the literature state. It opens in the workstation.
   - **Delete** removes the `.json` file and closes any tab that had it open.
 - User can drag and drop chats/notes from sidebar to a note as a custom note block with a hyperlink button to open the referenced chat/note.
 
-### Projects sidebar module
+### Projects (workspace context)
 
-Projects group notes, chats, and files inside the open workspace. They are not the workspace itself.
+A **project** is a working context inside one workspace, not another workspace. Notes stay under `notes/`, chats under `chats/`, and user files under `files/`. **Membership** is metadata: `project: "projects/<slug>"` in note front matter or chat JSON, and a path → project map in `.daedalus/files.json` for the Files library. `projects/<slug>/` holds only `.project.json`.
 
-- `+` creates a project named `New project` (then `New project 2`, and so on) and selects the name so it can be renamed immediately.
-- Creating a project creates `projects/<slug>/`. The slug is the name in lowercase, with spaces and punctuation turned into underscores: `New project` is stored at `projects/new_project`. A taken slug gets `_2`, `_3`, and so on. A hidden `.project.json` in the folder stores the label shown in the sidebar. The folder is also visible in the file explorer. The `projects` folder itself is not a project and cannot be renamed or deleted.
-- `…` on a project: **New note**, **New chat**, **Rename**, **Delete**. Rename changes the label and moves the folder to the new slug. Delete removes that project folder and everything stored in it, after a confirmation, and closes tabs that had those files open.
-- `+` on a project, and `+` on a folder inside it, offers **New note**, **New chat**, **New folder**, **Add file from system…**, and **Add folder from system…**. A new folder is `New Folder 1`, then `New Folder 2`. Its name is selected so it can be renamed immediately. Folders nest. Notes and chats created here are stored in that folder, and they still appear in the Notes and Chat modules.
-- A project row lists the notes, chats, folders, and files stored in its folder. Drag a note, chat, or file onto the row to move it into the project.
-- `…` on a note, chat, or file: **Add to project** lists projects and moves that item into the chosen folder. **Remove from project** sends a note back to `notes/`, a chat back to `chats/`, a bibliography back to `refs/`, and any other file to the workspace root. An open tab follows the move.
-- Notes and chats stored in a project still appear in the Notes and Chat modules. The row shows the project name.
+- **Switcher state** is saved in `.daedalus/workspace.json` under `projects.active` (folder path or null for **All**) and `projects.order`.
+- Creating a project scaffolds `projects/<slug>/` with `.project.json` (`name`, optional `emoji`, optional `description`). The slug follows the same rules as before.
+- When a project is selected, Notes and Chat `+` create items tagged to that project. With **All** selected, they create unassigned items in `notes/` or `chats/`.
+- The switcher filters Notes, Chat, and Files. It does not list a second file tree.
+- **Project home tab** (`project:projects/<slug>`): emoji, name, description, lists of notes/chats/files in that project, create/import actions, delete project.
+- **Add to project** on a note, chat, file, or folder sets membership without moving the file. **Remove from project** clears membership. A tag on a folder applies to everything inside it. An item inside a tagged folder can be untagged on its own.
+- In **All**, note and chat rows show a small project label when tagged. In a selected project, the Notes tree filters to matching pages (child pages inherit the root note’s membership).
+- **Delete project**: clears membership on tagged notes, chats, and files, and removes the project folder. Files stay in `files/`. Confirmation says notes, chats, and files are kept.
+- On first open of a workspace that still had notes/chats inside `projects/`, those files move back to `notes/` or `chats/` and receive project membership automatically. Other files and folders inside a project, and loose files at the workspace root, move into `files/` and keep the project tag.
 
-### File explorer sidebar module
+### Files sidebar module
 
-The workspace file explorer lives inside the sidebar. Analogous to the Cursor Workspace in its sidebar and how it currently is in mocked in the ux-playground. 
+The Files module is a library of folders and files, not a browser of the workspace disk. It does not list `.daedalus`, `notes`, `chats`, `refs`, or `projects`.
+
+On disk, everything in this module lives under `files/`.
 
 Features:
-- The `+` button: New File/Folder, Add File/Folder. The file tree shows real extensions and treats notes and chats as normal files.
-- `…` on a file, or on a folder you created: **Rename** and **Delete**. Rename edits the name in the row. Enter, or leaving the field, renames it on disk. Escape cancels. A blank name is ignored. A taken name gets the next numeric suffix. There is no Duplicate action in the file explorer. The `notes`, `chats`, `refs`, and `.daedalus` rows are section labels; renaming one of those changes the label in the sidebar only.
-- Every folder starts collapsed, including `.daedalus`, `chats`, `notes`, `refs`, and project folders. Click a folder to expand it.
-- Each folder with a .deadalus/ folder in it defines a workspace, the workspace metadata is stored in .deadalus/. Use the style from the ux-playground. Here is an example of the tree structure of the file explorer:
+- The `+` button, and the `+` on a folder: **New file** (an empty text file), **New folder**, **Add file**, **Add folder**. Add copies from the Mac into `files/`, or into the folder that was clicked.
+- With a project selected, a new folder, new file, or import is tagged to that project. With **All** selected, it is untagged.
+- When **All** is selected, the module shows the whole library. A tagged folder or file shows a small project label. When a project is selected, the module shows only items tagged to that project. A folder stays visible when something inside it is tagged.
+- `…` on a file or folder: **Rename**, **Delete**, **Add to project** / **Remove from project**, **Copy path**. Rename edits the name in the row. Enter, or leaving the field, renames it on disk. Escape cancels. A blank name is ignored. A taken name gets the next numeric suffix. There is no Duplicate action.
+- Folders start collapsed. Click a folder to expand it. Click a file to open it (a PDF in the viewer, other files in the preview).
+- Drag a file onto a chat to attach it. Drag a file onto a note to insert a link chip (`pageLink` with `linkKind: file`). Renaming a file rewrites those links.
+- Project tags are stored in `.daedalus/files.json` (`projects`: workspace-relative path → `projects/<slug>`). An empty string means that path is explicitly untagged even when a parent folder is tagged.
+
+Workspace layout, which the Files module does not show:
+
   ```
-  <project>/
+  <workspace>/
     .daedalus/
       .env
       workspace.json
+      files.json
     chats/
     notes/
     refs/
+    files/
     projects/
       new_project/
+        .project.json
   ```
 
   - `.env`: provider API keys (and Azure endpoint, deployment, API version).
-  - `workspace.json`: workspace metadata and preferences (name, emoji, contact email, sidebar module order, whether the file system is shown). A new workspace also has `homePending: true` until the user leaves the home chat.
+  - `workspace.json`: workspace metadata and preferences (name, emoji, contact email, sidebar module order, project switcher state, note favorites/expanded, and the workstation session). A new workspace also has `homePending: true` until the user leaves the home chat.
+  - `files.json`: which Files-library paths belong to which project.
   - `chats/`: the folder that contains the chats with the chatbot, save as `.json`.
   - `notes/`: the folder where notes are saved as `.md`
   - `refs/`: the folder where bibliograpies are are saved as `.bib`.
@@ -157,7 +179,9 @@ Right column (top to bottom):
 
 On launch, if a workspace was last active and still exists, the workstation opens directly. Otherwise the welcome screen is shown.
 
-A workspace that was just scaffolded opens on the home chat, not on a note. `homePending` in `workspace.json` records that. Sending a message from home, creating a note or chat, or opening a file clears the flag. The next launch of that workspace opens the welcome note, or the first chat if there is no welcome note.
+Closing a workspace, switching to another, or quitting the app stores that workspace’s session in `.daedalus/workspace.json` under `workstation`: open tabs in each pane (file paths, project home tabs, and New Tab launchers), which pane is focused, the split ratio, whether the sidebar is open and how wide it is, which sidebar modules are collapsed, and which Files folders are expanded. Opening that workspace again restores the session. A tab whose file or project is gone is dropped. When every saved tab is gone, the workspace opens on the welcome note, or the first chat. A workspace that has never stored a session does the same. Sidebar section collapse used to be one global setting; it is now per workspace.
+
+A workspace that was just scaffolded opens on the home chat, not on a note. `homePending` in `workspace.json` records that. Sending a message from home, creating a note or chat, or opening a file clears the flag. While that flag is set, the workspace still opens on the home chat. After it is cleared, the next open restores the stored session.
 
 Bundled MVP sample: `daedalus_mvp_folder` appears in the list when present beside the app; removing it only hides it from the list until the user opens it again via the folder picker.
 
@@ -171,8 +195,9 @@ The note editor in the workstation is a Notion-like block editor implmemented wi
 
 New note:
 - The file is `New note.md` in the target folder. If that name exists, use `New note 2.md`, then `New note 3.md`, and so on.
-- The title field is empty. Its placeholder is **New note**. The sidebar and the tab show that file name without `.md`.
-- There is no icon. Hovering the title shows **Add icon**. An icon the user picks is stored in the note front matter and shown on the note and in the sidebar. Notes that already have an icon keep it.
+- The new note shows in the sidebar immediately, labeled **New note** (then **New note 2**, and so on). Nothing is written under `notes/` until the note has a real title or body. A title that is still **New note**, and a body that is only empty paragraphs, is not stored. Closing that tab drops it from the sidebar and writes nothing. The first real title or body creates the file. If that title and body are cleared again before the note has child pages, the file is removed and the note stays in the sidebar as an unsaved draft. A subpage shows under its parent in the sidebar as soon as it is created, and is stored when that subpage has a real title or body.
+- The title field is empty. Its placeholder is **New note**. The tab and the sidebar show **New note** before the file exists.
+- There is no icon. Hovering the title shows **Add icon**. An icon the user picks is stored in the note front matter when the note is stored, and shown on the note and in the sidebar. Notes that already have an icon keep it.
 - The body is one empty paragraph. No heading, and no starter sentence such as “Untitled Note” or “Start typing here…”.
 - Enter, or leaving the title field, renames the file to the typed title. A title that is already taken gets the next numeric suffix. Clearing the title on a note that still has a generated `New note` name leaves that file name as it is.
 - Enter while the caret is in the title inserts one empty paragraph at the top of the note and puts the caret there. The title text stays. The filename save may still run, but it must not remount the editor, flash the block highlight, or move the caret back to the title.
@@ -182,12 +207,19 @@ Features of Note editor:
   - Inside the note editor, with an open note, hovering a block shows a `+` and a drag handle on the left. Like in ux-playground.
   - The block that holds the caret is highlighted: a light gray background, with its `+` and drag handle visible. Enter moves that highlight to the new block below, including while the pointer is still resting on the previous block. After the pointer moves, hover highlights the block under it again. When the caret leaves the note, the highlight clears.
   - Clicking the empty space below the last block appends a paragraph and places the caret in it. If the note already ends on an empty paragraph, the click only moves the caret there. The clickable area fills the space under the note and remains below the last block when the note is scrolled to the end.
-  - Blocks are created and changed from the keyboard: `/` at the start of a block, or after a space, opens the command menu. Characters after the slash filter it. Arrow keys move the highlight. Enter or Tab applies the command and deletes the slash query. Esc closes the menu and leaves the typed text. Commands: Text, Heading 1, Heading 2, Heading 3, Bulleted list, To-do list, Callout, and Code. Typing inside a code block does not open the menu.
+  - Blocks are created and changed from the keyboard: `/` at the start of a block, or after a space, opens the command menu. Characters after the slash filter it. Arrow keys move the highlight. Enter or Tab applies the command and deletes the slash query. Esc closes the menu and leaves the typed text. Commands include Text, headings, lists, to-do, callout, code, numbered list, toggle, quote, divider, subpage, image, bookmark, table, and columns. Typing inside a code block does not open the menu.
+  - **Markdown-as-you-type** (`# `, `## `, `### `, `- `, `1. `, `[] `, `> `, ` ``` `) converts the block on space.
+  - **Tab** / **Shift+Tab** nest and unnest list blocks as real children (up to five levels). The **grip** drags to reorder; click opens Turn into.
+  - **Cover** and **favorite** live in the note header. **Breadcrumbs** show parent pages.
+  - **Rich text in every text block** (headings, lists, quotes, callouts, toggles, paragraphs): **bold**, *italic*, `code`, ~~strike~~, links. The selection toolbar and ⌘B / ⌘I / ⌘K work in rich fields, beside Cut / Copy / Send to chat.
+  - **Tables** parse from and save as GFM pipe tables; rows and columns can be added or removed. **Images** support caption, width, alignment, resize, and paste-from-clipboard into `.daedalus/assets`.
+  - A **subpage** block (`/page` or Turn into → Subpage) creates a child `.md` in the parent companion folder and syncs with the sidebar tree. Clicking the row **opens the child inline**; the open-in-tab control stays on the row.
   - Enter splits the block at the cursor and puts the caret in the new block below. That new block is the highlighted one. A heading, paragraph, or callout continues as a new text block. A bullet or to-do continues as the same kind of item. Enter on an empty bullet or to-do turns it back into text. Shift+Enter inserts a line break in a paragraph, callout, or code block. Inside a code block, Enter inserts a newline. Enter on an empty code block turns it into text.
   - Backspace at the start of a heading, list, or callout turns it into text. Backspace on an empty text block removes that block.
   - Typing stays in the same block. A save, or a reload of identical Markdown, must not move or drop the caret.
+  - A paragraph, callout, or code block is as tall as the lines it wraps to. One-line blocks keep the same gap between them. The height is not estimated from a character count.
   - The grip (the six-dot handle) opens the block menu. Delete or Backspace while that menu is open deletes the block. The key is handled even if the grip's focus timeout has not run yet.
-  - A right-click on highlighted text opens the editor menu: **Cut** (⌘X), **Copy** (⌘C), and **Send to chat**. ⌘Z undoes and ⌘⇧Z redoes edits in the note's own fields.
+  - A right-click on highlighted text opens the editor menu: **Cut** (⌘X), **Copy** (⌘C), and **Send to chat**. Sending that passage to chat leaves it highlighted in the note after the chat pane opens and takes focus. The highlight stays until the user clicks the note or edits that passage. ⌘Z undoes and ⌘⇧Z redoes edits in the note's own fields.
 - Custome Blocks:
   - Paper card blocks: Notes may include `paperCard` blocks. (See "Literature Review — Atman is one" note example in ux playground.)
     - A paper card keeps Enter inside its own text. The references table is unchanged by those keyboard rules.
@@ -220,7 +252,9 @@ One composer component is used on the home screen, in an open chat, and after Ad
 
 The mode control is a colored chip with an icon, the mode name, and a chevron: green **Chat**, orange **Literature Review**, violet **Polymath**. The menu lists the three modes and their one-line descriptions. Shift+Tab, while focus is inside the chat, cycles Chat → Literature Review → Polymath → Chat. Placeholders: "How can I help you today?", "Ask a research question…", and "Compare claims across fields…".
 
-- **Chat** is a normal thread.
+The `+` button is **Add**. The menu has two rows, **Note** and **PDF**. Note lists the notes in the workspace. PDF lists the PDFs in `files/`. A list of more than eight rows has a filter. A check marks a note or PDF already on this draft. Choosing a row adds the same chip as dragging that item onto the chat. Choosing a checked row removes that chip. A PDF page added from the viewer is a separate chip and stays. A note chosen here is note context on the message, the same as a dragged note. The composer does not show an `@` row above the field.
+
+- **Chat** is a normal thread. When the user asks for a note, the model calls `create_note`. The main process writes that note under `notes/` and the reply shows the same note card as a literature review. The note opens beside the chat. A PDF card on the prompt (the rose PDF icon) sends that whole PDF file to Claude. A page chip sends that page as text. A workspace PDF named in the prompt, with no card, is still read as text. The model copies that source, and translates only into a language the PDF does not already contain. Chat does not edit an existing note.
 - **Polymath** uses the same thread. The main process prepends a harness: the model is an academic polymath who names the field of each claim, sets claims beside each other (agreement, conflict, assumptions), and offers a higher view only when the comparison supports it. Attached notes and files are the sources. The harness tells the model not to invent citations.
 - **Literature Review** is the state machine below. In that mode a **Fields** control sits on its own row under the composer. The user picks one or more field and subfield pairs from a fixed academic catalog (philosophy, theology, physics, and the other fields in `shared/literatureFields.ts`), or types a custom pair. The chosen scopes are stored on the chat's literature state. They are appended to the OpenAlex query and named in the prompt that writes each paper card. No scopes means an unscoped search.
 
@@ -244,7 +278,7 @@ A workspace with `homePending: true` opens with no tabs. The workstation is the 
 
 A file whose extension is `.pdf` opens in the workstation, not as a download. The viewer shows the pages, the current page, and a zoom control. If the PDF has no selectable text, the toolbar says so.
 
-Highlighting text shows an **Add to Chat** button at the pointer. ⌘L sends the same selection. The app opens a chat in the pane beside the PDF, creating `Chat — {file name}` in `chats/` when that PDF does not already have one. The selection is a quote card on the composer: a short rule, the source file name, and the text clamped to two lines (click to expand). The source file is an attachment chip next to it. The composer field stays empty. Both can be removed before send.
+Highlighting text shows an **Add to Chat** button at the pointer. That button uses the chat already open beside the file, or opens one in the other pane. ⌘L does not reuse that chat. With the PDF focused, ⌘L starts a new chat tab in the right pane, puts this PDF on the left (moving it there if it was on the right), and attaches the PDF. A highlight is still a file chip inside the prompt text (`file.pdf:p2:12-18`), in the sentence where the caret was. The chip’s tooltip is the passage. The same shortcut in a note attaches that note, and a highlight is `title:12-18` inside the text. The new chat is `Chat — {file name}`, and the file is written in `chats/` when the user sends. Removing the card drops the file from the message. Backspace on the chip drops the highlight. A whole-PDF card shows a rose PDF icon. That card sends the PDF file itself to Claude. A page card sends the text of that page.
 
 ### Literature research (chat mode)
 
@@ -303,8 +337,8 @@ Dock name: the macOS Dock tile says **Polymatica AI**, including in development.
 - Before a send or a literature approval, if the selected model's provider has no key, show the missing-key warning and do not call the main process.
 - Stream assistant tokens as the main process pushes chunks. Surface a provider error as the assistant message.
 - Copy copies that message's text. Edit and Retry rewind the thread at that user message, then send again through the same chat channel.
-- Literature mode is a state machine in the chat (idle → awaiting approval → searching → complete), matching the playground phases; v1 is not a free tool-calling agent. Polymath mode is a normal completion with the harness above.
-- Drag-and-drop attachments (notes, chats, files) use the same payload contract as the playground (`application/x-daedalus-item`). A PDF or note selection sent to chat is a `ChatQuote` plus a file attachment, not a `>` prefix in the prompt.
+- Literature mode is a state machine in the chat (idle → awaiting approval → searching → complete), matching the playground phases; it is not a free tool-calling agent. Chat and Polymath share the completion path. That path can create a note with `create_note` and shows the note card. Polymath still prepends its harness.
+- Drag-and-drop attachments (notes, chats, files) use the same payload contract as the playground (`application/x-daedalus-item`). The composer `+` menu attaches a workspace note or a workspace PDF as that same chip. A PDF or note selection sent to chat attaches that file and puts a file chip for the highlighted lines inside the prompt text. The passage is not a `>` prefix in the prompt.
 
 ## 2.2. Backend
 
@@ -326,7 +360,7 @@ Dock name: the macOS Dock tile says **Polymatica AI**, including in development.
 2. **Env / settings** — parse and write `.env`; map Settings UI fields to env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AZURE_OPENAI_*`, `GOOGLE_API_KEY`, `DEEPSEEK_API_KEY`).
 3. **Chat completion** — build provider client from AI SDK + configured key; stream into the requesting chat; persist messages to the chat `.json` file. Anthropic calls use `claude-sonnet-4-6`. Read error parts from the stream and persist that text instead of an empty assistant message. A send may include `rewindBeforeMessageId`: drop that message and everything after it before appending the new user turn. In literature mode, that rewind also resets the session to idle.
 4. **Literature** — query OpenAlex for suggestions and approved-source enrichment; call the selected model to write card relation text; write the review `.md` (overview + `paper` fences); return a file card payload for the chat UI. Field scopes are normalized in `shared/literatureFields.ts` and appended to the search string.
-5. **Chat modes** — `electron/polymath.ts` holds the polymath harness. Agent and polymath share the completion path; literature does not.
+5. **Chat modes** — `electron/polymath.ts` holds the polymath harness. Agent and polymath share the completion path, including `create_note`; literature does not. A PDF card is sent to Claude as the file. A PDF named in the prompt, with no card, is read as text and added to that prompt.
 6. **IPC surface** — typed channels for project open/create/pick/close/forget, file create/rename/duplicate/delete, nested project folders, chat send/stream, literature steps, settings/env updates, clipboard read/write for the note menu, and window maximize. Rename and duplicate run in the main process. Duplicate is a byte copy in the same folder; the main process then rewrites a note's front matter `title` and `path`, or a chat's `file` field, so they match the new filename. The renderer never imports Node `fs` or provider SDKs, and it does not use `window.prompt` (Electron does not implement it). The File menu accelerators mirror ⌘N, ⌘⇧N, ⌘T, and ⌘W.
 
 ### Chat file shape

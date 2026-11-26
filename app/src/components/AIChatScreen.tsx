@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   FileText,
   ArrowLeftToLine,
@@ -10,9 +10,13 @@ import {
 } from 'lucide-react';
 import {
   attachmentDetail,
+  expandQuoteTokens,
+  insertQuoteToken,
+  quoteToken,
   ChatAttachment,
   ChatMessage,
   ChatQuote,
+  ChatSelectionRef,
   ChatMode,
   nextChatMode,
   CHAT_DROP_MIME,
@@ -24,13 +28,32 @@ import {
   WorkspaceFile,
 } from '@shared/types';
 import { STATIC_MODELS, type ModelOption } from '@shared/models';
+import {
+  conversationCostTotals,
+  conversationHasBillingData,
+  formatConversationCostLine,
+  readShowConversationCost,
+  subscribeShowConversationCost,
+} from '@shared/conversationCost';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { AttachmentRow, ChatComposer, QuoteList } from './ChatComposer';
+import {
+  AttachmentRow,
+  ChatComposer,
+  ComposerInput,
+  InlineQuoteText,
+  matchesComposerSource,
+  QuoteList,
+} from './ChatComposer';
+import { modShortcut, rangeAnchor, SelectionToolbar } from './SelectionToolbar';
 
-function AssistantMarkdown({ text }: { text: string }) {
+function AssistantMarkdown({ text, source }: { text: string; source?: string }) {
   return (
-    <div className="max-w-full space-y-3 text-sm leading-relaxed text-zinc-800 [&_a]:text-indigo-700 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 [&_blockquote]:pl-3 [&_blockquote]:text-zinc-600 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.85em] [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-zinc-900 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-zinc-900 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-zinc-900 [&_li]:pl-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-zinc-100 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_td]:border [&_td]:border-zinc-200 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:pl-5">
+    <div
+      data-chat-text={source ? 'true' : undefined}
+      data-quote-source={source}
+      className="max-w-full select-text cursor-text space-y-3 text-sm leading-relaxed text-zinc-800 [&_a]:text-indigo-700 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 [&_blockquote]:pl-3 [&_blockquote]:text-zinc-600 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.85em] [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-zinc-900 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-zinc-900 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-zinc-900 [&_li]:pl-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-zinc-100 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_td]:border [&_td]:border-zinc-200 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:pl-5"
+    >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -119,6 +142,7 @@ export interface ChatComposeDraft {
   noteIds: string[];
   attachments: ChatAttachment[];
   scopes?: LiteratureScope[];
+  quotes?: ChatQuote[];
 }
 
 /** A home-screen prompt that should start as soon as its chat file is on screen. */
@@ -129,36 +153,133 @@ export interface ChatLaunch {
   noteIds: string[];
   attachments: ChatAttachment[];
   scopes?: LiteratureScope[];
+  quotes?: ChatQuote[];
 }
 
-/** Highlighted note or PDF text, dropped into the composer as a quote card. */
+/** A PDF or note placed in the composer from Add to Chat. */
 export interface ChatComposeInjection {
   token: number;
   chatId: string;
-  text: string;
   attachment: ChatAttachment;
+  /** Whole file or page. Shown as the file card, and sent with the message. */
+  fileText?: string;
+  /** Highlight. Shown as an @ pill, and sent with the file. */
+  selection?: ChatSelectionRef;
 }
 
-function quoteFromInjection(injection: ChatComposeInjection): ChatQuote | null {
-  const text = injection.text.trim();
+function quotesFromInjection(injection: ChatComposeInjection): ChatQuote[] {
+  const quotes: ChatQuote[] = [];
+  const fileText = injection.fileText?.trim() ?? '';
+  if (fileText) {
+    quotes.push({
+      id: injection.attachment.id,
+      text: fileText,
+      sourceName: injection.attachment.name,
+      fileId: injection.attachment.fileId,
+      fileContext: true,
+    });
+  }
+  const selection = injection.selection;
+  const text = selection?.text.trim() ?? '';
+  if (text) {
+    quotes.push({
+      id: `quote-${injection.token}`,
+      text,
+      sourceName: injection.attachment.name,
+      fileId: injection.attachment.fileId,
+      mention: true,
+      startLine: selection?.startLine,
+      endLine: selection?.endLine,
+      page: selection?.page,
+      endPage: selection?.endPage,
+    });
+  }
+  return quotes;
+}
+
+function shownQuotes(quotes?: ChatQuote[]): ChatQuote[] {
+  return (quotes ?? []).filter((quote) => !quote.fileContext);
+}
+
+function hasPassageCard(quotes?: ChatQuote[]): boolean {
+  return shownQuotes(quotes).some((quote) => !quote.mention);
+}
+
+type ChatSelectionMenu = {
+  left: number;
+  top: number;
+  bottom: number;
+  text: string;
+  sourceName: string;
+};
+
+function cleanChatSelection(raw: string): string {
+  return raw
+    .replace(/\u00a0/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+function chatTextSelection(root: HTMLElement): ChatSelectionMenu | null {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  const anchor = selection.anchorNode;
+  const focus = selection.focusNode;
+  if (!anchor || !focus || !root.contains(anchor) || !root.contains(focus)) return null;
+  const anchorHost = anchor instanceof Element ? anchor : anchor.parentElement;
+  const focusHost = focus instanceof Element ? focus : focus.parentElement;
+  if (!anchorHost || !focusHost) return null;
+  if (anchorHost.closest('input, textarea, button, [data-selection-toolbar]')) return null;
+  if (focusHost.closest('input, textarea, button, [data-selection-toolbar]')) return null;
+  const block = anchorHost.closest('[data-chat-text]');
+  const focusBlock = focusHost.closest('[data-chat-text]');
+  if (!block || !focusBlock) return null;
+  const text = cleanChatSelection(selection.toString());
   if (!text) return null;
+  const box = rangeAnchor(selection.getRangeAt(0));
+  if (!box) return null;
+  const bounds = root.getBoundingClientRect();
+  const visible =
+    box.bottom > bounds.top + 2 &&
+    box.top < bounds.bottom - 2 &&
+    box.left < bounds.right &&
+    box.left > bounds.left - 8;
+  if (!visible) return null;
   return {
-    id: `quote-${injection.token}`,
+    ...box,
     text,
-    sourceName: injection.attachment.name,
-    fileId: injection.attachment.fileId,
+    sourceName: block.getAttribute('data-quote-source') || 'Chat',
   };
 }
 
 function clipboardText(content: string, quotes?: ChatQuote[]): string {
-  const passage = (quotes ?? []).map((quote) => quote.text.trim()).filter(Boolean);
-  const body = content.trim();
+  const passage = (quotes ?? []).filter((quote) => !quote.mention).map((quote) => quote.text.trim()).filter(Boolean);
+  const body = expandQuoteTokens(content, quotes).trim();
   return [...passage, body].filter(Boolean).join('\n\n');
+}
+
+function withMentions(
+  base: string,
+  quotes: ChatQuote[],
+  caret: number
+): { value: string; caret: number } {
+  let value = base;
+  let at = Math.max(0, Math.min(caret, base.length));
+  for (const quote of quotes) {
+    if (!quote.mention) continue;
+    const next = insertQuoteToken(value, quote.id, at);
+    value = next.value;
+    at = next.caret;
+  }
+  return { value, caret: at };
 }
 
 interface AIChatScreenProps {
   file: WorkspaceFile;
   allNotes: WorkspaceFile[];
+  pdfs: WorkspaceFile[];
   activeNoteForInsert?: WorkspaceFile;
   onSendMessage: (
     chatFileId: string,
@@ -190,7 +311,7 @@ interface AIChatScreenProps {
   onCompose?: (draft: ChatComposeDraft) => void | Promise<void>;
   /** Prompt carried over from the home screen. Shown until the saved thread includes it. */
   launch?: ChatLaunch | null;
-  /** PDF selection to place in the composer. Applied once per token. */
+  /** PDF or note to place in the composer. Applied once per token. */
   injection?: ChatComposeInjection | null;
   /** Called after a selection has been placed, so a later visit does not add it again. */
   onConsumeInjection?: (token: number) => void;
@@ -202,6 +323,7 @@ interface AIChatScreenProps {
 export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   file,
   allNotes,
+  pdfs,
   activeNoteForInsert,
   onSendMessage,
   onChangeModel,
@@ -228,8 +350,8 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   const [keyWarning, setKeyWarning] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [quotes, setQuotes] = useState<ChatQuote[]>([]);
+  const [flashAttachment, setFlashAttachment] = useState<{ id: string; nonce: number } | null>(null);
   const [dropActive, setDropActive] = useState(false);
-  const [selectedRefs, setSelectedRefs] = useState<string[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
   const [pendingQuotes, setPendingQuotes] = useState<ChatQuote[]>([]);
@@ -239,13 +361,32 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectionMenu, setSelectionMenu] = useState<ChatSelectionMenu | null>(null);
   const [insertedMsgIds, setInsertedMsgIds] = useState<Record<string, boolean>>({});
   const [composing, setComposing] = useState(false);
-  const threadRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const threadRef = useRef<HTMLDivElement | null>(null);
+  const [threadNode, setThreadNode] = useState<HTMLDivElement | null>(null);
+  const setThreadRef = useCallback((node: HTMLDivElement | null) => {
+    threadRef.current = node;
+    setThreadNode((current) => (current === node ? current : node));
+  }, []);
+  const selectingChatRef = useRef(false);
+  const selectionMenuRef = useRef<ChatSelectionMenu | null>(null);
+  selectionMenuRef.current = selectionMenu;
+  const inputRef = useRef<HTMLDivElement>(null);
+  const editInputRef = useRef<HTMLDivElement>(null);
+  const inputValueRef = useRef('');
+  const caretRef = useRef(0);
+  const cursorNonce = useRef(0);
+  const [cursor, setCursor] = useState<{ nonce: number; offset: number } | null>(null);
   const onAutoFocusInputRef = useRef(onAutoFocusInput);
   onAutoFocusInputRef.current = onAutoFocusInput;
-  const pendingFocus = useRef(false);
+  const placeCursor = (offset: number) => {
+    cursorNonce.current += 1;
+    caretRef.current = offset;
+    setCursor({ nonce: cursorNonce.current, offset });
+  };
+  inputValueRef.current = input;
   const loadedChatId = useRef<string | null>(null);
   const appliedInjectionTokens = useRef(new Set<number>());
   const screenRef = useRef<HTMLDivElement>(null);
@@ -260,11 +401,128 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   launchRef.current = launch;
   consumeInjectionRef.current = onConsumeInjection;
   const attachmentsRef = useRef<ChatAttachment[]>([]);
+  const flashTimerRef = useRef<number | null>(null);
   const keepPreviewUrls = useRef(new Set<string>());
   const scrollAnchorRef = useRef<{ noteId: string; offset: number } | null>(null);
   const followBottomRef = useRef(true);
   const scrollingProgrammatically = useRef(false);
   attachmentsRef.current = attachments;
+
+  const flashAttachmentChip = (id: string) => {
+    setFlashAttachment((current) => ({ id, nonce: (current?.nonce ?? 0) + 1 }));
+    if (flashTimerRef.current != null) window.clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = window.setTimeout(() => {
+      flashTimerRef.current = null;
+      setFlashAttachment(null);
+    }, 1200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current != null) window.clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+  const replyToSelectionRef = useRef<(text: string, sourceName: string) => void>(() => {});
+  replyToSelectionRef.current = (text, sourceName) => {
+    const body = text.trim();
+    if (!body) return;
+    setQuotes((prev) => [
+      ...prev,
+      {
+        id: `reply-${Date.now()}-${prev.length}`,
+        text: body,
+        sourceName,
+        fileId: file.id,
+      },
+    ]);
+    window.getSelection()?.removeAllRanges();
+    setSelectionMenu(null);
+    inputRef.current?.focus();
+  };
+
+  useEffect(() => {
+    const root = threadNode;
+    if (!root) return;
+    const show = () => {
+      const next = chatTextSelection(root);
+      setSelectionMenu((current) => {
+        if (!next && !current) return current;
+        if (
+          next &&
+          current &&
+          next.left === current.left &&
+          next.top === current.top &&
+          next.bottom === current.bottom &&
+          next.text === current.text &&
+          next.sourceName === current.sourceName
+        ) {
+          return current;
+        }
+        return next;
+      });
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (target instanceof Element && target.closest('[data-selection-toolbar]')) return;
+      const host = target instanceof Element ? target : target.parentElement;
+      if (host && root.contains(host) && host.closest('[data-chat-text]')) {
+        selectingChatRef.current = true;
+        setSelectionMenu((current) => (current ? null : current));
+        return;
+      }
+      selectingChatRef.current = false;
+      setSelectionMenu((current) => (current ? null : current));
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      if (event.button !== 0 || !selectingChatRef.current) return;
+      selectingChatRef.current = false;
+      requestAnimationFrame(show);
+    };
+    const onSelectionChange = () => {
+      if (selectingChatRef.current) return;
+      show();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && selectionMenuRef.current) {
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+        event.preventDefault();
+        window.getSelection()?.removeAllRanges();
+        setSelectionMenu(null);
+        return;
+      }
+      if (event.repeat || event.shiftKey || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'l') return;
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      const hit = chatTextSelection(root);
+      if (!hit) return;
+      event.preventDefault();
+      event.stopPropagation();
+      replyToSelectionRef.current(hit.text, hit.sourceName);
+    };
+    const onScroll = () => {
+      if (selectingChatRef.current) return;
+      show();
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointerup', onPointerUp, true);
+    document.addEventListener('selectionchange', onSelectionChange);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onScroll);
+    root.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      selectingChatRef.current = false;
+      setSelectionMenu(null);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      document.removeEventListener('selectionchange', onSelectionChange);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onScroll);
+      root.removeEventListener('scroll', onScroll);
+    };
+  }, [threadNode]);
 
   useEffect(() => {
     setDropActive(false);
@@ -272,10 +530,12 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     setEditingId(null);
     setEditDraft('');
     setCopiedId(null);
+    setSelectionMenu(null);
     setVisibleCount(null);
     setPendingUserText(null);
     setPendingQuotes([]);
     setPendingAttachments([]);
+    setFlashAttachment(null);
     return () => {
       for (const attachment of attachmentsRef.current) {
         if (!attachment.previewUrl || keepPreviewUrls.current.has(attachment.previewUrl)) continue;
@@ -289,54 +549,50 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     if (switched) loadedChatId.current = file.id;
 
     const incoming = injection && injection.chatId === file.id ? injection : null;
-    const quote = incoming ? quoteFromInjection(incoming) : null;
-    const fresh = Boolean(incoming && quote && !appliedInjectionTokens.current.has(incoming.token));
+    const incomingQuotes = incoming ? quotesFromInjection(incoming) : [];
+    const fresh = Boolean(
+      incoming &&
+        !appliedInjectionTokens.current.has(incoming.token) &&
+        (incomingQuotes.length > 0 || incoming.attachment)
+    );
     if (fresh && incoming) {
       appliedInjectionTokens.current.add(incoming.token);
       consumeInjectionRef.current?.(incoming.token);
     }
 
-    const addAttachment = (prev: ChatAttachment[]) => {
-      if (!incoming) return prev;
-      if (prev.some((item) => item.fileId && item.fileId === incoming.attachment.fileId)) return prev;
-      return [...prev, incoming.attachment];
+    const addQuotes = (prev: ChatQuote[]) => {
+      const ids = new Set(prev.map((item) => item.id));
+      const extra = incomingQuotes.filter((item) => !ids.has(item.id));
+      return extra.length > 0 ? [...prev, ...extra] : prev;
     };
 
     if (switched) {
+      const draft = fresh ? withMentions('', incomingQuotes, 0) : null;
       setAttachments(fresh && incoming ? [incoming.attachment] : []);
-      setQuotes(fresh && quote ? [quote] : []);
-      if (fresh) setInput('');
-    } else if (fresh && incoming && quote) {
-      setAttachments(addAttachment);
-      setQuotes((prev) => (prev.some((item) => item.id === quote.id) ? prev : [...prev, quote]));
+      setQuotes(fresh ? incomingQuotes : []);
+      if (draft) {
+        setInput(draft.value);
+        placeCursor(draft.caret);
+      }
+    } else if (fresh && incoming) {
+      const chip = incoming.attachment;
+      const already = attachmentsRef.current.some((item) => item.id === chip.id);
+      if (already) flashAttachmentChip(chip.id);
+      else {
+        setAttachments((prev) => (prev.some((item) => item.id === chip.id) ? prev : [...prev, chip]));
+      }
+      setQuotes(addQuotes);
+      const draft = withMentions(inputValueRef.current, incomingQuotes, caretRef.current);
+      setInput(draft.value);
+      placeCursor(draft.caret);
     }
-
-    if (fresh) pendingFocus.current = true;
   }, [injection, file.id]);
 
   useLayoutEffect(() => {
     if (!autoFocusInput) return;
-    const el = inputRef.current;
-    if (!el) return;
-    el.focus();
-    const end = el.value.length;
-    el.setSelectionRange(end, end);
+    placeCursor(inputValueRef.current.length);
     onAutoFocusInputRef.current?.();
   }, [autoFocusInput, file.id]);
-
-  useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    const next = Math.min(el.scrollHeight, 176);
-    el.style.height = `${next}px`;
-    el.style.overflowY = el.scrollHeight > 176 ? 'auto' : 'hidden';
-    if (!pendingFocus.current) return;
-    pendingFocus.current = false;
-    el.focus();
-    const end = el.value.length;
-    el.setSelectionRange(end, end);
-  }, [input, quotes]);
 
   useEffect(() => {
     const clearDrop = () => setDropActive(false);
@@ -396,6 +652,10 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     STATIC_MODELS[0];
   const modelChoices = availableModels.length > 0 ? availableModels : STATIC_MODELS;
   const messages = file.messages || [];
+  const [showConversationCost, setShowConversationCost] = useState(readShowConversationCost);
+  useEffect(() => subscribeShowConversationCost(setShowConversationCost), []);
+  const hasBillingData = conversationHasBillingData(messages);
+  const conversationTotals = conversationCostTotals(messages);
   const shownMessages = visibleCount == null ? messages : messages.slice(0, visibleCount);
   const branching = visibleCount != null;
   const showPending = pendingUserText != null && (branching || messages.length === pendingBaseline);
@@ -478,7 +738,8 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         undefined,
         current.attachments,
         undefined,
-        current.scopes
+        current.scopes,
+        current.quotes
       )
     )
       .catch((error: unknown) => {
@@ -535,6 +796,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
       return prev.filter((item) => item.id !== attachmentId);
     });
+    setQuotes((prev) => prev.filter((quote) => !(quote.fileContext && quote.id === attachmentId)));
   };
 
   const handleDragOver = (event: React.DragEvent) => {
@@ -586,7 +848,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     }
     setKeyWarning(null);
 
-    const noteIds = [...selectedRefs];
+    const noteIds: string[] = [];
     for (const attachment of attachments) {
       if (attachment.kind === 'note' && attachment.fileId && !noteIds.includes(attachment.fileId)) {
         noteIds.push(attachment.fileId);
@@ -606,6 +868,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
           noteIds,
           attachments: sending,
           scopes: isLiterature ? literatureScopes : undefined,
+          quotes: sendingQuotes,
         })
       )
         .then(() => {
@@ -658,8 +921,10 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   };
 
   const resubmitPrompt = (message: ChatMessage, text: string) => {
-    const trimmed = text.trim();
-    const messageQuotes = message.quotes ?? [];
+    const trimmed = expandQuoteTokens(text, message.quotes).trim();
+    const messageQuotes = (message.quotes ?? []).filter(
+      (quote) => !quote.mention || text.includes(quoteToken(quote.id))
+    );
     if ((!trimmed && messageQuotes.length === 0) || isStreaming || isLiteratureSearching) return;
     const warning = missingKeyWarning(activeModelId);
     if (warning) {
@@ -702,10 +967,27 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       });
   };
 
-  const toggleNoteRef = (noteId: string) => {
-    setSelectedRefs((prev) =>
-      prev.includes(noteId) ? prev.filter((id) => id !== noteId) : [...prev, noteId]
+  const toggleVaultSource = (source: WorkspaceFile, kind: 'note' | 'file') => {
+    const attached = attachmentsRef.current.filter((item) =>
+      matchesComposerSource(item, source.id, kind)
     );
+    if (attached.length > 0) {
+      for (const item of attached) removeAttachment(item.id);
+      return;
+    }
+    const name = kind === 'note' ? source.name.replace(/\.md$/i, '') : source.name;
+    const id = `vault:${source.id}`;
+    addAttachments([
+      {
+        id,
+        kind,
+        name,
+        detail: attachmentDetail(kind, source.name),
+        fileId: source.id,
+        icon: source.icon || undefined,
+      },
+    ]);
+    flashAttachmentChip(id);
   };
 
   const handleInsertClick = (msg: ChatMessage) => {
@@ -742,16 +1024,22 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         input={input}
         onInputChange={setInput}
         inputRef={inputRef}
+        onCaret={(offset) => {
+          caretRef.current = offset;
+        }}
+        cursor={cursor}
         autoFocus={autoFocusInput}
         onSubmit={() => handleSubmit()}
         canSend={canSend}
         attachments={attachments}
+        highlightedAttachmentId={flashAttachment?.id}
+        highlightNonce={flashAttachment?.nonce}
         onRemoveAttachment={removeAttachment}
-        quotes={quotes}
+        quotes={shownQuotes(quotes)}
         onRemoveQuote={(quoteId) => setQuotes((prev) => prev.filter((quote) => quote.id !== quoteId))}
         notes={allNotes}
-        selectedNoteIds={selectedRefs}
-        onToggleNote={toggleNoteRef}
+        pdfs={pdfs}
+        onToggleSource={toggleVaultSource}
         chatMode={chatMode}
         onChangeChatMode={(mode) => onChangeChatMode(file.id, mode)}
         models={modelChoices}
@@ -777,7 +1065,13 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       onMouseDown={(event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
-        if (target.closest('input, textarea, button, a, select, [contenteditable="true"]')) return;
+        if (
+          target.closest(
+            'input, textarea, button, a, select, [contenteditable="true"], [data-chat-text]'
+          )
+        ) {
+          return;
+        }
         screenRef.current?.focus({ preventScroll: true });
       }}
     >
@@ -805,7 +1099,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         <>
           {/* Main Gemini-Style Conversation Area */}
           <div
-            ref={threadRef}
+            ref={setThreadRef}
             onScroll={(event) => {
               if (scrollingProgrammatically.current) return;
               const scroller = event.currentTarget;
@@ -813,15 +1107,26 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                 scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
               followBottomRef.current = distanceFromBottom < 80;
             }}
-            className="min-h-0 flex-1 overflow-y-auto px-6 py-6"
+            className="chat-thread min-h-0 flex-1 select-text overflow-y-auto px-6 py-6"
             style={{ overflowAnchor: 'none' }}
           >
             <div className="max-w-2xl mx-auto space-y-6">
+              {hasBillingData && showConversationCost && (
+                <div
+                  className="text-right text-[11px] text-zinc-500"
+                  title="Estimated from token counts and published list prices, not a provider invoice."
+                >
+                  {formatConversationCostLine(
+                    conversationTotals.totalTokens,
+                    conversationTotals.totalCostUsd
+                  )}
+                </div>
+              )}
               {shownMessages.map((msg) => {
                 const isUser = msg.role === 'user';
                 const wasInserted = insertedMsgIds[msg.id];
                 const isEditing = editingId === msg.id;
-                const copyValue = clipboardText(msg.content, isUser ? msg.quotes : undefined);
+                const copyValue = clipboardText(msg.content, isUser ? shownQuotes(msg.quotes) : undefined);
                 const canCopy = Boolean(copyValue) && !isEditing && (isUser || msg.role === 'assistant');
                 const showPromptActions =
                   isUser &&
@@ -843,30 +1148,30 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                             resubmitPrompt(msg, editDraft);
                           }}
                         >
-                          {msg.quotes && msg.quotes.length > 0 && (
+                          {shownQuotes(msg.quotes).length > 0 && (
                             <div className="mb-2">
-                              <QuoteList quotes={msg.quotes} />
+                              <QuoteList quotes={shownQuotes(msg.quotes)} />
                             </div>
                           )}
-                          <textarea
-                            autoFocus
-                            value={editDraft}
-                            onChange={(event) => setEditDraft(event.target.value)}
+                          <div
+                            className="rounded-2xl border border-zinc-300 bg-white shadow-sm focus-within:border-indigo-400"
                             onKeyDown={(event) => {
-                              if (event.key === 'Escape') {
-                                event.preventDefault();
-                                setEditingId(null);
-                                setEditDraft('');
-                              }
-                              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                                event.preventDefault();
-                                resubmitPrompt(msg, editDraft);
-                              }
+                              if (event.key !== 'Escape') return;
+                              event.preventDefault();
+                              setEditingId(null);
+                              setEditDraft('');
                             }}
-                            rows={Math.min(12, Math.max(3, editDraft.split('\n').length))}
-                            aria-label="Edit prompt"
-                            className="w-full resize-y rounded-2xl border border-zinc-300 bg-white px-4 py-3 text-sm leading-relaxed text-zinc-900 shadow-sm outline-none focus:border-indigo-400"
-                          />
+                          >
+                            <ComposerInput
+                              value={editDraft}
+                              quotes={msg.quotes ?? []}
+                              onChange={setEditDraft}
+                              newlineOnEnter
+                              autoFocus
+                              onCommandEnter={() => resubmitPrompt(msg, editDraft)}
+                              inputRef={editInputRef}
+                            />
+                          </div>
                           <div className="mt-2 flex items-center justify-end gap-2">
                             <button
                               type="button"
@@ -891,14 +1196,18 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                       <>
                       {/* Gemini-style soft rounded user bubble on the right */}
                       <div
-                        className={`space-y-2 rounded-3xl rounded-tr-md bg-zinc-100 px-5 py-3 text-sm text-zinc-900 leading-relaxed ${
-                          msg.quotes && msg.quotes.length > 0 ? 'w-full max-w-[85%]' : 'max-w-[85%]'
+                        data-chat-text="true"
+                        data-quote-source="You"
+                        className={`select-text cursor-text space-y-2 rounded-3xl rounded-tr-md bg-zinc-100 px-5 py-3 text-sm text-zinc-900 leading-relaxed ${
+                          hasPassageCard(msg.quotes) ? 'w-full max-w-[85%]' : 'max-w-[85%]'
                         }`}
                       >
                         {msg.attachments && msg.attachments.length > 0 && (
                           <AttachmentRow attachments={msg.attachments} />
                         )}
-                        {msg.quotes && msg.quotes.length > 0 && <QuoteList quotes={msg.quotes} />}
+                        {shownQuotes(msg.quotes).length > 0 && (
+                          <QuoteList quotes={shownQuotes(msg.quotes)} />
+                        )}
                         {msg.contextRefs && msg.contextRefs.length > 0 && (
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {msg.contextRefs.map((refId) => {
@@ -918,8 +1227,10 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                             })}
                           </div>
                         )}
-                        {msg.content ? (
-                          <div className="whitespace-pre-line">{msg.content}</div>
+                        {msg.content || shownQuotes(msg.quotes).some((quote) => quote.mention) ? (
+                          <div>
+                            <InlineQuoteText content={msg.content} quotes={shownQuotes(msg.quotes)} />
+                          </div>
                         ) : null}
                       </div>
                       {(canCopy || showPromptActions) && (
@@ -957,7 +1268,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                     ) : (
                       /* Gemini-style open canvas response */
                       <div className="w-full space-y-3 text-sm text-zinc-800 leading-relaxed">
-                          <AssistantMarkdown text={msg.content} />
+                          <AssistantMarkdown text={msg.content} source={msg.model || 'Assistant'} />
 
                           {msg.role === 'assistant' && canCopy && (
                             <div className={actionRowClass(msg.id === lastAssistantMessageId)}>
@@ -1108,16 +1419,20 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                           )}
 
                           <div className="flex items-center gap-3 text-[11px] text-zinc-400">
-                            {msg.model && (
+                            {showConversationCost && msg.model && (
                               <span className="font-mono text-zinc-500">{msg.model}</span>
                             )}
-                            {msg.tokens ? <span>• {msg.tokens} tok</span> : null}
-                            {msg.cost ? (
+                            {showConversationCost && msg.tokens ? (
+                              <span>• {msg.tokens} tok</span>
+                            ) : null}
+                            {showConversationCost && msg.cost ? (
                               <span className="text-emerald-600">• {msg.cost}</span>
                             ) : null}
                             {msg.timestamp && (
                               <span>
-                                {msg.model || msg.tokens || msg.cost ? '• ' : ''}
+                                {showConversationCost && (msg.model || msg.tokens || msg.cost)
+                                  ? '• '
+                                  : ''}
                                 {msg.timestamp}
                               </span>
                             )}
@@ -1131,27 +1446,40 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
               {showPending || showLaunchBubble ? (
                 <div className="flex flex-col items-end">
                   <div
-                    className={`space-y-2 rounded-3xl rounded-tr-md bg-zinc-100 px-5 py-3 text-sm text-zinc-900 leading-relaxed ${
-                      showPending && pendingQuotes.length > 0 ? 'w-full max-w-[85%]' : 'max-w-[85%]'
+                    data-chat-text="true"
+                    data-quote-source="You"
+                    className={`select-text cursor-text space-y-2 rounded-3xl rounded-tr-md bg-zinc-100 px-5 py-3 text-sm text-zinc-900 leading-relaxed ${
+                      showPending && hasPassageCard(pendingQuotes) ? 'w-full max-w-[85%]' : 'max-w-[85%]'
                     }`}
                   >
                     {showPending && pendingAttachments.length > 0 && (
                       <AttachmentRow attachments={pendingAttachments} />
                     )}
-                    {showPending && pendingQuotes.length > 0 && <QuoteList quotes={pendingQuotes} />}
+                    {showPending && shownQuotes(pendingQuotes).length > 0 && (
+                      <QuoteList quotes={shownQuotes(pendingQuotes)} />
+                    )}
                     {!showPending && launchHere?.attachments && launchHere.attachments.length > 0 && (
                       <AttachmentRow attachments={launchHere.attachments} />
                     )}
-                    {(showPending ? pendingUserText : launchHere?.text) ? (
-                      <div className="whitespace-pre-line">
-                        {showPending ? pendingUserText : launchHere?.text}
+                    {!showPending && shownQuotes(launchHere?.quotes).length > 0 && (
+                      <QuoteList quotes={shownQuotes(launchHere?.quotes)} />
+                    )}
+                    {(showPending ? pendingUserText : launchHere?.text) ||
+                    shownQuotes(showPending ? pendingQuotes : launchHere?.quotes).some((quote) => quote.mention) ? (
+                      <div>
+                        <InlineQuoteText
+                          content={showPending ? pendingUserText || '' : launchHere?.text || ''}
+                          quotes={shownQuotes(showPending ? pendingQuotes : launchHere?.quotes)}
+                        />
                       </div>
                     ) : null}
                   </div>
                 </div>
               ) : null}
 
-              {showStream ? <AssistantMarkdown text={streamBuffer} /> : null}
+              {showStream ? (
+                <AssistantMarkdown text={streamBuffer ?? ''} source={activeModel?.name ?? 'Assistant'} />
+              ) : null}
 
               {(isStreaming || showLaunchBubble || isLiteratureSearching) && (
                 <div className="flex items-center gap-3 text-xs text-indigo-700 px-2 py-2">
@@ -1171,6 +1499,38 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
             {renderComposer('up')}
           </div>
         </>
+      )}
+      {selectionMenu && (
+        <SelectionToolbar
+          anchor={{ left: selectionMenu.left, top: selectionMenu.top, bottom: selectionMenu.bottom }}
+          actions={[
+            {
+              label: 'Reply',
+              shortcut: modShortcut('L'),
+              onClick: () => replyToSelectionRef.current(selectionMenu.text, selectionMenu.sourceName),
+            },
+            {
+              label: 'Copy',
+              shortcut: modShortcut('C'),
+              onClick: () => {
+                const value = selectionMenu.text;
+                void navigator.clipboard.writeText(value).catch(() => {
+                  const area = document.createElement('textarea');
+                  area.value = value;
+                  area.setAttribute('readonly', '');
+                  area.style.position = 'fixed';
+                  area.style.left = '-9999px';
+                  document.body.appendChild(area);
+                  area.select();
+                  document.execCommand('copy');
+                  area.remove();
+                });
+                window.getSelection()?.removeAllRanges();
+                setSelectionMenu(null);
+              },
+            },
+          ]}
+        />
       )}
     </div>
   );

@@ -3,17 +3,18 @@ import path from 'node:path'
 import { streamText } from 'ai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import type {
-  ChatMessage,
+  ChatMessageUsage,
   LiteratureScope,
   LiteratureSource,
   NoteBlock,
 } from '../shared/types'
+import { usageBillingFields, mergeUsageTotals } from '../shared/conversationCost'
 import { literatureScopePhrase } from '../shared/literatureFields'
 import { NOTES_FOLDER } from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
 import { searchOpenAlex, type OpenAlexWork } from './openalex'
 import { readChatBundle, saveChat } from './chat'
-import { ANTHROPIC_API_MODEL } from '../shared/models'
+import { ANTHROPIC_API_MODEL, DEFAULT_MODEL_ID } from '../shared/models'
 import { readEnvFile } from './env'
 
 export async function suggestLiteratureSources(
@@ -33,18 +34,20 @@ export async function suggestLiteratureSources(
   }))
 }
 
+type RelationTextResult = { text: string; usage?: ChatMessageUsage }
+
 async function relationText(
   question: string,
   source: LiteratureSource | OpenAlexWork,
   env: Record<string, string>,
   scopes: LiteratureScope[]
-): Promise<string> {
+): Promise<RelationTextResult> {
   const fields = literatureScopePhrase(scopes)
   const snippet = source.abstract || source.title
   const frame = fields ? ` within ${fields}` : ''
   const fallback = `In the context of "${question.slice(0, 120)}"${frame}, this source is relevant because it discusses ${snippet.slice(0, 160)}…`
   const key = env.ANTHROPIC_API_KEY
-  if (!key) return fallback
+  if (!key) return { text: fallback }
   try {
     const anthropic = (await import('@ai-sdk/anthropic')).createAnthropic({ apiKey: key })
     const result = streamText({
@@ -54,11 +57,24 @@ async function relationText(
     let text = ''
     for await (const part of result.fullStream) {
       if (part.type === 'text-delta') text += part.textDelta
-      if (part.type === 'error') return fallback
+      if (part.type === 'error') return { text: fallback }
     }
-    return text.trim() || fallback
+    let usage: ChatMessageUsage | undefined
+    try {
+      const raw = await result.usage
+      const billing = usageBillingFields(
+        DEFAULT_MODEL_ID,
+        raw.promptTokens ?? 0,
+        raw.completionTokens ?? 0,
+        raw.totalTokens
+      )
+      usage = billing?.usage
+    } catch {
+      /* ignore */
+    }
+    return { text: text.trim() || fallback, usage }
   } catch {
-    return fallback
+    return { text: fallback }
   }
 }
 
@@ -67,8 +83,9 @@ export async function buildReviewNote(
   question: string,
   sources: LiteratureSource[],
   envPath: string,
-  scopes: LiteratureScope[] = []
-): Promise<{ relPath: string; title: string; blocks: NoteBlock[] }> {
+  scopes: LiteratureScope[] = [],
+  project?: string
+): Promise<{ relPath: string; title: string; blocks: NoteBlock[]; relationUsage?: ChatMessageUsage }> {
   const env = readEnvFile(envPath)
   const shortQ = question.length > 48 ? `${question.slice(0, 45)}…` : question
   const title = `Literature Review — ${shortQ}.md`
@@ -93,8 +110,10 @@ export async function buildReviewNote(
     { id: `b-${Date.now()}-4`, type: 'h2', content: 'Sources' }
   )
 
+  const usageParts: ChatMessageUsage[] = []
   for (const source of sources) {
-    const content = await relationText(question, source, env, scopes)
+    const { text: content, usage } = await relationText(question, source, env, scopes)
+    if (usage) usageParts.push(usage)
     blocks.push({
       id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type: 'paperCard',
@@ -120,17 +139,19 @@ export async function buildReviewNote(
     icon: '📚',
     updatedAt: 'Just now',
     localPath: abs,
+    project: project?.trim() || undefined,
     blocks,
   }
   fs.mkdirSync(path.dirname(abs), { recursive: true })
   fs.writeFileSync(abs, serializeBlocksToMarkdown(file))
-  return { relPath, title, blocks }
+  const relationUsage = mergeUsageTotals(usageParts) ?? undefined
+  return { relPath, title, blocks, relationUsage }
 }
 
 export function persistLiteratureChat(
   chatAbs: string,
   patch: {
-    messages?: ChatMessage[]
+    messages?: import('../shared/types').ChatMessage[]
     literature?: Record<string, unknown>
     chatMode?: string
   }

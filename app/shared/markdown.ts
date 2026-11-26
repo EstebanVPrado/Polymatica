@@ -1,18 +1,180 @@
 import type { NoteBlock, ReferenceRecord, WorkspaceFile } from './types'
+import { normalizeLegacyDepth } from './noteBlockTree'
 import { serializeReferencesToMarkdown } from './types'
 
 /** Written when the user has removed every block, so an empty note is not refilled. */
 const EMPTY_NOTE_MARKER = '<!-- daedalus-empty -->'
 
+export type NoteFrontMatter = {
+  title: string
+  icon: string
+  updated: string
+  path: string
+  cover?: string
+  color?: string
+  order?: number
+  project?: string
+}
+
+export function parseNoteFrontMatter(md: string): Partial<NoteFrontMatter> {
+  const match = md.match(/^---\n([\s\S]*?)\n---/)
+  if (!match) return {}
+  const body = match[1]
+  const read = (key: string) => body.match(new RegExp(`^${key}:\\s*"?([^"\\n]*)"`, 'm'))?.[1]
+  const readNum = (key: string) => {
+    const raw = body.match(new RegExp(`^${key}:\\s*(\\d+)`, 'm'))?.[1]
+    return raw ? Number(raw) : undefined
+  }
+  const readQuoted = (key: string) => {
+    const m = body.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'))
+    if (!m) return undefined
+    const val = m[1].trim()
+    if (val.startsWith('"') && val.endsWith('"')) return val.slice(1, -1)
+    return val
+  }
+  return {
+    title: read('title'),
+    icon: read('icon'),
+    updated: read('updated'),
+    path: read('path'),
+    cover: readQuoted('cover'),
+    color: read('color'),
+    order: readNum('order'),
+    project: readQuoted('project'),
+  }
+}
+
+function buildFrontMatter(file: WorkspaceFile): string {
+  const title = file.name.replace(/\.md$/i, '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  const path = (file.localPath || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  const lines = [
+    `title: "${title}"`,
+    `icon: "${file.icon || ''}"`,
+    `updated: "${file.updatedAt || 'Just now'}"`,
+    `path: "${path}"`,
+  ]
+  if (file.cover) lines.push(`cover: ${JSON.stringify(file.cover)}`)
+  if (file.color) lines.push(`color: "${file.color}"`)
+  if (typeof file.order === 'number') lines.push(`order: ${file.order}`)
+  if (file.project) lines.push(`project: ${JSON.stringify(file.project)}`)
+  return `---\n${lines.join('\n')}\n---\n\n`
+}
+
 export function serializeBlocksToMarkdown(file: WorkspaceFile): string {
-  const header = `---\ntitle: "${file.name.replace(/\.md$/, '')}"\nicon: "${file.icon}"\nupdated: "${file.updatedAt}"\npath: "${file.localPath}"\n---\n\n`
   const blocks = file.blocks || []
   const body =
     blocks.length === 0 ? EMPTY_NOTE_MARKER : blocks.map((b) => blockToMarkdown(b)).join('\n\n')
-  return header + body + '\n'
+  return buildFrontMatter(file) + body + '\n'
 }
 
-function blockToMarkdown(b: NoteBlock): string {
+const MAX_NOTE_CHAT_CHARS = 80_000
+
+function cleanedNoteBody(blocks: NoteBlock[]): string {
+  const text = blocks
+    .map((block) => blockToMarkdown(block))
+    .join('\n\n')
+    .replace(/\u200b/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return text === EMPTY_NOTE_MARKER ? '' : text
+}
+
+/** Markdown the model should read when a note is attached to chat. */
+export function noteChatDocument(blocks: NoteBlock[] | undefined, title: string): string {
+  let text = cleanedNoteBody(blocks ?? [])
+  let truncated = false
+  if (text.length > MAX_NOTE_CHAT_CHARS) {
+    text = text.slice(0, MAX_NOTE_CHAT_CHARS).trimEnd()
+    truncated = true
+  }
+  if (!text) text = '(This note is empty.)'
+  else if (truncated) text += '\n\n[The rest of the note was omitted because it is too long.]'
+  return `From ${title}:\n\n${text}`
+}
+
+function blockContains(block: NoteBlock, id: string): boolean {
+  if (block.id === id) return true
+  return (block.children ?? []).some((child) => blockContains(child, id))
+}
+
+function lineRangeAt(
+  text: string,
+  index: number,
+  needle: string
+): { startLine: number; endLine: number } {
+  const startLine = text.slice(0, index).split('\n').length
+  const endLine = startLine + needle.split('\n').length - 1
+  return { startLine, endLine }
+}
+
+/**
+ * 1-based lines of a highlight inside the note body the model receives.
+ * `blockId` picks the right copy when the same words appear more than once.
+ */
+export function noteSelectionLineRange(
+  blocks: NoteBlock[],
+  blockId: string | null,
+  selection: string
+): { startLine: number; endLine: number } | null {
+  const needle = selection.replace(/\u00a0/g, ' ').replace(/\r\n/g, '\n').trim()
+  if (!needle) return null
+  const body = cleanedNoteBody(blocks)
+  if (!body) return null
+
+  let index = -1
+  if (blockId) {
+    const blockIndex = blocks.findIndex((block) => blockContains(block, blockId))
+    if (blockIndex >= 0) {
+      const piece = blockToMarkdown(blocks[blockIndex]).replace(/\u200b/g, '')
+      const local = piece.indexOf(needle)
+      if (local >= 0) {
+        const lead = Math.max(0, local - 40)
+        const anchor = piece.slice(lead, local + needle.length)
+        const anchorAt = body.indexOf(anchor)
+        if (anchorAt >= 0) index = anchorAt + (local - lead)
+      }
+    }
+  }
+  if (index < 0) index = body.indexOf(needle)
+  if (index < 0) return null
+  return lineRangeAt(body, index, needle)
+}
+
+function indent(depth: number, text: string): string {
+  if (depth <= 0) return text
+  const pad = '  '.repeat(depth)
+  return text
+    .split('\n')
+    .map((line) => (line.length ? `${pad}${line}` : line))
+    .join('\n')
+}
+
+function escapeTableCell(cell: string): string {
+  return cell.replace(/\|/g, '\\|').replace(/\n/g, ' ')
+}
+
+function childrenMarkdown(children: NoteBlock[] | undefined, parentDepth: number): string {
+  if (!children?.length) return ''
+  return children.map((child) => blockToMarkdown(child, parentDepth + 1)).join('\n')
+}
+
+function imageTitleAttr(block: NoteBlock): string {
+  const parts: string[] = []
+  if (block.imageWidth) parts.push(`w=${block.imageWidth}`)
+  if (block.imageAlign && block.imageAlign !== 'left') parts.push(`a=${block.imageAlign}`)
+  return parts.length ? ` "${parts.join(' ')}"` : ''
+}
+
+function parseImageTitle(title: string): { imageWidth?: number; imageAlign?: 'left' | 'center' | 'full' } {
+  const out: { imageWidth?: number; imageAlign?: 'left' | 'center' | 'full' } = {}
+  const wm = title.match(/\bw=(\d+)/)
+  if (wm) out.imageWidth = Number(wm[1])
+  const am = title.match(/\ba=(left|center|full)/)
+  if (am) out.imageAlign = am[1] as 'left' | 'center' | 'full'
+  return out
+}
+
+function blockToMarkdown(b: NoteBlock, depth = 0): string {
   switch (b.type) {
     case 'h1':
       return `# ${b.content}`
@@ -20,10 +182,16 @@ function blockToMarkdown(b: NoteBlock): string {
       return `## ${b.content}`
     case 'h3':
       return `### ${b.content}`
-    case 'bullet':
-      return `- ${b.content}`
-    case 'todo':
-      return `- [${b.checked ? 'x' : ' '}] ${b.content}`
+    case 'bullet': {
+      const head = indent(depth, `- ${b.content}`)
+      const kids = childrenMarkdown(b.children, depth)
+      return kids ? `${head}\n${kids}` : head
+    }
+    case 'todo': {
+      const head = indent(depth, `- [${b.checked ? 'x' : ' '}] ${b.content}`)
+      const kids = childrenMarkdown(b.children, depth)
+      return kids ? `${head}\n${kids}` : head
+    }
     case 'callout':
       return `> ${b.calloutIcon || '💡'} **Note:** ${b.content}`
     case 'code':
@@ -47,6 +215,41 @@ function blockToMarkdown(b: NoteBlock): string {
     }
     case 'pageLink':
       return `[[${b.linkKind || 'note'}:${b.linkTargetId || ''}|${b.content}]]`
+    case 'page':
+      return `[[page:${b.linkTargetId || ''}|${b.content}]]`
+    case 'numbered': {
+      const head = indent(depth, `${b.listIndex ?? 1}. ${b.content}`)
+      const kids = childrenMarkdown(b.children, depth)
+      return kids ? `${head}\n${kids}` : head
+    }
+    case 'quote':
+      return `> ${b.content}`
+    case 'toggle': {
+      const kids = (b.children ?? []).map((child) => indent(1, blockToMarkdown(child, 0))).join('\n')
+      return `> [!toggle] ${b.content}${kids ? `\n${kids}` : ''}`
+    }
+    case 'image':
+      return `![${b.content || 'image'}](${b.assetPath || ''}${imageTitleAttr(b)})`
+    case 'file':
+      return `[📎 ${b.content || 'File'}](${b.assetPath || ''})`
+    case 'bookmark':
+      return `[🔗 ${b.content}](${b.assetPath || b.content})`
+    case 'table': {
+      const rows = b.tableCells ?? []
+      if (rows.length === 0) return '| | |\n| --- | --- |'
+      const header = rows[0]
+      const sep = header.map(() => '---')
+      const lines = [
+        `| ${header.map(escapeTableCell).join(' | ')} |`,
+        `| ${sep.join(' | ')} |`,
+        ...rows.slice(1).map((row) => `| ${row.map(escapeTableCell).join(' | ')} |`),
+      ]
+      return lines.join('\n')
+    }
+    case 'columnList':
+      return '```columns\n' + JSON.stringify({ columns: b.children ?? [] }, null, 2) + '\n```'
+    case 'column':
+      return (b.children ?? []).map((child) => blockToMarkdown(child)).join('\n\n')
     default:
       // A blank paragraph is otherwise skipped when the note is read back.
       return b.content.length === 0 ? '\u200b' : b.content
@@ -61,6 +264,49 @@ function escapeYaml(text: string): string {
 /** True when two block lists are the same note, ignoring ids assigned by a fresh parse. */
 export function noteBlocksMatch(a: NoteBlock[] | undefined, b: NoteBlock[] | undefined): boolean {
   return canonicalNoteBlocks(a) === canonicalNoteBlocks(b)
+}
+
+function visibleBlockText(value: string | undefined): string {
+  return (value ?? '')
+    .replace(/[\u200b\u200c\u200d\ufeff\u2060]/g, '')
+    .replace(/\u00a0/g, ' ')
+    .trim()
+}
+
+function blockHasUserContent(block: NoteBlock): boolean {
+  if (block.children?.some(blockHasUserContent)) return true
+  switch (block.type) {
+    case 'divider':
+      return true
+    case 'image':
+    case 'file':
+      return Boolean(block.assetPath)
+    case 'bookmark':
+      return Boolean(block.assetPath || visibleBlockText(block.content))
+    case 'page':
+    case 'pageLink':
+      return Boolean(block.linkTargetId)
+    case 'paperCard':
+      return Boolean(
+        visibleBlockText(block.paperTitle) ||
+          visibleBlockText(block.content) ||
+          visibleBlockText(block.paperAbstract)
+      )
+    case 'referencesTable':
+      return (block.records?.length ?? 0) > 0
+    case 'table':
+      return true
+    case 'columnList':
+    case 'column':
+      return false
+    default:
+      return visibleBlockText(block.content).length > 0
+  }
+}
+
+/** True when the note body is more than the blank paragraph a new note starts with. */
+export function noteHasUserContent(blocks: NoteBlock[] | undefined): boolean {
+  return (blocks ?? []).some(blockHasUserContent)
 }
 
 function canonicalNoteBlocks(blocks: NoteBlock[] | undefined): string {
@@ -102,7 +348,7 @@ export function parseMarkdownToBlocks(md: string): NoteBlock[] {
     }
     blocks.push(...parseStandardMarkdown(part.text))
   }
-  return blocks
+  return normalizeLegacyDepth(blocks)
 }
 
 function stripFrontMatter(md: string): string {
@@ -222,8 +468,100 @@ function parseStandardMarkdown(text: string): NoteBlock[] {
         i += 1
       }
       if (i < lines.length) i += 1
+      if (lang === 'columns') {
+        try {
+          const data = JSON.parse(code.join('\n')) as { columns?: NoteBlock[] }
+          blocks.push({
+            id: nextBlockId(),
+            type: 'columnList',
+            content: '',
+            children: data.columns ?? [],
+          })
+        } catch {
+          blocks.push({ id: nextBlockId(), type: 'paragraph', content: code.join('\n') })
+        }
+        continue
+      }
       blocks.push({ id: nextBlockId(), type: 'code', content: code.join('\n'), language: lang })
       continue
+    }
+    const numberedIndent = line.match(/^( *)(\d+)\.\s(.*)$/)
+    if (numberedIndent) {
+      const depth = Math.floor(numberedIndent[1].length / 2)
+      blocks.push({
+        id: nextBlockId(),
+        type: 'numbered',
+        content: numberedIndent[3],
+        listIndex: Number(numberedIndent[2]),
+        depth,
+      })
+      i += 1
+      continue
+    }
+    if (line.startsWith('> [!toggle]')) {
+      const toggle: NoteBlock = {
+        id: nextBlockId(),
+        type: 'toggle',
+        content: line.slice('> [!toggle]'.length).trim(),
+        toggleOpen: true,
+        children: [],
+      }
+      i += 1
+      while (i < lines.length) {
+        const childLine = lines[i]
+        if (!childLine.trim()) {
+          i += 1
+          continue
+        }
+        if (/^  \S/.test(childLine) || /^\t\S/.test(childLine)) {
+          const trimmed = childLine.replace(/^  /, '').replace(/^\t/, '')
+          const childBlocks = parseStandardMarkdown(trimmed)
+          toggle.children!.push(...childBlocks)
+          i += 1
+          continue
+        }
+        break
+      }
+      blocks.push(toggle)
+      continue
+    }
+    if (line.startsWith('![')) {
+      const m = line.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/)
+      if (m) {
+        const meta = parseImageTitle(m[3] ?? '')
+        blocks.push({
+          id: nextBlockId(),
+          type: 'image',
+          content: m[1],
+          assetPath: m[2],
+          ...meta,
+        })
+        i += 1
+        continue
+      }
+    }
+    if (line.startsWith('|') && line.endsWith('|')) {
+      const tableRows: string[][] = []
+      while (i < lines.length && lines[i].startsWith('|')) {
+        const rowLine = lines[i]
+        if (!/^\|[\s\-:|]+\|$/.test(rowLine)) {
+          const cells = rowLine
+            .slice(1, -1)
+            .split('|')
+            .map((cell) => cell.trim().replace(/\\\|/g, '|'))
+          tableRows.push(cells)
+        }
+        i += 1
+      }
+      if (tableRows.length > 0) {
+        blocks.push({
+          id: nextBlockId(),
+          type: 'table',
+          content: '',
+          tableCells: tableRows,
+        })
+        continue
+      }
     }
     if (line.startsWith('# ')) {
       blocks.push({ id: nextBlockId(), type: 'h1', content: line.slice(2) })
@@ -240,42 +578,80 @@ function parseStandardMarkdown(text: string): NoteBlock[] {
       i += 1
       continue
     }
-    if (line.startsWith('- [ ] ') || line.startsWith('- [x] ')) {
+    const todoIndent = line.match(/^( *)(- \[[ x]\] )(.*)$/)
+    if (todoIndent) {
+      const depth = Math.floor(todoIndent[1].length / 2)
+      const marker = todoIndent[2]
       blocks.push({
         id: nextBlockId(),
         type: 'todo',
-        content: line.slice(6),
-        checked: line.startsWith('- [x]'),
+        content: todoIndent[3],
+        checked: marker.startsWith('- [x]'),
+        depth,
       })
       i += 1
       continue
     }
-    if (line.startsWith('- ')) {
-      blocks.push({ id: nextBlockId(), type: 'bullet', content: line.slice(2) })
+    const bulletIndent = line.match(/^( *)(- )(.*)$/)
+    if (bulletIndent && !bulletIndent[3].startsWith('[')) {
+      const depth = Math.floor(bulletIndent[1].length / 2)
+      blocks.push({ id: nextBlockId(), type: 'bullet', content: bulletIndent[3], depth })
       i += 1
       continue
     }
     if (line.startsWith('> ')) {
       const m = line.match(/^> (\S+)\s\*\*Note:\*\*\s(.*)$/)
-      blocks.push({
-        id: nextBlockId(),
-        type: 'callout',
-        calloutIcon: m?.[1] || '💡',
-        content: m?.[2] || line.slice(2),
-      })
+      if (m) {
+        blocks.push({
+          id: nextBlockId(),
+          type: 'callout',
+          calloutIcon: m?.[1] || '💡',
+          content: m?.[2] || line.slice(2),
+        })
+        i += 1
+        continue
+      }
+      blocks.push({ id: nextBlockId(), type: 'quote', content: line.slice(2) })
       i += 1
       continue
     }
     if (line.startsWith('[[') && line.includes('|')) {
-      const m = line.match(/^\[\[(note|chat):([^|]+)\|(.+)\]\]$/)
+      const page = line.match(/^\[\[page:([^|]+)\|(.+)\]\]$/)
+      if (page) {
+        blocks.push({
+          id: nextBlockId(),
+          type: 'page',
+          content: page[2],
+          linkTargetId: page[1],
+        })
+        i += 1
+        continue
+      }
+      const m = line.match(/^\[\[(note|chat|file):([^|]+)\|(.+)\]\]$/)
       if (m) {
         blocks.push({
           id: nextBlockId(),
           type: 'pageLink',
           content: m[3],
-          linkKind: m[1] as 'note' | 'chat',
+          linkKind: m[1] as 'note' | 'chat' | 'file',
           linkTargetId: m[2],
         })
+        i += 1
+        continue
+      }
+    }
+    if (line.startsWith('[📎 ') && line.includes('](')) {
+      const m = line.match(/^\[📎 ([^\]]*)\]\(([^)]+)\)$/)
+      if (m) {
+        blocks.push({ id: nextBlockId(), type: 'file', content: m[1], assetPath: m[2] })
+        i += 1
+        continue
+      }
+    }
+    if (line.startsWith('[🔗 ') && line.includes('](')) {
+      const m = line.match(/^\[🔗 ([^\]]*)\]\(([^)]+)\)$/)
+      if (m) {
+        blocks.push({ id: nextBlockId(), type: 'bookmark', content: m[1], assetPath: m[2] })
         i += 1
         continue
       }
@@ -305,9 +681,16 @@ function isBlockStart(line: string): boolean {
   return (
     line.startsWith('#') ||
     line.startsWith('- ') ||
+    /^\s+- /.test(line) ||
+    /^\d+\.\s/.test(line) ||
+    /^\s+\d+\.\s/.test(line) ||
+    line.startsWith('|') ||
     line.startsWith('> ') ||
     line.startsWith('```') ||
     line === '---' ||
-    line.startsWith('[[')
+    line.startsWith('[[') ||
+    line.startsWith('![') ||
+    line.startsWith('[📎') ||
+    line.startsWith('[🔗')
   )
 }

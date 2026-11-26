@@ -8,14 +8,16 @@ import { clearActiveProject, forgetProject, projectSnapshot, rememberProject } f
 import { ensureProjectScaffold } from './seed'
 import { configuredProviderIds, providersFromEnv, readEnvFile, writeEnvFile } from './env'
 import { runAgentCompletion } from './chat'
+import { DEFAULT_MODEL_ID, formatCostUsd } from '../shared/models'
+import { readPdfFile } from './pdfText'
 import { buildReviewNote, persistLiteratureChat, suggestLiteratureSources } from './literature'
 import {
   literatureScopePhrase,
   literatureSearchQuery,
   normalizeLiteratureScopes,
 } from '../shared/literatureFields'
-import type { ChatMessage, ChatQuote, LLMProviderConfig, ReferenceRecord, WorkspaceFile } from '../shared/types'
-import { NOTES_FOLDER, withClaimOnReferencesNote, createReferencesNote } from '../shared/types'
+import type { ChatMessage, ChatQuote, LLMProviderConfig, ReferenceRecord, WorkspaceFile, WorkstationState } from '../shared/types'
+import { DAEDALUS_FOLDER, NOTES_FOLDER, parseWorkstationState, withClaimOnReferencesNote, createReferencesNote } from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
 import { parseMarkdownToBlocks } from '../shared/markdown'
 
@@ -24,6 +26,77 @@ const MODE_SWITCH_ACCELERATOR = 'CommandOrControl+Tab'
 let mainWindow: BrowserWindow | null = null
 let projectStore: ProjectStore
 let modeShortcutWanted = false
+/** Latest workstation session for the open workspace. Flushed before a switch, close, or quit. */
+let rememberedWorkstation: { root: string; state: WorkstationState } | null = null
+let lastFlushedSignature = ''
+let workstationFlushTimer: ReturnType<typeof setTimeout> | null = null
+
+function flushWorkstationNow() {
+  const remembered = rememberedWorkstation
+  if (!remembered) return
+  const signature = `${remembered.root}\n${JSON.stringify(remembered.state)}`
+  if (signature === lastFlushedSignature) return
+  const file = path.join(remembered.root, DAEDALUS_FOLDER, 'workspace.json')
+  if (!fs.existsSync(file)) return
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return
+    parsed.workstation = remembered.state
+    if (projectStore.projectRoot && path.resolve(projectStore.projectRoot) === remembered.root) {
+      projectStore.expectOwnWrite(file)
+    }
+    fs.writeFileSync(file, JSON.stringify(parsed, null, 2) + '\n')
+    lastFlushedSignature = signature
+  } catch {
+    /* leave a hand-edited workspace file alone */
+  }
+}
+
+function scheduleWorkstationFlush() {
+  if (workstationFlushTimer) clearTimeout(workstationFlushTimer)
+  workstationFlushTimer = setTimeout(() => {
+    workstationFlushTimer = null
+    flushWorkstationNow()
+  }, 400)
+}
+
+/** Keep a renderer rewrite of workspace.json from dropping the session the main process is holding. */
+function withRememberedWorkstation(fileId: string, text: string): string {
+  if (!text.includes('daedalus.workspace.v1')) return text
+  const remembered = rememberedWorkstation
+  const root = projectStore.projectRoot
+  if (!remembered || !root || path.resolve(root) !== remembered.root) return text
+  let abs: string
+  try {
+    abs = projectStore.resolve(fileId)
+  } catch {
+    return text
+  }
+  const workspaceFile = path.join(root, DAEDALUS_FOLDER, 'workspace.json')
+  if (path.resolve(abs) !== path.resolve(workspaceFile)) return text
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return text
+    parsed.workstation = remembered.state
+    return JSON.stringify(parsed, null, 2) + '\n'
+  } catch {
+    return text
+  }
+}
+
+function rememberWorkstation(state: WorkstationState) {
+  const root = projectStore.projectRoot ? path.resolve(projectStore.projectRoot) : null
+  if (!root) return
+  rememberedWorkstation = { root, state }
+  scheduleWorkstationFlush()
+}
+
+function dropRememberedWorkstation() {
+  if (workstationFlushTimer) clearTimeout(workstationFlushTimer)
+  workstationFlushTimer = null
+  flushWorkstationNow()
+  rememberedWorkstation = null
+}
 
 function syncModeShortcut() {
   // Command-Tab is the macOS app switcher, so the page never sees it.
@@ -54,6 +127,12 @@ function sendNewFile(type: 'note' | 'chat') {
   const target = BrowserWindow.getFocusedWindow() ?? mainWindow
   if (!target || target.isDestroyed()) return
   target.webContents.send(IPC.commandNewFile, type)
+}
+
+function sendNewTab() {
+  const target = BrowserWindow.getFocusedWindow() ?? mainWindow
+  if (!target || target.isDestroyed()) return
+  target.webContents.send(IPC.commandNewTab)
 }
 
 function sendCloseTab() {
@@ -89,7 +168,7 @@ function createMenu() {
         {
           label: 'New Tab',
           accelerator: 'CmdOrCtrl+T',
-          click: () => sendNewFile('note'),
+          click: () => sendNewTab(),
         },
         {
           label: 'New Note',
@@ -172,6 +251,10 @@ function createWindow() {
     return { action: 'deny' }
   })
 
+  mainWindow.on('close', () => {
+    dropRememberedWorkstation()
+  })
+
   mainWindow.on('closed', () => {
     mainWindow = null
   })
@@ -180,6 +263,8 @@ function createWindow() {
 async function openAndRemember(root: string) {
   const resolved = path.resolve(root)
   if (!fs.existsSync(resolved)) throw new Error('That folder is missing')
+  const current = projectStore.projectRoot ? path.resolve(projectStore.projectRoot) : null
+  if (current && current !== resolved) dropRememberedWorkstation()
   ensureProjectScaffold(resolved)
   const opened = await projectStore.openProject(resolved, mainWindow)
   rememberProject(resolved)
@@ -188,6 +273,7 @@ async function openAndRemember(root: string) {
 }
 
 function closeActiveProject() {
+  dropRememberedWorkstation()
   projectStore.close()
   clearActiveProject()
   broadcastProject()
@@ -282,6 +368,7 @@ app.whenReady().then(async () => {
 })
 
 app.on('will-quit', () => {
+  dropRememberedWorkstation()
   globalShortcut.unregisterAll()
 })
 
@@ -338,9 +425,18 @@ function registerIpc() {
 
   ipcMain.handle(IPC.projectForget, (_e, root: string) => {
     const wasActive = forgetProject(root)
-    if (wasActive) projectStore.close()
+    if (wasActive) {
+      dropRememberedWorkstation()
+      projectStore.close()
+    }
     broadcastProject()
     return projectSnapshot()
+  })
+
+  ipcMain.on(IPC.workstationRemember, (_e, payload: unknown) => {
+    const state = parseWorkstationState(payload)
+    if (!state) return
+    rememberWorkstation(state)
   })
 
   ipcMain.handle(IPC.filesList, () => projectStore.listFiles())
@@ -350,7 +446,7 @@ function registerIpc() {
   )
 
   ipcMain.handle(IPC.fileWritePlain, (_e, fileId: string, text: string) => {
-    projectStore.writePlain(fileId, text)
+    projectStore.writePlain(fileId, withRememberedWorkstation(fileId, text))
     return projectStore.listFiles()
   })
 
@@ -373,18 +469,46 @@ function registerIpc() {
 
   ipcMain.handle(
     IPC.fileCreate,
-    (_e, type: 'note' | 'chat', name: string, folder?: string) =>
-      projectStore.createFile(type, name, folder)
+    (
+      _e,
+      type: 'note' | 'chat',
+      name: string,
+      folder?: string,
+      projectFolder?: string | null
+    ) => projectStore.createFile(type, name, folder, projectFolder)
   )
 
   ipcMain.handle(IPC.fileCreateFolder, (_e, name: string, parent?: string) =>
     projectStore.createFolder(name, parent)
   )
 
-  ipcMain.handle(IPC.fileCreateProject, (_e, name: string) => projectStore.createUserProject(name))
+  ipcMain.handle(IPC.fileCreatePlain, (_e, name: string, parent?: string) =>
+    projectStore.createPlainFile(name, typeof parent === 'string' ? parent : '')
+  )
+
+  ipcMain.handle(IPC.fileCreateProject, (_e, name: string, emoji?: string, description?: string) =>
+    projectStore.createUserProject(name, emoji, description)
+  )
 
   ipcMain.handle(IPC.fileRenameProject, (_e, fileId: string, name: string) =>
     projectStore.renameUserProject(fileId, name)
+  )
+
+  ipcMain.handle(IPC.fileDeleteProject, (_e, fileId: string) =>
+    projectStore.deleteUserProject(fileId)
+  )
+
+  ipcMain.handle(IPC.fileSetProject, (_e, fileId: string, projectFolder: string | null) =>
+    projectStore.setFileProject(fileId, projectFolder)
+  )
+
+  ipcMain.handle(
+    IPC.fileUpdateProjectMarker,
+    (
+      _e,
+      fileId: string,
+      patch: { name?: string; emoji?: string; description?: string }
+    ) => projectStore.updateProjectMarker(fileId, patch)
   )
 
   ipcMain.handle(IPC.fileMove, (_e, fileId: string, destFolder: string) =>
@@ -420,6 +544,32 @@ function registerIpc() {
 
   ipcMain.handle(IPC.fileDuplicate, (_e, fileId: string, newName: string) =>
     projectStore.duplicateFile(fileId, newName)
+  )
+
+  ipcMain.handle(IPC.fileNestNote, (_e, fileId: string, parentFileId: string | null) => {
+    const moved = projectStore.nestNote(fileId, parentFileId)
+    return { moved, files: projectStore.listFiles() }
+  })
+
+  ipcMain.handle(IPC.fileSetNoteOrder, (_e, fileId: string, order: number) => {
+    projectStore.setNoteOrder(fileId, order)
+    return projectStore.listFiles()
+  })
+
+  ipcMain.handle(IPC.fileCopyAsset, async () => {
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] })
+      : await dialog.showOpenDialog({ properties: ['openFile'] })
+    if (result.canceled || result.filePaths.length === 0) return null
+    return projectStore.copyAssetFromSystem(result.filePaths[0])
+  })
+
+  ipcMain.handle(IPC.fileReadAsset, (_e, relPath: string) =>
+    projectStore.readWorkspaceAsset(relPath)
+  )
+
+  ipcMain.handle(IPC.fileWriteAsset, (_e, fileName: string, bytes: Uint8Array) =>
+    projectStore.writeWorkspaceAsset(fileName, Buffer.from(bytes))
   )
 
   ipcMain.handle(IPC.envReadFull, () => {
@@ -521,7 +671,7 @@ function registerIpc() {
           persistLiteratureChat(chatAbs, { literature: lit })
           const question = (lit.researchQuestion as string) || 'Research question'
           const sources = approved as import('../shared/types').LiteratureSource[]
-          const { relPath, title } = await buildReviewNote(
+          const { relPath, title, relationUsage } = await buildReviewNote(
             projectStore.projectRoot!,
             question,
             sources,
@@ -533,10 +683,20 @@ function registerIpc() {
           const completion: ChatMessage = {
             id: `a-lit-${Date.now()}`,
             role: 'assistant',
+            model: DEFAULT_MODEL_ID,
             timestamp: 'Just now',
             content: `I saved the literature review in ${title}.`,
             literatureKind: 'literature_complete',
             createdFileId: noteFile?.id,
+            ...(relationUsage
+              ? {
+                  usage: relationUsage,
+                  tokens: relationUsage.totalTokens,
+                  ...(typeof relationUsage.costUsd === 'number'
+                    ? { cost: formatCostUsd(relationUsage.costUsd) }
+                    : {}),
+                }
+              : {}),
           }
           messages.push(completion)
           lit.phase = 'complete'
@@ -558,12 +718,18 @@ function registerIpc() {
 
         if (phase === 'idle' || phase === 'complete') {
           const quoteText = (payload.quotes ?? [])
+            .filter((quote) => !quote.fileContext)
             .map((quote) => quote.text.trim())
+            .filter(Boolean)
+            .join('\n\n')
+          const fileHint = (payload.quotes ?? [])
+            .filter((quote) => quote.fileContext)
+            .map((quote) => quote.text.trim().slice(0, 500))
             .filter(Boolean)
             .join('\n\n')
           const asked = payload.userText.trim()
           const pending = await suggestLiteratureSources(
-            literatureSearchQuery([asked, quoteText].filter(Boolean).join('\n\n'), scopes),
+            literatureSearchQuery([asked, quoteText, fileHint].filter(Boolean).join('\n\n'), scopes),
             mailto
           )
           const fields = literatureScopePhrase(scopes)
@@ -582,7 +748,7 @@ function registerIpc() {
             chatMode: 'literature',
             literature: {
               phase: 'awaiting_approval',
-              researchQuestion: asked || quoteText,
+              researchQuestion: asked || quoteText || fileHint,
               pendingSources: pending,
               approvedSources: [],
               scopes,
@@ -595,7 +761,11 @@ function registerIpc() {
         return { files: projectStore.listFiles() }
       }
 
-      await runAgentCompletion({
+      const pdfs = projectStore
+        .listFiles()
+        .filter((file) => file.type === 'file' && file.name.toLowerCase().endsWith('.pdf'))
+        .map((file) => ({ id: file.id, name: file.name }))
+      const completion = await runAgentCompletion({
         envPath: envPath(),
         chatAbs,
         chatId: payload.chatId,
@@ -606,11 +776,18 @@ function registerIpc() {
         contextNoteIds: payload.contextNoteIds,
         attachments: payload.attachments,
         quotes: payload.quotes,
+        pdfs,
+        readPdfText: async (fileId) => readPdfFile(projectStore.resolve(fileId)),
+        readPdfBytes: async (fileId) => fs.readFileSync(projectStore.resolve(fileId)),
+        createNote: ({ title, markdown, project }) => {
+          const note = projectStore.createNoteDocument(title, markdown, project)
+          return { id: note.id, name: note.name.replace(/\.md$/i, '') }
+        },
         push: ({ chatId, chunk, done, error }) => {
           mainWindow?.webContents.send(IPC.chatStream, { chatId, chunk, done, error })
         },
       })
-      return { files: projectStore.listFiles() }
+      return { files: projectStore.listFiles(), noteId: completion.noteId }
     }
   )
 

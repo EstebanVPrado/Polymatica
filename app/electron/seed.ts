@@ -4,6 +4,7 @@ import {
   CHATS_FOLDER,
   DAEDALUS_FOLDER,
   NOTES_FOLDER,
+  FILES_FOLDER,
   PROJECTS_FOLDER,
   REFS_FOLDER,
   defaultSidebarConfig,
@@ -73,6 +74,7 @@ export function ensureProjectScaffold(
     path.join(projectRoot, NOTES_FOLDER),
     path.join(projectRoot, CHATS_FOLDER),
     path.join(projectRoot, REFS_FOLDER),
+    path.join(projectRoot, FILES_FOLDER),
     path.join(projectRoot, PROJECTS_FOLDER),
   ]) {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })

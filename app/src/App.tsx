@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Columns2,
   PanelLeft,
@@ -16,32 +16,52 @@ import {
   ChatAttachment,
   ChatMessage,
   ChatQuote,
+  ChatSelectionRef,
   ChatMode,
   LiteratureScope,
   CHATS_FOLDER,
+  DAEDALUS_FOLDER,
   INITIAL_LLM_PROVIDERS,
   NOTES_FOLDER,
+  REFS_FOLDER,
+  WORKSTATION_LAUNCHER,
   NoteBlock,
   ReferenceRecord,
   SourceChip,
   normalizeSidebarConfig,
   parseWorkspaceMetadata,
   serializeWorkspaceMetadata,
-  sidebarConfigOf,
   type WorkspaceMetadata,
   workspaceStoresSidebarOrder,
   PROJECT_MARKER,
+  FILES_FOLDER,
+  PROJECTS_FOLDER,
   idsAfterFolderRename,
   relativePathOf,
   userProjects,
+  projectsUiConfigOf,
+  type ProjectsUiConfig,
+  isUserProjectTab,
+  isDraftFileId,
+  parseUserProjectTabId,
+  userProjectTabId,
   ProjectState,
   ProjectSummary,
   WorkspaceFile,
   type SidebarConfig,
+  type WorkstationPaneState,
+  type WorkstationState,
 } from '@shared/types';
 import { DEFAULT_MODEL_ID, modelsForConfiguredProviders, type ModelOption } from '@shared/models';
-import { noteBlocksMatch } from '@shared/markdown';
-import { FileSidebar, readLegacySidebarModuleOrder } from './components/FileSidebar';
+import { noteBlocksMatch, noteChatDocument, noteHasUserContent, serializeBlocksToMarkdown } from '@shared/markdown';
+import { companionFolderForParent, noteBreadcrumbs, noteRelPath } from '@shared/notePages';
+import {
+  FileSidebar,
+  defaultCollapsedModules,
+  readLegacyCollapsedModules,
+  readLegacySidebarModuleOrder,
+} from './components/FileSidebar';
+import { ProjectHome } from './components/ProjectHome';
 import { BlockNoteEditor } from './components/BlockNoteEditor';
 import { EnvFileEditor } from './components/EnvFileEditor';
 import {
@@ -51,11 +71,30 @@ import {
   type ChatLaunch,
 } from './components/AIChatScreen';
 import { ProjectFilePreview } from './components/ProjectFilePreview';
-import { PdfViewer } from './components/PdfViewer';
+import { PdfViewer, type PdfChatScope } from './components/PdfViewer';
+import { NewTabLauncher } from './components/NewTabLauncher';
 import { SettingsPage, WorkspaceSettings } from './components/SettingsPage';
 import { WelcomeScreen } from './components/LoginScreen';
 
 const HOME_CHAT_ID = '__home__';
+const NEW_TAB_PREFIX = '__new__:';
+
+function isNewTab(tabId: string | null | undefined): boolean {
+  return typeof tabId === 'string' && tabId.startsWith(NEW_TAB_PREFIX);
+}
+
+let newTabSerial = 0;
+function nextNewTabId(): string {
+  newTabSerial += 1;
+  return `${NEW_TAB_PREFIX}${newTabSerial}`;
+}
+
+function isWorkspacePdf(file: WorkspaceFile): boolean {
+  return (
+    file.type === 'file' &&
+    (file.extension?.toLowerCase() === '.pdf' || file.name.toLowerCase().endsWith('.pdf'))
+  );
+}
 
 function workspaceIsNew(fileList: WorkspaceFile[]): boolean {
   const raw = fileList.find((file) => file.type === 'workspace')?.textContent;
@@ -120,6 +159,191 @@ function nextNoteName(files: WorkspaceFile[], folder: string): string {
   return uniqueSiblingName(files, folder, 'New note.md');
 }
 
+/** A generated filename, so the title field can stay empty without counting as a rename. */
+function isPlaceholderNoteName(name: string): boolean {
+  return /^New note( \d+)?$/.test(name.replace(/\.md$/i, ''));
+}
+
+function noteIsWorthStoring(file: WorkspaceFile): boolean {
+  const stem = file.name.replace(/\.md$/i, '').trim();
+  if (stem && !isPlaceholderNoteName(stem)) return true;
+  return noteHasUserContent(file.blocks);
+}
+
+let draftSerial = 0;
+
+function nextDraftId(kind: 'note' | 'chat'): string {
+  draftSerial += 1;
+  return `__draft__:${kind}:${draftSerial}`;
+}
+
+function makeDraftNote(
+  library: WorkspaceFile[],
+  folder: string,
+  project: string | null,
+  desiredName?: string
+): WorkspaceFile {
+  const name = desiredName
+    ? uniqueSiblingName(library, folder, desiredName.toLowerCase().endsWith('.md') ? desiredName : `${desiredName}.md`)
+    : nextNoteName(library, folder);
+  const id = nextDraftId('note');
+  return {
+    id,
+    name,
+    folder,
+    type: 'note',
+    extension: '.md',
+    icon: '',
+    updatedAt: 'Just now',
+    localPath: '',
+    project: project ?? undefined,
+    blocks: [{ id: `${id}-b`, type: 'paragraph', content: '\u200b' }],
+  };
+}
+
+function makeDraftChat(
+  library: WorkspaceFile[],
+  project: string | null,
+  mode: ChatMode = 'agent',
+  desiredName?: string
+): WorkspaceFile {
+  const count = library.filter((file) => file.type === 'chat' && !isDraftFileId(file.id)).length + 1;
+  const name = uniqueSiblingName(library, CHATS_FOLDER, desiredName ?? `AI Thread ${count}.json`);
+  return {
+    id: nextDraftId('chat'),
+    name,
+    folder: CHATS_FOLDER,
+    type: 'chat',
+    extension: '.json',
+    icon: '',
+    updatedAt: 'Just now',
+    localPath: '',
+    project: project ?? undefined,
+    messages: [],
+    selectedModel: DEFAULT_MODEL_ID,
+    chatMode: mode,
+    literature:
+      mode === 'literature'
+        ? {
+            phase: 'idle',
+            researchQuestion: '',
+            pendingSources: [],
+            approvedSources: [],
+            scopes: [],
+          }
+        : undefined,
+  };
+}
+
+function collectDraftLinks(blocks: NoteBlock[] | undefined, into: Set<string>) {
+  for (const block of blocks ?? []) {
+    if (block.linkTargetId && isDraftFileId(block.linkTargetId)) into.add(block.linkTargetId);
+    if (block.children?.length) collectDraftLinks(block.children, into);
+  }
+}
+
+function walkNoteBlocks(blocks: NoteBlock[] | undefined, visit: (block: NoteBlock) => void) {
+  for (const block of blocks ?? []) {
+    visit(block);
+    if (block.children?.length) walkNoteBlocks(block.children, visit);
+  }
+}
+
+function pageNoteIds(blocks: NoteBlock[] | undefined): Set<string> {
+  const ids = new Set<string>();
+  walkNoteBlocks(blocks, (block) => {
+    if (block.type === 'page' && block.linkTargetId) ids.add(block.linkTargetId);
+  });
+  return ids;
+}
+
+/** Subpage notes whose block was removed, not ones merely turned into another block. */
+function removedSubpageIds(before: NoteBlock[] | undefined, after: NoteBlock[] | undefined): string[] {
+  const afterIds = new Set<string>();
+  walkNoteBlocks(after, (block) => afterIds.add(block.id));
+  const stillLinked = pageNoteIds(after);
+  const removed: string[] = [];
+  walkNoteBlocks(before, (block) => {
+    if (block.type !== 'page' || !block.linkTargetId) return;
+    if (afterIds.has(block.id)) return;
+    if (stillLinked.has(block.linkTargetId)) return;
+    removed.push(block.linkTargetId);
+  });
+  return removed;
+}
+
+/** Subpage notes whose block came back, as on undo. */
+function returnedSubpageIds(before: NoteBlock[] | undefined, after: NoteBlock[] | undefined): string[] {
+  const beforeLinks = pageNoteIds(before);
+  const returned: string[] = [];
+  const seen = new Set<string>();
+  walkNoteBlocks(after, (block) => {
+    if (block.type !== 'page' || !block.linkTargetId) return;
+    if (beforeLinks.has(block.linkTargetId) || seen.has(block.linkTargetId)) return;
+    seen.add(block.linkTargetId);
+    returned.push(block.linkTargetId);
+  });
+  return returned;
+}
+
+function noteHasChildNotes(library: WorkspaceFile[], note: WorkspaceFile): boolean {
+  const prefix = `${companionFolderForParent(note)}/`;
+  return library.some(
+    (file) => file.type === 'note' && file.id !== note.id && noteRelPath(file).startsWith(prefix)
+  );
+}
+
+function cloneNoteBlocks(blocks: NoteBlock[]): NoteBlock[] {
+  return blocks.map((block) => ({
+    ...block,
+    id: `b-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    children: block.children ? cloneNoteBlocks(block.children) : undefined,
+  }));
+}
+
+function composeHasSend(draft: { text: string; attachments: unknown[]; quotes?: unknown[] }): boolean {
+  return (
+    draft.text.trim().length > 0 ||
+    draft.attachments.length > 0 ||
+    (draft.quotes?.length ?? 0) > 0
+  );
+}
+
+function noteTreeIds(library: WorkspaceFile[], rootId: string): string[] {
+  const root = library.find((file) => file.id === rootId);
+  if (!root || root.type !== 'note') return [];
+  const prefix = `${companionFolderForParent(root)}/`;
+  const ids = [root.id];
+  for (const file of library) {
+    if (file.type !== 'note' || file.id === root.id) continue;
+    if (noteRelPath(file).startsWith(prefix)) ids.push(file.id);
+  }
+  return ids;
+}
+
+function draftIdsReferencedBy(library: WorkspaceFile[]): Set<string> {
+  const ids = new Set<string>();
+  for (const file of library) {
+    if (file.type === 'note') collectDraftLinks(file.blocks, ids);
+  }
+  return ids;
+}
+
+function rewriteDraftLinks(blocks: NoteBlock[], ids: Map<string, string>): NoteBlock[] {
+  let changed = false;
+  const next = blocks.map((block) => {
+    const children = block.children ? rewriteDraftLinks(block.children, ids) : block.children;
+    const link =
+      block.linkTargetId && ids.has(block.linkTargetId) ? ids.get(block.linkTargetId) : undefined;
+    if (link || children !== block.children) {
+      changed = true;
+      return { ...block, linkTargetId: link ?? block.linkTargetId, children };
+    }
+    return block;
+  });
+  return changed ? next : blocks;
+}
+
 function chatNameForSource(fileName: string): string {
   const stem = fileName.replace(/\.(pdf|md)$/i, '').replace(/[\\/]/g, ' ').trim() || 'Chat';
   const clipped = stem.length > 48 ? stem.slice(0, 48).trim() : stem;
@@ -176,11 +400,42 @@ function splitEditorLayout(layout: WorkspaceLayout): WorkspaceLayout {
   if (layout.split) return layout;
   const activeId = layout.main.activeTabId;
   if (!activeId) return layout;
+  const splitId = isNewTab(activeId) ? nextNewTabId() : activeId;
   return {
     main: layout.main,
-    split: { tabs: [activeId], activeTabId: activeId },
+    split: { tabs: [splitId], activeTabId: splitId },
     focused: 'split',
   };
+}
+
+/** A launcher tab in the pane. It is not a file. */
+function openNewTab(layout: WorkspaceLayout, paneKey: PaneKey): WorkspaceLayout {
+  const id = nextNewTabId();
+  if (paneKey === 'split' && layout.split) {
+    return { ...layout, split: paneWithFile(layout.split, id), focused: 'split' };
+  }
+  return { ...layout, main: paneWithFile(layout.main, id), focused: 'main' };
+}
+
+/** Open a file in place of the launcher tab that asked for it. */
+function replaceLauncher(
+  layout: WorkspaceLayout,
+  launcherId: string,
+  fileId: string,
+  fallbackPane: PaneKey
+): WorkspaceLayout {
+  const pane: PaneKey = layout.split?.tabs.includes(launcherId)
+    ? 'split'
+    : layout.main.tabs.includes(launcherId)
+      ? 'main'
+      : fallbackPane;
+  const opened = openFileInLayout(layout, fileId, pane);
+  const closePane: PaneKey | null = opened.split?.tabs.includes(launcherId)
+    ? 'split'
+    : opened.main.tabs.includes(launcherId)
+      ? 'main'
+      : null;
+  return closePane ? closeFileInLayout(opened, closePane, launcherId) : opened;
 }
 
 function openFileInLayout(
@@ -188,24 +443,15 @@ function openFileInLayout(
   fileId: string,
   pane?: PaneKey
 ): WorkspaceLayout {
-  if (!pane) {
-    if (layout.split?.tabs.includes(fileId)) {
-      return {
-        ...layout,
-        split: { ...layout.split, activeTabId: fileId },
-        focused: 'split',
-      };
-    }
-    if (layout.main.tabs.includes(fileId)) {
-      return { ...layout, main: { ...layout.main, activeTabId: fileId }, focused: 'main' };
-    }
+  // Two panes and no named pane: a file, note, or chat always becomes a tab on the left.
+  // A named pane still wins (the launcher that asked for it, Open in new tab).
+  if (!pane && layout.split) {
+    return { ...layout, main: paneWithFile(layout.main, fileId), focused: 'main' };
   }
-  const target: PaneKey =
-    pane === 'split' && layout.split
-      ? 'split'
-      : pane === 'main' || !(layout.focused === 'split' && layout.split)
-        ? 'main'
-        : 'split';
+  if (!pane && layout.main.tabs.includes(fileId)) {
+    return { ...layout, main: { ...layout.main, activeTabId: fileId }, focused: 'main' };
+  }
+  const target: PaneKey = pane === 'split' && layout.split ? 'split' : 'main';
   if (target === 'split' && layout.split) {
     return { ...layout, split: paneWithFile(layout.split, fileId), focused: 'split' };
   }
@@ -358,6 +604,12 @@ function locateTabDrop(
   return null;
 }
 
+/** Same as the + on the focused pane's tab bar: a launcher tab, not a file. */
+function openFocusedLauncher(layout: WorkspaceLayout): WorkspaceLayout {
+  const paneKey: PaneKey = layout.focused === 'split' && layout.split ? 'split' : 'main';
+  return openNewTab(layout, paneKey);
+}
+
 /** Close the tab that is active in the focused pane. */
 function closeFocusedTab(layout: WorkspaceLayout): WorkspaceLayout {
   const paneKey: PaneKey = layout.focused === 'split' && layout.split ? 'split' : 'main';
@@ -435,6 +687,28 @@ function sideChatId(
   return null;
 }
 
+/** Note or PDF active on the left, `chatId` a new tab on the right. */
+function placeSourceLeftAndChatRight(
+  layout: WorkspaceLayout,
+  sourceFileId: string,
+  chatId: string
+): WorkspaceLayout {
+  const empty: EditorPane = { tabs: [], activeTabId: '' };
+  const mainBase = paneWithoutFile(layout.main, chatId) ?? empty;
+  let splitBase = layout.split ? paneWithoutFile(layout.split, chatId) : null;
+  if (splitBase?.tabs.includes(sourceFileId)) {
+    splitBase = paneWithoutFile(splitBase, sourceFileId);
+  }
+  const main = mainBase.tabs.includes(sourceFileId)
+    ? { ...mainBase, activeTabId: sourceFileId }
+    : paneWithFile(mainBase, sourceFileId);
+  return {
+    main,
+    split: paneWithFile(splitBase ?? empty, chatId),
+    focused: 'split',
+  };
+}
+
 /** Keep the PDF where it is and show `chatId` in the other pane. */
 function openChatBesideLayout(
   layout: WorkspaceLayout,
@@ -467,23 +741,56 @@ function openChatBesideLayout(
   };
 }
 
+/** Page links that still point at an unsaved note stay in memory, not in the file. */
+function withoutUnstoredDraftLinks(blocks: NoteBlock[]): NoteBlock[] {
+  let changed = false;
+  const next: NoteBlock[] = [];
+  for (const block of blocks) {
+    const pendingLink =
+      (block.type === 'page' || block.type === 'pageLink') && isDraftFileId(block.linkTargetId);
+    if (pendingLink) {
+      changed = true;
+      continue;
+    }
+    const children = block.children ? withoutUnstoredDraftLinks(block.children) : block.children;
+    if (children !== block.children) {
+      changed = true;
+      next.push({ ...block, children });
+    } else {
+      next.push(block);
+    }
+  }
+  return changed ? next : blocks;
+}
+
 function mergeDiskFiles(
   prev: WorkspaceFile[],
   incoming: WorkspaceFile[],
   editPending: (fileId: string) => boolean
 ): WorkspaceFile[] {
   const prevById = new Map(prev.map((file) => [file.id, file]));
-  return incoming.map((file) => {
+  const merged = incoming.map((file) => {
     const local = prevById.get(file.id);
     if (!local || file.type !== 'note' || local.type !== 'note') return file;
     const pending = editPending(file.id);
-    if (!pending && !noteBlocksMatch(local.blocks, file.blocks)) return file;
+    const blocksDiffer = !noteBlocksMatch(local.blocks, file.blocks);
+    const onlyDraftLinks =
+      blocksDiffer &&
+      noteBlocksMatch(
+        withoutUnstoredDraftLinks(local.blocks ?? []),
+        withoutUnstoredDraftLinks(file.blocks ?? [])
+      );
+    if (!pending && blocksDiffer && !onlyDraftLinks) return file;
     return {
       ...file,
       blocks: local.blocks,
       icon: pending ? local.icon : file.icon,
+      cover: pending ? local.cover : file.cover,
     };
   });
+  const stored = new Set(merged.map((file) => file.id));
+  const drafts = prev.filter((file) => isDraftFileId(file.id) && !stored.has(file.id));
+  return drafts.length > 0 ? [...merged, ...drafts] : merged;
 }
 
 function noteBesideChat(
@@ -498,6 +805,158 @@ function noteBesideChat(
   const other = chatOnLeft ? layout.split : layout.main;
   const active = workspaceFiles.find((file) => file.id === other.activeTabId);
   return active?.type === 'note' ? active.id : undefined;
+}
+
+type SidebarModuleFlags = Record<'files' | 'notes' | 'chat', boolean>;
+
+function defaultExpandedFolders(): Record<string, boolean> {
+  return {
+    [DAEDALUS_FOLDER]: false,
+    [CHATS_FOLDER]: false,
+    [NOTES_FOLDER]: false,
+    [REFS_FOLDER]: false,
+  };
+}
+
+function expandedFoldersFromSession(paths: string[] | undefined): Record<string, boolean> {
+  const next = defaultExpandedFolders();
+  for (const folder of paths ?? []) next[folder] = true;
+  return next;
+}
+
+function expandedFolderPaths(record: Record<string, boolean>): string[] {
+  return Object.entries(record)
+    .filter(([, open]) => open)
+    .map(([folder]) => folder)
+    .sort();
+}
+
+function collapsedFromSession(
+  saved: WorkstationState['modulesCollapsed'] | undefined
+): SidebarModuleFlags {
+  const base = saved ? defaultCollapsedModules() : readLegacyCollapsedModules();
+  return {
+    files: saved?.files ?? base.files,
+    notes: saved?.notes ?? base.notes,
+    chat: saved?.chat ?? base.chat,
+  };
+}
+
+function tabToken(id: string, workspaceFiles: WorkspaceFile[]): string | null {
+  if (isDraftFileId(id)) return null;
+  if (isNewTab(id)) return WORKSTATION_LAUNCHER;
+  if (isUserProjectTab(id)) {
+    const folder = parseUserProjectTabId(id);
+    if (!folder || folder.split('/').some((part) => part === '' || part === '..')) return null;
+    return id;
+  }
+  const file = workspaceFiles.find((item) => item.id === id);
+  if (!file || file.type === 'folder') return null;
+  return relativePathOf(file);
+}
+
+function paneToSession(pane: EditorPane, workspaceFiles: WorkspaceFile[]): WorkstationPaneState {
+  const tabs: string[] = [];
+  let activeIndex = -1;
+  for (const id of pane.tabs) {
+    const token = tabToken(id, workspaceFiles);
+    if (!token) continue;
+    if (id === pane.activeTabId) activeIndex = tabs.length;
+    tabs.push(token);
+  }
+  if (activeIndex < 0) activeIndex = tabs.length > 0 ? tabs.length - 1 : 0;
+  return { tabs, activeIndex };
+}
+
+function resolveSessionToken(token: string, workspaceFiles: WorkspaceFile[]): string | null {
+  if (token === WORKSTATION_LAUNCHER) return nextNewTabId();
+  if (isUserProjectTab(token)) {
+    const folder = parseUserProjectTabId(token);
+    if (!folder) return null;
+    const exists = workspaceFiles.some(
+      (file) => file.folder === folder && file.name === PROJECT_MARKER
+    );
+    return exists ? token : null;
+  }
+  const file = workspaceFiles.find(
+    (item) => item.type !== 'folder' && relativePathOf(item) === token
+  );
+  return file?.id ?? null;
+}
+
+function sessionPaneToEditor(
+  pane: WorkstationPaneState,
+  workspaceFiles: WorkspaceFile[]
+): EditorPane | null {
+  const tabs: string[] = [];
+  let activeIndex = -1;
+  pane.tabs.forEach((token, index) => {
+    const id = resolveSessionToken(token, workspaceFiles);
+    if (!id) return;
+    if (index === pane.activeIndex) activeIndex = tabs.length;
+    tabs.push(id);
+  });
+  if (tabs.length === 0) return null;
+  if (activeIndex < 0) activeIndex = tabs.length - 1;
+  return { tabs, activeTabId: tabs[activeIndex] };
+}
+
+function emptyEditorLayout(): WorkspaceLayout {
+  return { main: { tabs: [], activeTabId: '' }, split: null, focused: 'main' };
+}
+
+function legacyOpenLayout(workspaceFiles: WorkspaceFile[]): WorkspaceLayout {
+  const welcome =
+    workspaceFiles.find((file) => file.type === 'note' && file.name === 'Welcome.md') ??
+    workspaceFiles.find((file) => file.type === 'note');
+  const openedFile = welcome ?? workspaceFiles.find((file) => file.type === 'chat');
+  if (!openedFile) return emptyEditorLayout();
+  return {
+    main: { tabs: [openedFile.id], activeTabId: openedFile.id },
+    split: null,
+    focused: 'main',
+  };
+}
+
+/** Null when every saved tab is gone, so the caller can fall back to the welcome note. */
+function layoutFromSession(
+  session: WorkstationState,
+  workspaceFiles: WorkspaceFile[]
+): WorkspaceLayout | null {
+  const main = sessionPaneToEditor(session.main, workspaceFiles);
+  const split = session.split ? sessionPaneToEditor(session.split, workspaceFiles) : null;
+  const savedWasHome =
+    session.main.tabs.length === 0 && (!session.split || session.split.tabs.length === 0);
+  if (!main && !split) return savedWasHome ? emptyEditorLayout() : null;
+  if (!main && split) return { main: split, split: null, focused: 'main' };
+  return {
+    main: main as EditorPane,
+    split,
+    focused: session.focused === 'split' && split ? 'split' : 'main',
+  };
+}
+
+function captureWorkstation(input: {
+  layout: WorkspaceLayout;
+  files: WorkspaceFile[];
+  sidebarOpen: boolean;
+  sidebarWidth: number;
+  splitRatio: number;
+  modulesCollapsed: SidebarModuleFlags;
+  expandedFolders: Record<string, boolean>;
+}): WorkstationState {
+  const split = input.layout.split ? paneToSession(input.layout.split, input.files) : null;
+  const expanded = expandedFolderPaths(input.expandedFolders);
+  return {
+    sidebarOpen: input.sidebarOpen,
+    sidebarWidth: Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, input.sidebarWidth)),
+    splitRatio: Math.min(0.72, Math.max(0.28, input.splitRatio)),
+    focused: input.layout.focused === 'split' && input.layout.split ? 'split' : 'main',
+    main: paneToSession(input.layout.main, input.files),
+    split: split && split.tabs.length > 0 ? split : null,
+    modulesCollapsed: input.modulesCollapsed,
+    ...(expanded.length > 0 ? { expandedFolders: expanded } : {}),
+  };
 }
 
 function ShortcutTip({ label }: { label: string }) {
@@ -541,6 +1000,19 @@ export function App() {
     lastNewFileAt.current = now;
     void createFileRef.current(type);
   };
+  const lastNewTabAt = useRef(0);
+  const openLauncherRef = useRef<() => void>(() => {});
+  openLauncherRef.current = () => {
+    if (gateRef.current !== 'workspace') return;
+    const now = Date.now();
+    if (now - lastNewTabAt.current < 50) return;
+    lastNewTabAt.current = now;
+    setLayout((prev) => {
+      const next = openFocusedLauncher(prev);
+      layoutRef.current = next;
+      return next;
+    });
+  };
   const lastCloseTabAt = useRef(0);
   const closeFocusedTabRef = useRef<() => void>(() => {});
   closeFocusedTabRef.current = () => {
@@ -556,7 +1028,14 @@ export function App() {
   };
   const enterFlight = useRef<Map<string, Promise<void>>>(new Map());
   const noteEditGen = useRef(new Map<string, number>());
+  /** Deleted subpage notes, kept so Command-Z can write them back. */
+  const subpageTrashRef = useRef(new Map<string, WorkspaceFile[]>());
+  /** Bumped when a delete is undone, so an in-flight delete does not win. */
+  const subpageDeleteGen = useRef(new Map<string, number>());
   const noteEditAck = useRef(new Map<string, number>());
+  const draftPromote = useRef(new Map<string, Promise<string>>());
+  const draftRealId = useRef(new Map<string, string>());
+  const retiredDrafts = useRef(new Set<string>());
   const duplicateFlight = useRef(false);
   const layoutRef = useRef<WorkspaceLayout>({
     main: { tabs: [], activeTabId: '' },
@@ -565,28 +1044,46 @@ export function App() {
   });
   const adoptDiskFilesRef = useRef<(incoming: WorkspaceFile[]) => void>(() => {});
   adoptDiskFilesRef.current = (incoming) => {
-    setFiles((prev) =>
-      mergeDiskFiles(
+    setFiles((prev) => {
+      const next = mergeDiskFiles(
         prev,
         incoming,
         (fileId) =>
           (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0)
-      )
-    );
+      ).filter((file) => !retiredDrafts.current.has(file.id));
+      filesRef.current = next;
+      return next;
+    });
+  };
+  const commitFiles = (updater: (prev: WorkspaceFile[]) => WorkspaceFile[]) => {
+    const next = updater(filesRef.current).filter((file) => !retiredDrafts.current.has(file.id));
+    filesRef.current = next;
+    setFiles(next);
   };
   const workspaceWriteRef = useRef(Promise.resolve());
+  const sessionLiveRef = useRef(false);
+  const workstationRef = useRef<WorkstationState | null>(null);
+  const lastSentWorkstation = useRef('');
   const commitWorkspaceMetadata = useCallback((next: WorkspaceMetadata) => {
     const workspace = filesRef.current.find((file) => file.type === 'workspace');
     if (!workspace || !window.daedalus) return;
-    const json = serializeWorkspaceMetadata(next);
+    const withSession = (metadata: WorkspaceMetadata): WorkspaceMetadata => {
+      if (!sessionLiveRef.current || !workstationRef.current) return metadata;
+      return { ...metadata, workstation: workstationRef.current };
+    };
+    const json = serializeWorkspaceMetadata(withSession(next));
     const optimistic = filesRef.current.map((file) =>
       file.id === workspace.id ? { ...file, textContent: json, updatedAt: 'Just now' } : file
     );
     filesRef.current = optimistic;
     setFiles(optimistic);
     const fileId = workspace.id;
+    const rootAtSchedule = projectRootRef.current;
     const pending = workspaceWriteRef.current.then(async () => {
-      const written = (await window.daedalus!.writePlain(fileId, json)) as WorkspaceFile[];
+      if (projectRootRef.current !== rootAtSchedule) return;
+      const latest = serializeWorkspaceMetadata(withSession(next));
+      const written = (await window.daedalus!.writePlain(fileId, latest)) as WorkspaceFile[];
+      if (projectRootRef.current !== rootAtSchedule) return;
       adoptDiskFilesRef.current(written);
     });
     workspaceWriteRef.current = pending.then(
@@ -607,6 +1104,14 @@ export function App() {
       return null;
     }
   };
+  const updateProjectsConfig = useCallback((patch: Partial<ProjectsUiConfig>) => {
+    const current = readWorkspaceMetadata();
+    if (!current) return;
+    const folders = userProjects(filesRef.current).map((project) => project.folder);
+    const base = projectsUiConfigOf(current, folders);
+    commitWorkspaceMetadata({ ...current, projects: { ...base, ...patch } });
+  }, [commitWorkspaceMetadata]);
+
   const updateSidebarConfig = useCallback((patch: Partial<SidebarConfig>) => {
     const workspace = filesRef.current.find((file) => file.type === 'workspace');
     const current = readWorkspaceMetadata();
@@ -647,6 +1152,9 @@ export function App() {
   const [sidebarWidth, setSidebarWidth] = useState<number>(DEFAULT_SIDEBAR_WIDTH);
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [modulesCollapsed, setModulesCollapsed] = useState<SidebarModuleFlags>(defaultCollapsedModules);
+  const [expandedFolders, setExpandedFolders] =
+    useState<Record<string, boolean>>(defaultExpandedFolders);
   const [splitLeftRatio, setSplitLeftRatio] = useState(DEFAULT_SPLIT_LEFT_RATIO);
   const [isResizingSplit, setIsResizingSplit] = useState(false);
 
@@ -725,6 +1233,44 @@ export function App() {
     seenLayout.current = layout;
     layoutRef.current = layout;
   }
+  const workstationSnapshot: WorkstationState | null =
+    sessionLiveRef.current && gate === 'workspace'
+      ? captureWorkstation({
+          layout,
+          files,
+          sidebarOpen,
+          sidebarWidth,
+          splitRatio: splitLeftRatio,
+          modulesCollapsed,
+          expandedFolders,
+        })
+      : null;
+  if (workstationSnapshot) workstationRef.current = workstationSnapshot;
+
+  useLayoutEffect(() => {
+    if (!workstationSnapshot) return;
+    const json = JSON.stringify(workstationSnapshot);
+    if (json === lastSentWorkstation.current) return;
+    lastSentWorkstation.current = json;
+    window.daedalus?.rememberWorkstation?.(workstationSnapshot);
+  }, [workstationSnapshot]);
+
+  useEffect(() => {
+    const open = new Set([...layout.main.tabs, ...(layout.split?.tabs ?? [])]);
+    setFiles((prev) => {
+      const stillOpen = prev.filter((file) => !isDraftFileId(file.id) || open.has(file.id));
+      const linked = draftIdsReferencedBy(stillOpen);
+      const next = prev.filter(
+        (file) => !isDraftFileId(file.id) || open.has(file.id) || linked.has(file.id)
+      );
+      if (next.length === prev.length) return prev;
+      for (const file of prev) {
+        if (isDraftFileId(file.id) && !next.includes(file)) retiredDrafts.current.add(file.id);
+      }
+      filesRef.current = next;
+      return next;
+    });
+  }, [layout]);
   const [homeModelId, setHomeModelId] = useState(DEFAULT_MODEL_ID);
   const [homeMode, setHomeMode] = useState<ChatMode>('agent');
   const [homeScopes, setHomeScopes] = useState<LiteratureScope[]>([]);
@@ -763,12 +1309,6 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const vaultPath = settings.vaultPath;
 
-  const emptyLayout = (): WorkspaceLayout => ({
-    main: { tabs: [], activeTabId: '' },
-    split: null,
-    focused: 'main',
-  });
-
   const enterProject = useCallback(async (root: string) => {
     if (!window.daedalus) return;
     if (
@@ -783,19 +1323,23 @@ export function App() {
 
     const api = window.daedalus;
     const run = (async () => {
+      sessionLiveRef.current = false;
       projectRootRef.current = root;
       gateRef.current = 'workspace';
       const opened = await api.openProject(root);
       if (projectRootRef.current !== root) return;
-      setProjectRoot(opened.root);
       noteEditGen.current.clear();
       noteEditAck.current.clear();
-      setFiles(opened.files);
+      draftPromote.current.clear();
+      draftRealId.current.clear();
+      retiredDrafts.current.clear();
       const configured = await api.providerStatus();
       if (projectRootRef.current !== root) return;
-      setConfiguredProviders(configured);
       const env = await api.readEnvFull();
       if (projectRootRef.current !== root) return;
+      setProjectRoot(opened.root);
+      setFiles(opened.files);
+      setConfiguredProviders(configured);
       setSettings((current) => ({
         ...current,
         vaultPath: opened.root,
@@ -805,22 +1349,29 @@ export function App() {
       setHomeModelId(DEFAULT_MODEL_ID);
       setHomeMode('agent');
       setHomeScopes([]);
-      const welcome =
-        opened.files.find((file) => file.name === 'Welcome.md') ??
-        opened.files.find((file) => file.type === 'note');
-      const firstChat = opened.files.find((file) => file.type === 'chat');
-      const openedFile = welcome ?? firstChat;
-      setLayout(
-        workspaceIsNew(opened.files)
-          ? emptyLayout()
-          : openedFile
-            ? {
-                main: { tabs: [openedFile.id], activeTabId: openedFile.id },
-                split: null,
-                focused: 'main',
-              }
-            : emptyLayout()
+      setSearchQuery('');
+      const meta = parseWorkspaceMetadata(
+        opened.files.find((file) => file.type === 'workspace')?.textContent
       );
+      const saved = meta.workstation;
+      const nextLayout = meta.homePending
+        ? emptyEditorLayout()
+        : (saved && layoutFromSession(saved, opened.files)) || legacyOpenLayout(opened.files);
+      setSidebarOpen(saved?.sidebarOpen ?? true);
+      setSidebarWidth(
+        Math.min(
+          MAX_SIDEBAR_WIDTH,
+          Math.max(MIN_SIDEBAR_WIDTH, saved?.sidebarWidth ?? DEFAULT_SIDEBAR_WIDTH)
+        )
+      );
+      setSplitLeftRatio(
+        Math.min(0.72, Math.max(0.28, saved?.splitRatio ?? DEFAULT_SPLIT_LEFT_RATIO))
+      );
+      setModulesCollapsed(collapsedFromSession(saved?.modulesCollapsed));
+      setExpandedFolders(expandedFoldersFromSession(saved?.expandedFolders));
+      lastSentWorkstation.current = '';
+      sessionLiveRef.current = true;
+      setLayout(nextLayout);
       setProjectError(null);
       setGate('workspace');
     })().catch((error: unknown) => {
@@ -857,11 +1408,12 @@ export function App() {
         setProjects(state.projects);
         setDefaultDirectory(state.defaultDirectory);
         if (!state.active) {
+          sessionLiveRef.current = false;
           projectRootRef.current = '';
           gateRef.current = 'projects';
           setProjectRoot('');
           setFiles([]);
-          setLayout(emptyLayout());
+          setLayout(emptyEditorLayout());
           setChatLaunch(null);
           setSettingsOpen(false);
           setGate('projects');
@@ -983,7 +1535,7 @@ export function App() {
       if (key === 't' && !e.shiftKey) {
         e.preventDefault();
         e.stopPropagation();
-        createFromShortcutRef.current('note');
+        openLauncherRef.current();
         return;
       }
       if (key === 'w' && !e.shiftKey) {
@@ -1005,6 +1557,17 @@ export function App() {
     if (!subscribe) return;
     const unsubscribe = subscribe((type) => {
       createFromShortcutRef.current(type);
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    const subscribe = window.daedalus?.onNewTab;
+    if (!subscribe) return;
+    const unsubscribe = subscribe(() => {
+      openLauncherRef.current();
     });
     return () => {
       unsubscribe();
@@ -1035,6 +1598,9 @@ export function App() {
       return null;
     }
     delete parsed.homePending;
+    if (sessionLiveRef.current && workstationRef.current) {
+      parsed.workstation = workstationRef.current;
+    }
     const text = JSON.stringify(parsed, null, 2) + '\n';
     return (await window.daedalus.writePlain(workspace.id, text)) as WorkspaceFile[];
   };
@@ -1073,84 +1639,230 @@ export function App() {
     });
   };
 
+  const revealDraftInSidebar = (draft: WorkspaceFile) => {
+    setSidebarOpen(true);
+    const moduleId = draft.type === 'chat' ? 'chat' : 'notes';
+    setModulesCollapsed((prev) => (prev[moduleId] ? { ...prev, [moduleId]: false } : prev));
+  };
+
+  const ensureNoteExpanded = (rel: string) => {
+    const workspace = filesRef.current.find((file) => file.type === 'workspace');
+    const meta = parseWorkspaceMetadata(workspace?.textContent);
+    const expanded = new Set(meta.notes?.expanded ?? []);
+    if (expanded.has(rel)) return;
+    expanded.add(rel);
+    commitWorkspaceMetadata({
+      ...meta,
+      notes: { ...meta.notes, expanded: [...expanded] },
+    });
+  };
+
+  const openDraftFile = (draft: WorkspaceFile, pane?: PaneKey, launcherId?: string) => {
+    commitFiles((prev) => (prev.some((file) => file.id === draft.id) ? prev : [...prev, draft]));
+    revealDraftInSidebar(draft);
+    setInitialFocusId(draft.id);
+    setLayout((prev) => {
+      const opened = launcherId
+        ? replaceLauncher(prev, launcherId, draft.id, pane ?? 'main')
+        : openFileInLayout(prev, draft.id, pane);
+      layoutRef.current = opened;
+      return opened;
+    });
+    settleHome();
+  };
+
   const handleCreateFile = async (
     type: 'note' | 'chat',
     targetFolder?: string,
     pane?: PaneKey
   ) => {
     if (!window.daedalus) return;
-    const count = files.filter((f) => f.type === type).length + 1;
-    const defaultFolder = type === 'note' ? NOTES_FOLDER : CHATS_FOLDER;
-    const folder = targetFolder ?? defaultFolder;
-    const name =
-      type === 'note' ? nextNoteName(files, folder) : `AI Thread ${count}.json`;
-    const newFile = (await window.daedalus.createFile(type, name, folder)) as WorkspaceFile;
-    let next = (await window.daedalus.listFiles()) as WorkspaceFile[];
-    const cleared = await clearHomePending(next);
-    if (cleared) next = cleared;
-    adoptDiskFilesRef.current(next);
-    setInitialFocusId(newFile.id);
-    setLayout((prev) => {
-      const opened = openFileInLayout(prev, newFile.id, pane);
-      layoutRef.current = opened;
-      return opened;
-    });
+    const folder = targetFolder ?? (type === 'note' ? NOTES_FOLDER : CHATS_FOLDER);
+    const project = activeLibraryProject();
+    const draft =
+      type === 'note'
+        ? makeDraftNote(filesRef.current, folder, project)
+        : makeDraftChat(filesRef.current, project, 'agent');
+    openDraftFile(draft, pane);
   };
   createFileRef.current = handleCreateFile;
 
-  const handleSendSelectionToChat = async (source: WorkspaceFile, text: string) => {
+  const revealCreatedFile = (launcherId: string, fileId: string, pane: PaneKey) => {
+    setInitialFocusId(fileId);
+    setLayout((prev) => {
+      const next = replaceLauncher(prev, launcherId, fileId, pane);
+      layoutRef.current = next;
+      return next;
+    });
+  };
+
+  const handleLauncherNote = async (pane: PaneKey, launcherId: string) => {
     if (!window.daedalus) return;
-    const quote = plainSelection(text);
-    if (!quote) return;
-    const attachment: ChatAttachment = {
-      id: `vault:${source.id}`,
-      kind: 'file',
-      name: source.name,
-      detail: attachmentDetail('file', source.name),
-      fileId: source.id,
-    };
-    let chatId = sideChatId(layoutRef.current, source.id, filesRef.current);
+    const draft = makeDraftNote(filesRef.current, NOTES_FOLDER, activeLibraryProject());
+    openDraftFile(draft, pane, launcherId);
+  };
+
+  const handleLauncherChat = async (mode: ChatMode, pane: PaneKey, launcherId: string) => {
+    if (!window.daedalus) return;
+    const draft = makeDraftChat(filesRef.current, activeLibraryProject(), mode);
+    openDraftFile(draft, pane, launcherId);
+  };
+
+  const handleLauncherOpenPdf = async (pane: PaneKey, launcherId: string, fileId: string) => {
+    const current = filesRef.current;
+    const cleared = await clearHomePending(current);
+    if (cleared) adoptDiskFilesRef.current(cleared);
+    revealCreatedFile(launcherId, fileId, pane);
+  };
+
+  const handleLauncherAddPdf = async (pane: PaneKey, launcherId: string) => {
+    if (!window.daedalus) return;
+    const before = new Set(filesRef.current.filter(isWorkspacePdf).map((file) => file.id));
+    try {
+      let next = (await window.daedalus.importFiles(
+        'file',
+        FILES_FOLDER,
+        activeLibraryProject()
+      )) as WorkspaceFile[];
+      const added = next.filter((file) => isWorkspacePdf(file) && !before.has(file.id));
+      if (added.length === 1) {
+        const cleared = await clearHomePending(next);
+        if (cleared) next = cleared;
+        adoptDiskFilesRef.current(next);
+        revealCreatedFile(launcherId, added[0].id, pane);
+        return;
+      }
+      adoptDiskFilesRef.current(next);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not add that PDF');
+    }
+  };
+
+  const injectIntoSourceChat = async (
+    source: WorkspaceFile,
+    payload: {
+      attachment: ChatAttachment;
+      fileText?: string;
+      selection?: ChatSelectionRef;
+    },
+    options?: { newChat?: boolean }
+  ) => {
+    if (!window.daedalus) return;
+    let chatId = options?.newChat
+      ? null
+      : sideChatId(layoutRef.current, source.id, filesRef.current);
     if (!chatId) {
       const name = uniqueSiblingName(filesRef.current, CHATS_FOLDER, chatNameForSource(source.name));
-      const created = (await window.daedalus.createFile('chat', name, CHATS_FOLDER)) as WorkspaceFile;
-      const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
-      adoptDiskFilesRef.current(next);
-      chatId = created.id;
+      const draft = makeDraftChat(filesRef.current, activeLibraryProject(), 'agent', name);
+      commitFiles((prev) => [...prev, draft]);
+      revealDraftInSidebar(draft);
+      chatId = draft.id;
+      settleHome();
     }
     const targetId = chatId;
     injectionSeq.current += 1;
     setChatInjection({
       token: injectionSeq.current,
       chatId: targetId,
-      text: quote,
-      attachment,
+      attachment: payload.attachment,
+      fileText: payload.fileText,
+      selection: payload.selection,
     });
     setLayout((prev) => {
-      const next = openChatBesideLayout(prev, source.id, targetId);
+      const next = options?.newChat
+        ? placeSourceLeftAndChatRight(prev, source.id, targetId)
+        : openChatBesideLayout(prev, source.id, targetId);
       layoutRef.current = next;
       return next;
     });
+  };
+
+  const handleSendSelectionToChat = async (
+    source: WorkspaceFile,
+    selection: ChatSelectionRef,
+    options?: { newChat?: boolean }
+  ) => {
+    const quote = plainSelection(selection.text);
+    if (!quote) return;
+    const isNote = source.type === 'note';
+    const name = isNote ? source.name.replace(/\.md$/i, '').trim() || 'Untitled' : source.name;
+    await injectIntoSourceChat(
+      source,
+      {
+        fileText: isNote
+          ? selection.documentText || noteChatDocument(source.blocks, name)
+          : undefined,
+        selection: {
+          text: quote,
+          startLine: selection.startLine,
+          endLine: selection.endLine,
+          page: selection.page,
+          endPage: selection.endPage,
+        },
+        attachment: {
+          id: isNote ? `vault:${source.id}:note` : `vault:${source.id}`,
+          kind: isNote ? 'note' : 'file',
+          name,
+          detail: attachmentDetail(isNote ? 'note' : 'file', source.name),
+          fileId: source.id,
+          icon: isNote ? source.icon || undefined : undefined,
+        },
+      },
+      options
+    );
+  };
+
+  const handleAddNoteToChat = async (
+    source: WorkspaceFile,
+    payload: { text: string; title: string }
+  ) => {
+    const text = payload.text.trim();
+    if (!text) return;
+    const name = payload.title.trim() || source.name.replace(/\.md$/i, '').trim() || 'Untitled';
+    await injectIntoSourceChat(
+      source,
+      {
+        fileText: text,
+        attachment: {
+          id: `vault:${source.id}:note`,
+          kind: 'note',
+          name,
+          detail: attachmentDetail('note', name),
+          fileId: source.id,
+          icon: source.icon || undefined,
+        },
+      },
+      { newChat: true }
+    );
+  };
+
+  const handleSendPdfToChat = async (source: WorkspaceFile, payload: PdfChatScope) => {
+    const pagesLabel = payload.pageCount === 1 ? '1 page' : `${payload.pageCount} pages`;
+    const page = payload.scope === 'page';
+    const detail = page ? `PDF · page ${payload.pageNumber}` : `PDF · ${pagesLabel}`;
+    const id = page
+      ? `vault:${source.id}:page:${payload.pageNumber}`
+      : `vault:${source.id}:pdf`;
+    await injectIntoSourceChat(
+      source,
+      {
+        fileText: page ? payload.text : undefined,
+        attachment: {
+          id,
+          kind: 'file',
+          name: source.name,
+          detail,
+          fileId: source.id,
+        },
+      },
+      { newChat: true }
+    );
   };
 
   const handleUpdatePlainFile = async (fileId: string, textContent: string) => {
     if (!window.daedalus) return;
     const next = (await window.daedalus.writePlain(fileId, textContent)) as WorkspaceFile[];
     adoptDiskFilesRef.current(next);
-  };
-
-  const handleUpdateBlocks = (fileId: string, blocks: NoteBlock[], _reason: string) => {
-    const existing = files.find((f) => f.id === fileId);
-    if (!existing || !window.daedalus) return;
-    const updated = { ...existing, blocks, updatedAt: 'Just now' };
-    const gen = (noteEditGen.current.get(fileId) ?? 0) + 1;
-    noteEditGen.current.set(fileId, gen);
-    setFiles((prev) =>
-      prev.map((f) => (f.id === fileId ? { ...f, blocks, updatedAt: 'Just now' } : f))
-    );
-    void Promise.resolve(window.daedalus.writeNote(fileId, updated)).finally(() => {
-      const acked = noteEditAck.current.get(fileId) ?? 0;
-      if (gen > acked) noteEditAck.current.set(fileId, gen);
-    });
   };
 
   const retargetOpenFile = (fromId: string, toId: string) => {
@@ -1178,11 +1890,455 @@ export function App() {
     noteEditAck.current.delete(fromId);
   };
 
+  const rememberNoteWrite = (fileId: string) => {
+    const gen = (noteEditGen.current.get(fileId) ?? 0) + 1;
+    noteEditGen.current.set(fileId, gen);
+    return () => {
+      const acked = noteEditAck.current.get(fileId) ?? 0;
+      if (gen > acked) noteEditAck.current.set(fileId, gen);
+    };
+  };
+
+  const draftIdForReal = (realId: string): string | null => {
+    for (const [draftId, id] of draftRealId.current) {
+      if (id === realId) return draftId;
+    }
+    return null;
+  };
+
+  const discardCreatedNote = async (created: WorkspaceFile) => {
+    const api = window.daedalus;
+    if (!api) return;
+    if (noteHasChildNotes(filesRef.current, created)) return;
+    try {
+      await api.deleteFile(created.id);
+    } catch {
+      // The empty file was already removed.
+    }
+  };
+
+  const promoteDraftNote = (draftId: string, force = false): Promise<string> => {
+    const inflight = draftPromote.current.get(draftId);
+    if (inflight) return inflight;
+    const api = window.daedalus;
+    const draft = filesRef.current.find((file) => file.id === draftId);
+    if (!api || !draft || draft.type !== 'note' || !isDraftFileId(draftId)) return Promise.resolve(draftId);
+    if (!force && !noteIsWorthStoring(draft)) return Promise.resolve(draftId);
+    const nameAtStart = draft.name;
+    const run = (async () => {
+      let createdFile: WorkspaceFile | null = null;
+      try {
+        const created = (await api.createFile(
+          'note',
+          nameAtStart,
+          draft.folder,
+          draft.project ?? null
+        )) as WorkspaceFile;
+        createdFile = created;
+        const latest = filesRef.current.find((file) => file.id === draftId) ?? draft;
+        if (!force && !noteIsWorthStoring(latest)) {
+          await discardCreatedNote(created);
+          draftPromote.current.delete(draftId);
+          return draftId;
+        }
+        let stored = created;
+        if (latest.name !== nameAtStart && latest.name !== created.name) {
+          try {
+            stored = (await api.renameFile(created.id, latest.name)) as WorkspaceFile;
+            createdFile = stored;
+          } catch {
+            stored = created;
+          }
+        }
+        const saved: WorkspaceFile = {
+          ...stored,
+          blocks: latest.blocks ?? draft.blocks,
+          icon: latest.icon,
+          cover: latest.cover,
+          color: latest.color,
+          order: latest.order,
+          project: latest.project ?? stored.project,
+        };
+        const ack = rememberNoteWrite(saved.id);
+        try {
+          await api.writeNote(saved.id, {
+            ...saved,
+            blocks: withoutUnstoredDraftLinks(saved.blocks ?? []),
+          });
+        } finally {
+          ack();
+        }
+        const after = filesRef.current.find((file) => file.id === draftId) ?? latest;
+        if (!force && !noteIsWorthStoring(after)) {
+          await discardCreatedNote(saved);
+          draftPromote.current.delete(draftId);
+          return draftId;
+        }
+        if (after.blocks !== saved.blocks || after.name !== saved.name || after.icon !== saved.icon) {
+          const ackAgain = rememberNoteWrite(saved.id);
+          try {
+            await api.writeNote(saved.id, {
+              ...saved,
+              name: after.name,
+              blocks: withoutUnstoredDraftLinks(after.blocks ?? []),
+              icon: after.icon,
+              cover: after.cover,
+              color: after.color,
+              order: after.order,
+              project: after.project ?? saved.project,
+            });
+          } finally {
+            ackAgain();
+          }
+        }
+        const kept: WorkspaceFile = {
+          ...saved,
+          blocks: after.blocks ?? saved.blocks,
+          name: after.name,
+          icon: after.icon,
+          cover: after.cover,
+          color: after.color,
+          order: after.order,
+          project: after.project ?? saved.project,
+        };
+        retiredDrafts.current.add(draftId);
+        draftRealId.current.set(draftId, kept.id);
+        const parentsToSave: string[] = [];
+        const linkMap = new Map([[draftId, kept.id]]);
+        commitFiles((prev) =>
+          prev
+            .filter((file) => file.id !== draftId && file.id !== kept.id)
+            .map((file) => {
+              if (file.type !== 'note' || !file.blocks) return file;
+              const blocks = rewriteDraftLinks(file.blocks, linkMap);
+              if (blocks === file.blocks) return file;
+              if (!isDraftFileId(file.id)) parentsToSave.push(file.id);
+              return { ...file, blocks };
+            })
+            .concat(kept)
+        );
+        retargetOpenFile(draftId, kept.id);
+        for (const parentId of parentsToSave) {
+          const parent = filesRef.current.find((file) => file.id === parentId);
+          if (parent) void persistNote(parentId, parent);
+        }
+        return kept.id;
+      } catch (error) {
+        if (createdFile) await discardCreatedNote(createdFile);
+        draftPromote.current.delete(draftId);
+        throw error;
+      }
+    })();
+    draftPromote.current.set(draftId, run);
+    return run;
+  };
+
+  const demotePromotedNote = async (realId: string) => {
+    const draftId = draftIdForReal(realId);
+    const api = window.daedalus;
+    if (!draftId || !api) return;
+    const current = filesRef.current.find((file) => file.id === realId);
+    if (!current || current.type !== 'note' || noteIsWorthStoring(current)) return;
+    if (noteHasChildNotes(filesRef.current, current)) return;
+    retiredDrafts.current.delete(draftId);
+    draftRealId.current.delete(draftId);
+    draftPromote.current.delete(draftId);
+    const restored: WorkspaceFile = { ...current, id: draftId, localPath: '' };
+    const linkMap = new Map([[realId, draftId]]);
+    commitFiles((prev) =>
+      [
+        ...prev
+          .filter((file) => file.id !== realId && file.id !== draftId)
+          .map((file) => {
+            if (file.type !== 'note' || !file.blocks) return file;
+            const blocks = rewriteDraftLinks(file.blocks, linkMap);
+            return blocks === file.blocks ? file : { ...file, blocks };
+          }),
+        restored,
+      ]
+    );
+    retargetOpenFile(realId, draftId);
+    await discardCreatedNote(current);
+  };
+
+  const resolveDraftLinks = async (blocks: NoteBlock[]): Promise<NoteBlock[]> => {
+    const targets = new Set<string>();
+    collectDraftLinks(blocks, targets);
+    if (targets.size === 0) return blocks;
+    const ids = new Map<string, string>();
+    for (const id of targets) {
+      const realId = await promoteDraftNote(id);
+      if (!isDraftFileId(realId)) ids.set(id, realId);
+    }
+    return rewriteDraftLinks(blocks, ids);
+  };
+
+  const persistNote = async (fileId: string, snapshot: WorkspaceFile) => {
+    if (!window.daedalus) return;
+    let realId = fileId;
+    if (isDraftFileId(fileId)) {
+      try {
+        realId = await promoteDraftNote(fileId);
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : 'Could not save that note');
+        return;
+      }
+      if (isDraftFileId(realId)) return;
+    }
+    const latest = filesRef.current.find((file) => file.id === realId) ?? { ...snapshot, id: realId };
+    const ack = rememberNoteWrite(realId);
+    try {
+      if (latest.type === 'note') {
+        const targets = new Set<string>();
+        collectDraftLinks(latest.blocks, targets);
+        if (targets.size > 0) {
+          const folder = companionFolderForParent(latest);
+          commitFiles((prev) =>
+            prev.map((file) => (targets.has(file.id) ? { ...file, folder } : file))
+          );
+        }
+      }
+      const current = filesRef.current.find((file) => file.id === realId) ?? latest;
+      const blocks = await resolveDraftLinks(current.blocks ?? snapshot.blocks ?? []);
+      const toWrite = { ...current, blocks: withoutUnstoredDraftLinks(blocks) };
+      if (blocks !== current.blocks) {
+        commitFiles((prev) => prev.map((file) => (file.id === realId ? { ...file, blocks } : file)));
+      }
+      await window.daedalus.writeNote(realId, toWrite);
+    } finally {
+      ack();
+    }
+  };
+
+  const closeTabs = (ids: ReadonlySet<string>) => {
+    if (ids.size === 0) return;
+    setLayout((prev) => {
+      let layoutNext = prev;
+      for (const id of ids) {
+        if (layoutNext.split?.tabs.includes(id)) {
+          layoutNext = closeFileInLayout(layoutNext, 'split', id);
+        }
+        if (layoutNext.main.tabs.includes(id)) {
+          layoutNext = closeFileInLayout(layoutNext, 'main', id);
+        }
+      }
+      layoutRef.current = layoutNext;
+      return layoutNext;
+    });
+  };
+
+  const editPending = (fileId: string) =>
+    (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0);
+
+  const rememberSubpageTrash = (linkedId: string, root: WorkspaceFile, library: WorkspaceFile[]) => {
+    const files = noteTreeIds(library, root.id)
+      .map((id) => library.find((file) => file.id === id))
+      .filter((file): file is WorkspaceFile => Boolean(file))
+      .map((file) => structuredClone(file));
+    if (files.length === 0) return;
+    subpageTrashRef.current.set(root.id, files);
+    subpageTrashRef.current.set(linkedId, files);
+    const real = draftRealId.current.get(linkedId);
+    if (real) subpageTrashRef.current.set(real, files);
+  };
+
+  /** Write a trashed subpage back to disk and into the sidebar. */
+  const materializeSubpage = async (linkedId: string) => {
+    const saved = subpageTrashRef.current.get(linkedId);
+    if (!saved || saved.length === 0 || !window.daedalus) return;
+    const rootId = saved[0]?.id ?? linkedId;
+    const gen = (subpageDeleteGen.current.get(rootId) ?? 0) + 1;
+    subpageDeleteGen.current.set(rootId, gen);
+    const still = () => subpageDeleteGen.current.get(rootId) === gen;
+    commitFiles((prev) => {
+      const byId = new Map(prev.map((file) => [file.id, file]));
+      for (const file of saved) byId.set(file.id, file);
+      return [...byId.values()];
+    });
+    const real = saved.filter((file) => !isDraftFileId(file.id));
+    if (real.length === 0) return;
+    const acks = real.map((file) => rememberNoteWrite(file.id));
+    try {
+      let listed = (await window.daedalus.listFiles()) as WorkspaceFile[];
+      if (!still()) return;
+      let present = new Set(listed.map((file) => file.id));
+      for (const file of real) {
+        if (!still()) return;
+        if (present.has(file.id)) continue;
+        listed = (await window.daedalus.writePlain(
+          noteRelPath(file),
+          serializeBlocksToMarkdown(file)
+        )) as WorkspaceFile[];
+        present = new Set(listed.map((item) => item.id));
+      }
+      if (!still()) return;
+      const keep = new Set(saved.map((file) => file.id));
+      commitFiles((prev) => {
+        const merged = mergeDiskFiles(prev, listed, (fileId) => keep.has(fileId) || editPending(fileId));
+        const byId = new Map(merged.map((file) => [file.id, file]));
+        for (const file of saved) {
+          if (!byId.has(file.id)) byId.set(file.id, file);
+        }
+        return [...byId.values()];
+      });
+    } finally {
+      for (const ack of acks) ack();
+    }
+  };
+
+  /** A removed subpage block deletes that child note, including from the sidebar. */
+  const forgetRemovedSubpages = async (parentId: string, linkedIds: string[]) => {
+    if (!window.daedalus || linkedIds.length === 0) return;
+    const parent = filesRef.current.find((file) => file.id === parentId);
+    if (!parent || parent.type !== 'note') return;
+    const live = pageNoteIds(parent.blocks);
+    const prefix = `${companionFolderForParent(parent)}/`;
+    const library = filesRef.current;
+    const roots = linkedIds
+      .map((id) => ({ linkedId: id, fileId: draftRealId.current.get(id) ?? id }))
+      .filter((item) => !live.has(item.fileId) && !live.has(item.linkedId))
+      .map((item) => ({ ...item, file: library.find((file) => file.id === item.fileId) }))
+      .filter((item): item is { linkedId: string; fileId: string; file: WorkspaceFile } => {
+        if (!item.file || item.file.type !== 'note') return false;
+        return noteRelPath(item.file).startsWith(prefix);
+      });
+    if (roots.length === 0) return;
+
+    const doomed = new Set<string>();
+    const gens = new Map<string, number>();
+    for (const root of roots) {
+      rememberSubpageTrash(root.linkedId, root.file, library);
+      const gen = (subpageDeleteGen.current.get(root.file.id) ?? 0) + 1;
+      subpageDeleteGen.current.set(root.file.id, gen);
+      gens.set(root.file.id, gen);
+      for (const id of noteTreeIds(library, root.file.id)) doomed.add(id);
+    }
+    for (const id of linkedIds) {
+      const real = draftRealId.current.get(id);
+      if (real && doomed.has(real)) doomed.add(id);
+    }
+
+    commitFiles((prev) => prev.filter((file) => !doomed.has(file.id)));
+    closeTabs(doomed);
+
+    const diskIds = [...doomed].filter((id) => !isDraftFileId(id));
+    const topLevel = roots
+      .map((root) => root.file.id)
+      .filter((id) => diskIds.includes(id));
+
+    let latest: WorkspaceFile[] | null = null;
+    const undone = new Set<string>();
+    for (const id of topLevel) {
+      const cancelled = () => subpageDeleteGen.current.get(id) !== gens.get(id);
+      const parentNow = filesRef.current.find((file) => file.id === parentId);
+      if (cancelled() || (parentNow && pageNoteIds(parentNow.blocks).has(id))) {
+        undone.add(id);
+        continue;
+      }
+      try {
+        latest = (await window.daedalus.deleteFile(id)) as WorkspaceFile[];
+      } catch {
+        try {
+          latest = (await window.daedalus.listFiles()) as WorkspaceFile[];
+        } catch {
+          latest = null;
+        }
+      }
+      if (cancelled()) undone.add(id);
+    }
+    const dropped = new Set<string>();
+    for (const id of topLevel) {
+      if (undone.has(id)) continue;
+      for (const file of subpageTrashRef.current.get(id) ?? []) dropped.add(file.id);
+    }
+    if (latest && dropped.size > 0) {
+      const disk = latest;
+      commitFiles((prev) =>
+        mergeDiskFiles(
+          prev,
+          disk,
+          (fileId) => fileId === parentId || editPending(fileId)
+        ).filter((file) => !dropped.has(file.id))
+      );
+    }
+    for (const id of undone) await materializeSubpage(id);
+  };
+
+  const handleUpdateBlocks = (fileId: string, blocks: NoteBlock[], _reason: string) => {
+    if (!window.daedalus) return;
+    const resolved = draftRealId.current.get(fileId) ?? fileId;
+    const existing = filesRef.current.find((file) => file.id === resolved);
+    if (!existing || existing.type !== 'note') return;
+    const removed = removedSubpageIds(existing.blocks, blocks);
+    const returned = returnedSubpageIds(existing.blocks, blocks);
+    const updated = { ...existing, blocks, updatedAt: 'Just now' };
+    commitFiles((prev) =>
+      prev.map((file) => (file.id === resolved ? { ...file, blocks, updatedAt: 'Just now' } : file))
+    );
+    const restoreReturned = () => {
+      for (const id of returned) {
+        if (subpageTrashRef.current.has(id)) void materializeSubpage(id);
+      }
+    };
+    const worth = noteIsWorthStoring(updated);
+    const syncedOntoBlank = _reason === 'sync subpages' && !noteIsWorthStoring(existing);
+    if (isDraftFileId(resolved) && (!worth || syncedOntoBlank)) {
+      if (removed.length > 0) void forgetRemovedSubpages(resolved, removed);
+      restoreReturned();
+      return;
+    }
+    if (!worth && draftIdForReal(resolved)) {
+      void demotePromotedNote(resolved);
+      if (removed.length > 0) void forgetRemovedSubpages(resolved, removed);
+      restoreReturned();
+      return;
+    }
+    if (!(isDraftFileId(resolved) && !worth)) void persistNote(resolved, updated);
+    if (removed.length > 0) void forgetRemovedSubpages(resolved, removed);
+    restoreReturned();
+  };
 
   const handleUpdateTitle = async (fileId: string, newName: string) => {
     if (!window.daedalus) return;
-    const existing = files.find((file) => file.id === fileId);
+    const mapped = draftRealId.current.get(fileId);
+    if (mapped && mapped !== fileId) return handleUpdateTitle(mapped, newName);
+    const existing =
+      filesRef.current.find((file) => file.id === fileId) ?? files.find((file) => file.id === fileId);
     if (!existing) return;
+    if (isDraftFileId(fileId) && existing.type === 'note') {
+      const unique = uniqueSiblingName(filesRef.current, existing.folder, newName, fileId);
+      if (unique === existing.name) return;
+      const renamed = { ...existing, name: unique };
+      const oldFolder = companionFolderForParent(existing);
+      const newFolder = companionFolderForParent(renamed);
+      commitFiles((prev) =>
+        prev.map((file) => {
+          if (file.id === fileId) return { ...file, name: unique };
+          if (oldFolder !== newFolder && isDraftFileId(file.id) && file.folder === oldFolder) {
+            return { ...file, folder: newFolder };
+          }
+          return file;
+        })
+      );
+      if (noteIsWorthStoring(renamed)) void persistNote(fileId, renamed);
+      return;
+    }
+    if (existing.type === 'note' && draftIdForReal(fileId)) {
+      const unique = uniqueSiblingName(filesRef.current, existing.folder, newName, fileId);
+      if (unique === existing.name) return;
+      const renamed = { ...existing, name: unique };
+      if (!noteIsWorthStoring(renamed) && !noteHasChildNotes(filesRef.current, existing)) {
+        commitFiles((prev) => prev.map((file) => (file.id === fileId ? renamed : file)));
+        void demotePromotedNote(fileId);
+        return;
+      }
+    }
+    if (isDraftFileId(fileId) && existing.type === 'chat') {
+      const unique = uniqueSiblingName(filesRef.current, existing.folder, newName, fileId);
+      if (unique === existing.name) return;
+      commitFiles((prev) => prev.map((file) => (file.id === fileId ? { ...file, name: unique } : file)));
+      return;
+    }
     const tagged = userProjects(files).find((project) => project.id === fileId);
     if (tagged) {
       const nextName = newName.replace(/[\\/]/g, '').trim();
@@ -1229,6 +2385,17 @@ export function App() {
         }
         retargetOpenFile(fileId, renamed.id);
       }
+      if (existing.type === 'note' && renamed) {
+        const oldFolder = companionFolderForParent(existing);
+        const newFolder = companionFolderForParent(renamed);
+        if (oldFolder !== newFolder) {
+          commitFiles((prev) =>
+            prev.map((file) =>
+              isDraftFileId(file.id) && file.folder === oldFolder ? { ...file, folder: newFolder } : file
+            )
+          );
+        }
+      }
       const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
       const carried =
         carriedBlocks && renamed?.id
@@ -1242,31 +2409,84 @@ export function App() {
     }
   };
 
-  const handleCreateProject = async (): Promise<{ id: string; name: string } | null> => {
+  const handleCreateProject = async (
+    name: string,
+    emoji?: string
+  ): Promise<{ id: string; name: string; folder: string } | null> => {
     if (!window.daedalus) return null;
     try {
-      const created = (await window.daedalus.createTaggedProject('New project')) as {
+      const created = (await window.daedalus.createTaggedProject(name, emoji)) as {
         folder: WorkspaceFile;
         name: string;
         files: WorkspaceFile[];
       };
       adoptDiskFilesRef.current(created.files);
-      return { id: created.folder.id, name: created.name };
+      const folders = userProjects(created.files).map((project) => project.folder);
+      const meta = parseWorkspaceMetadata(
+        created.files.find((file) => file.type === 'workspace')?.textContent
+      );
+      const prior = projectsUiConfigOf(meta, folders);
+      updateProjectsConfig({
+        order: [...prior.order.filter((item) => item !== created.folder.folder), created.folder.folder],
+        active: created.folder.folder,
+      });
+      return { id: created.folder.id, name: created.name, folder: created.folder.folder };
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not create that project');
       return null;
     }
   };
 
+  const handleOpenProjectTab = useCallback((projectFolder: string) => {
+    const tabId = userProjectTabId(projectFolder);
+    setLayout((prev) => {
+      const opened = openFileInLayout(prev, tabId);
+      layoutRef.current = opened;
+      return opened;
+    });
+  }, []);
+
+  const activeLibraryProject = (): string | null => {
+    const meta = readWorkspaceMetadata();
+    if (!meta) return null;
+    const folders = userProjects(filesRef.current).map((project) => project.folder);
+    return projectsUiConfigOf(meta, folders).active;
+  };
+
   const handleTagFile = async (fileId: string, destFolder: string) => {
     if (!window.daedalus) return;
     const existing = files.find((file) => file.id === fileId);
     if (!existing) return;
+    if (isDraftFileId(fileId)) {
+      const addingToProject =
+        destFolder.startsWith(`${PROJECTS_FOLDER}/`) && destFolder.split('/').length === 2;
+      commitFiles((prev) =>
+        prev.map((file) =>
+          file.id === fileId ? { ...file, project: addingToProject ? destFolder : undefined } : file
+        )
+      );
+      return;
+    }
     try {
       const editPending =
         (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0);
       if (existing.type === 'note' && editPending) {
         await window.daedalus.writeNote(fileId, existing);
+      }
+      const inLibrary = relativePathOf(existing).startsWith(`${FILES_FOLDER}/`);
+      const isNoteOrChat = existing.type === 'note' || existing.type === 'chat';
+      if (isNoteOrChat || inLibrary) {
+        const addingToProject =
+          destFolder.startsWith(`${PROJECTS_FOLDER}/`) && destFolder.split('/').length === 2;
+        const updated = (await window.daedalus.setFileProject(
+          fileId,
+          addingToProject ? destFolder : null
+        )) as WorkspaceFile;
+        const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+        adoptDiskFilesRef.current(
+          next.map((file) => (file.id === updated.id ? { ...file, project: updated.project } : file))
+        );
+        return;
       }
       const moved = (await window.daedalus.moveFile(fileId, destFolder)) as WorkspaceFile;
       if (moved?.id) retargetOpenFile(fileId, moved.id);
@@ -1281,6 +2501,35 @@ export function App() {
     if (!window.daedalus || duplicateFlight.current) return;
     const existing = files.find((file) => file.id === fileId);
     if (!existing || (existing.type !== 'note' && existing.type !== 'chat')) return;
+    if (isDraftFileId(fileId)) {
+      const ext = existing.type === 'chat' ? '.json' : '.md';
+      const stem = existing.name.toLowerCase().endsWith(ext)
+        ? existing.name.slice(0, -ext.length)
+        : existing.name;
+      const name = uniqueSiblingName(filesRef.current, existing.folder, `${stem} copy${ext}`);
+      const copy: WorkspaceFile =
+        existing.type === 'note'
+          ? {
+              ...makeDraftNote(filesRef.current, existing.folder, existing.project ?? null, name),
+              blocks: cloneNoteBlocks(existing.blocks ?? []),
+              icon: existing.icon,
+              cover: existing.cover,
+              color: existing.color,
+            }
+          : {
+              ...makeDraftChat(
+                filesRef.current,
+                existing.project ?? null,
+                existing.chatMode ?? 'agent',
+                name
+              ),
+              messages: existing.messages ? structuredClone(existing.messages) : [],
+              selectedModel: existing.selectedModel,
+              literature: existing.literature ? structuredClone(existing.literature) : undefined,
+            };
+      openDraftFile(copy);
+      return;
+    }
     const ext = existing.type === 'chat' ? '.json' : '.md';
     const stem = existing.name.toLowerCase().endsWith(ext)
       ? existing.name.slice(0, -ext.length)
@@ -1300,22 +2549,173 @@ export function App() {
   };
 
   const handleUpdateIcon = (fileId: string, icon: string) => {
-    const existing = files.find((f) => f.id === fileId);
+    const resolved = draftRealId.current.get(fileId) ?? fileId;
+    const existing = filesRef.current.find((f) => f.id === resolved);
     if (!existing) return;
-    handleUpdateBlocks(fileId, existing.blocks ?? [], `icon:${icon}`);
-    setFiles((prev) =>
-      prev.map((f) => (f.id === fileId ? { ...f, icon, updatedAt: 'Just now' } : f))
+    commitFiles((prev) =>
+      prev.map((file) => (file.id === resolved ? { ...file, icon, updatedAt: 'Just now' } : file))
+    );
+    handleUpdateBlocks(resolved, existing.blocks ?? [], `icon:${icon}`);
+  };
+
+  const handleUpdateNoteMeta = (
+    fileId: string,
+    patch: Partial<Pick<WorkspaceFile, 'cover' | 'color' | 'order'>>
+  ) => {
+    if (!window.daedalus) return;
+    const resolved = draftRealId.current.get(fileId) ?? fileId;
+    const existing = filesRef.current.find((f) => f.id === resolved);
+    if (!existing) return;
+    const updated = { ...existing, ...patch, updatedAt: 'Just now' };
+    commitFiles((prev) => prev.map((f) => (f.id === resolved ? updated : f)));
+    if (!noteIsWorthStoring(updated) && draftIdForReal(resolved)) {
+      void demotePromotedNote(resolved);
+      return;
+    }
+    if (isDraftFileId(resolved) && !noteIsWorthStoring(updated)) return;
+    void persistNote(resolved, updated);
+  };
+
+  const handleToggleNoteFavorite = useCallback(
+    (rel: string) => {
+      const matches = filesRef.current.filter((file) => noteRelPath(file) === rel);
+      if (matches.length > 0 && matches.every((file) => isDraftFileId(file.id))) return;
+      const workspace = filesRef.current.find((f) => f.type === 'workspace');
+      const meta = parseWorkspaceMetadata(workspace?.textContent);
+      const favorites = new Set(meta.notes?.favorites ?? []);
+      if (favorites.has(rel)) favorites.delete(rel);
+      else favorites.add(rel);
+      commitWorkspaceMetadata({
+        ...meta,
+        notes: { ...meta.notes, favorites: [...favorites] },
+      });
+    },
+    [commitWorkspaceMetadata]
+  );
+
+  const handleToggleNoteExpanded = useCallback(
+    (rel: string) => {
+      const workspace = filesRef.current.find((f) => f.type === 'workspace');
+      const meta = parseWorkspaceMetadata(workspace?.textContent);
+      const expanded = new Set(meta.notes?.expanded ?? []);
+      if (expanded.has(rel)) expanded.delete(rel);
+      else expanded.add(rel);
+      commitWorkspaceMetadata({
+        ...meta,
+        notes: { ...meta.notes, expanded: [...expanded] },
+      });
+    },
+    [commitWorkspaceMetadata]
+  );
+
+  const placeDraftNote = (childId: string, folder: string) => {
+    const child = filesRef.current.find((file) => file.id === childId);
+    if (!child || child.type !== 'note') return;
+    const oldCompanion = companionFolderForParent(child);
+    const moved = { ...child, folder };
+    const newCompanion = companionFolderForParent(moved);
+    commitFiles((prev) =>
+      prev.map((file) => {
+        if (file.id === childId) return moved;
+        if (
+          isDraftFileId(file.id) &&
+          (file.folder === oldCompanion || file.folder.startsWith(`${oldCompanion}/`))
+        ) {
+          return { ...file, folder: `${newCompanion}${file.folder.slice(oldCompanion.length)}` };
+        }
+        return file;
+      })
     );
   };
 
-  const handleCreateFolder = async (name: string, parent = ''): Promise<string | null> => {
-    if (!window.daedalus) return null;
+  const handleNestNote = async (childId: string, parentId: string | null) => {
+    if (!window.daedalus) return;
+    if (isDraftFileId(childId) || (parentId != null && isDraftFileId(parentId))) {
+      if (!isDraftFileId(childId)) return;
+      const child = filesRef.current.find((file) => file.id === childId);
+      if (!child) return;
+      if (!parentId) {
+        const slash = child.folder.lastIndexOf('/');
+        const folder = slash < 0 ? NOTES_FOLDER : child.folder.slice(0, slash);
+        placeDraftNote(childId, folder || NOTES_FOLDER);
+        return;
+      }
+      const parent = filesRef.current.find((file) => file.id === parentId);
+      if (!parent) return;
+      placeDraftNote(childId, companionFolderForParent(parent));
+      ensureNoteExpanded(noteRelPath(parent));
+      return;
+    }
     try {
-      const next = (await window.daedalus.createFolder(name, parent)) as WorkspaceFile[];
-      adoptDiskFilesRef.current(next);
+      const result = (await window.daedalus.nestNote(childId, parentId)) as {
+        moved: WorkspaceFile;
+        files: WorkspaceFile[];
+      };
+      if (result.moved?.id && result.moved.id !== childId) {
+        retargetOpenFile(childId, result.moved.id);
+      }
+      adoptDiskFilesRef.current(result.files);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not move that note');
+    }
+  };
+
+  const handleNoteReorder = async (fileId: string, order: number) => {
+    if (!window.daedalus) return;
+    if (isDraftFileId(fileId)) {
+      commitFiles((prev) => prev.map((file) => (file.id === fileId ? { ...file, order } : file)));
+      return;
+    }
+    const next = (await window.daedalus.setNoteOrder(fileId, order)) as WorkspaceFile[];
+    adoptDiskFilesRef.current(next);
+  };
+
+  const handleCreateChildNote = (parentId: string) => {
+    const parent = filesRef.current.find((f) => f.id === parentId);
+    if (!parent) return;
+    ensureNoteExpanded(noteRelPath(parent));
+    revealDraftInSidebar(parent);
+    void handleCreateFile('note', companionFolderForParent(parent));
+  };
+
+  const handleCreateChildPage = async (parentFileId: string, title: string): Promise<string | null> => {
+    const parent = filesRef.current.find((f) => f.id === parentFileId);
+    if (!parent) return null;
+    const folder = companionFolderForParent(parent);
+    const draft = makeDraftNote(filesRef.current, folder, activeLibraryProject(), `${title}.md`);
+    commitFiles((prev) => [...prev, draft]);
+    ensureNoteExpanded(noteRelPath(parent));
+    revealDraftInSidebar(draft);
+    return draft.id;
+  };
+
+  const handleCopyNotePath = async (rel: string) => {
+    if (!window.daedalus) return;
+    await window.daedalus.writeClipboard(rel);
+  };
+
+  const handleOpenNoteInSplit = (fileId: string) => {
+    setLayout((prev) => {
+      const split = splitEditorLayout(prev);
+      const next = openFileInLayout(split, fileId, 'split');
+      layoutRef.current = next;
+      return next;
+    });
+  };
+
+  const handleCreateFolder = async (name: string, parent = FILES_FOLDER): Promise<string | null> => {
+    if (!window.daedalus) return null;
+    const folder = parent || FILES_FOLDER;
+    try {
+      const next = (await window.daedalus.createFolder(
+        name,
+        folder,
+        activeLibraryProject()
+      )) as WorkspaceFile[];
       const created = next.find(
-        (file) => file.type === 'folder' && file.folder === parent && file.name === name
+        (file) => file.type === 'folder' && file.folder === folder && file.name === name
       );
+      adoptDiskFilesRef.current(next);
       return created?.id ?? null;
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not create that folder');
@@ -1323,10 +2723,46 @@ export function App() {
     }
   };
 
-  const handleImport = async (kind: 'file' | 'folder', parent?: string) => {
-    if (!window.daedalus) return;
+  const handleCreatePlainFile = async (
+    name: string,
+    parent = FILES_FOLDER
+  ): Promise<{ id: string; name: string } | null> => {
+    if (!window.daedalus) return null;
     try {
-      const next = (await window.daedalus.importFiles(kind, parent)) as WorkspaceFile[];
+      const created = (await window.daedalus.createPlainFile(
+        name,
+        parent || FILES_FOLDER,
+        activeLibraryProject()
+      )) as WorkspaceFile;
+      let next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+      const cleared = await clearHomePending(next);
+      if (cleared) next = cleared;
+      adoptDiskFilesRef.current(next);
+      setLayout((prev) => {
+        const opened = openFileInLayout(prev, created.id);
+        layoutRef.current = opened;
+        return opened;
+      });
+      return { id: created.id, name: created.name };
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not create that file');
+      return null;
+    }
+  };
+
+  const handleImport = async (
+    kind: 'file' | 'folder',
+    parent?: string,
+    projectFolder?: string | null
+  ) => {
+    if (!window.daedalus) return;
+    const dest =
+      parent && (parent === FILES_FOLDER || parent.startsWith(`${FILES_FOLDER}/`))
+        ? parent
+        : FILES_FOLDER;
+    try {
+      const tag = projectFolder === undefined ? activeLibraryProject() : projectFolder;
+      const next = (await window.daedalus.importFiles(kind, dest, tag)) as WorkspaceFile[];
       adoptDiskFilesRef.current(next);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not add that');
@@ -1337,19 +2773,48 @@ export function App() {
     if (!window.daedalus) return;
     const target = files.find((file) => file.id === fileId);
     if (!target) return;
+    if (isDraftFileId(fileId)) {
+      const doomed = noteTreeIds(filesRef.current, fileId).filter((id) => isDraftFileId(id));
+      if (!doomed.includes(fileId)) doomed.push(fileId);
+      const drop = new Set(doomed);
+      for (const id of drop) retiredDrafts.current.add(id);
+      commitFiles((prev) => prev.filter((file) => !drop.has(file.id)));
+      closeTabs(drop);
+      return;
+    }
     const remaining = files.filter((file) => file.id !== fileId);
     if (remaining.length === 0) return;
     const doomed = idsInside(files, target);
     const taggedProject = userProjects(files).find((project) => project.id === fileId);
     if (taggedProject) {
-      const itemCount = doomed.filter((id) => {
-        const file = files.find((entry) => entry.id === id);
-        return file && file.id !== fileId && file.name !== PROJECT_MARKER;
-      }).length;
-      const message = itemCount
-        ? `Delete “${taggedProject.name}” and the ${itemCount} item${itemCount === 1 ? '' : 's'} stored in it?`
-        : `Delete “${taggedProject.name}”?`;
+      const message = `Delete “${taggedProject.name}”? Notes, chats, and files stay in your library. Only the project is removed.`;
       if (!window.confirm(message)) return;
+      const next = (await window.daedalus.deleteTaggedProject(fileId)) as WorkspaceFile[];
+      adoptDiskFilesRef.current(next);
+      const tabId = userProjectTabId(taggedProject.folder);
+      const meta = readWorkspaceMetadata();
+      if (meta) {
+        const folders = userProjects(next).map((project) => project.folder);
+        const prior = projectsUiConfigOf(meta, folders);
+        updateProjectsConfig({
+          order: prior.order.filter((item) => item !== taggedProject.folder),
+          active: prior.active === taggedProject.folder ? null : prior.active,
+        });
+      }
+      setLayout((prev) => {
+        let layoutNext = prev;
+        for (const id of [tabId, ...doomed]) {
+          if (layoutNext.split?.tabs.includes(id)) {
+            layoutNext = closeFileInLayout(layoutNext, 'split', id);
+          }
+          if (layoutNext.main.tabs.includes(id)) {
+            layoutNext = closeFileInLayout(layoutNext, 'main', id);
+          }
+        }
+        layoutRef.current = layoutNext;
+        return layoutNext;
+      });
+      return;
     }
     const next = (await window.daedalus.deleteFile(fileId)) as WorkspaceFile[];
     adoptDiskFilesRef.current(next);
@@ -1457,7 +2922,7 @@ export function App() {
       setHomeMode(mode);
       return;
     }
-    const chat = files.find((f) => f.id === chatFileId);
+    const chat = filesRef.current.find((f) => f.id === chatFileId);
     if (!chat || !window.daedalus) return;
     const next = {
       ...chat,
@@ -1472,6 +2937,10 @@ export function App() {
             }
           : chat.literature,
     };
+    if (isDraftFileId(chatFileId)) {
+      commitFiles((prev) => prev.map((f) => (f.id === chatFileId ? next : f)));
+      return;
+    }
     setFiles((prev) => prev.map((f) => (f.id === chatFileId ? next : f)));
     void window.daedalus.writeChat(chatFileId, {
       schema: 'daedalus.chat.v1',
@@ -1499,6 +2968,10 @@ export function App() {
       scopes,
     };
     const next = { ...chat, literature };
+    if (isDraftFileId(chatFileId)) {
+      commitFiles((prev) => prev.map((f) => (f.id === chatFileId ? next : f)));
+      return;
+    }
     setFiles((prev) => prev.map((f) => (f.id === chatFileId ? next : f)));
     void window.daedalus.writeChat(chatFileId, {
       schema: 'daedalus.chat.v1',
@@ -1560,10 +3033,12 @@ export function App() {
   const handleChatWithPaper = async (noteFileId: string, block: NoteBlock) => {
     if (!window.daedalus) return;
     const title = `Chat — ${(block.paperTitle || 'Paper').slice(0, 42)}.json`;
+    const project = activeLibraryProject();
     const created = (await window.daedalus.createFile(
       'chat',
       title,
-      CHATS_FOLDER
+      CHATS_FOLDER,
+      project
     )) as WorkspaceFile;
     const context = [
       `Title: ${block.paperTitle}`,
@@ -1592,6 +3067,7 @@ export function App() {
           contextRefs: [noteFileId],
         },
       ],
+      ...(project ? { project } : {}),
     });
     const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
     adoptDiskFilesRef.current(next);
@@ -1610,13 +3086,69 @@ export function App() {
     pushLog();
   };
 
+  const handleComposeDraftChat = async (draftId: string, composed: ChatComposeDraft) => {
+    if (!window.daedalus) throw new Error('Open the Polymatica AI window to start a chat.');
+    if (!composeHasSend(composed)) {
+      throw new Error('Write a message before saving the chat.');
+    }
+    const existing = filesRef.current.find((file) => file.id === draftId);
+    if (!existing || existing.type !== 'chat') throw new Error('That chat is no longer open.');
+    const project = existing.project;
+    const created = (await window.daedalus.createFile(
+      'chat',
+      existing.name,
+      existing.folder || CHATS_FOLDER,
+      project ?? null
+    )) as WorkspaceFile;
+    let next = (await window.daedalus.writeChat(created.id, {
+      schema: 'daedalus.chat.v1',
+      file: created.name,
+      selectedModel: composed.modelId,
+      chatMode: composed.mode,
+      literature:
+        composed.mode === 'literature'
+          ? {
+              phase: 'idle',
+              researchQuestion: '',
+              pendingSources: [],
+              approvedSources: [],
+              scopes: composed.scopes ?? [],
+            }
+          : undefined,
+      messages: [],
+      ...(project ? { project } : {}),
+    })) as WorkspaceFile[];
+    const cleared = await clearHomePending(next);
+    if (cleared) next = cleared;
+    retiredDrafts.current.add(draftId);
+    const stored = next.filter((file) => file.id !== draftId);
+    filesRef.current = stored;
+    adoptDiskFilesRef.current(stored);
+    retargetOpenFile(draftId, created.id);
+    setChatLaunch({
+      chatId: created.id,
+      text: composed.text,
+      modelId: composed.modelId,
+      noteIds: composed.noteIds,
+      attachments: composed.attachments,
+      scopes: composed.scopes,
+      quotes: composed.quotes,
+    });
+  };
+
   const handleBeginChatFromHome = async (draft: ChatComposeDraft) => {
     if (!window.daedalus) throw new Error('Open the Polymatica AI window to start a chat.');
-    const count = filesRef.current.filter((file) => file.type === 'chat').length + 1;
+    if (!composeHasSend(draft)) {
+      throw new Error('Write a message before saving the chat.');
+    }
+    const count =
+      filesRef.current.filter((file) => file.type === 'chat' && !isDraftFileId(file.id)).length + 1;
+    const project = activeLibraryProject();
     const created = (await window.daedalus.createFile(
       'chat',
       `AI Thread ${count}.json`,
-      CHATS_FOLDER
+      CHATS_FOLDER,
+      project
     )) as WorkspaceFile;
     let next = (await window.daedalus.writeChat(created.id, {
       schema: 'daedalus.chat.v1',
@@ -1634,6 +3166,7 @@ export function App() {
             }
           : undefined,
       messages: [],
+      ...(project ? { project } : {}),
     })) as WorkspaceFile[];
     const cleared = await clearHomePending(next);
     if (cleared) next = cleared;
@@ -1646,6 +3179,7 @@ export function App() {
       noteIds: draft.noteIds,
       attachments: draft.attachments,
       scopes: draft.scopes,
+      quotes: draft.quotes,
     });
     setLayout((prev) => openFileInLayout(prev, created.id));
   };
@@ -1669,7 +3203,7 @@ export function App() {
     files.find((f) => f.id === activeTabId && f.type !== 'folder') ??
     files.find((f) => f.type !== 'folder') ??
     null;
-  const allNotes = files.filter((f) => f.type === 'note');
+  const allNotes = files.filter((f) => f.type === 'note' && !isDraftFileId(f.id));
   const activeNoteForInsert =
     activeFile?.type === 'note' ? activeFile : allNotes[0];
 
@@ -1722,6 +3256,7 @@ export function App() {
     <AIChatScreen
       file={homeFile}
       allNotes={allNotes}
+      pdfs={workspacePdfs}
       activeNoteForInsert={activeNoteForInsert}
       onSendMessage={handleSendMessage}
       onChangeModel={handleChangeModel}
@@ -1748,7 +3283,8 @@ export function App() {
         <PdfViewer
           key={paneFile.id}
           file={paneFile}
-          onSendSelection={(text) => handleSendSelectionToChat(paneFile, text)}
+          onSendSelection={(text, options) => handleSendSelectionToChat(paneFile, text, options)}
+          onSendPdf={(payload) => handleSendPdfToChat(paneFile, payload)}
         />
       );
     }
@@ -1756,6 +3292,9 @@ export function App() {
       return <ProjectFilePreview file={paneFile} />;
     }
     if (paneFile.type === 'note') {
+      const noteWorkspaceMeta = parseWorkspaceMetadata(
+        files.find((f) => f.type === 'workspace')?.textContent
+      );
       return (
         <BlockNoteEditor
           file={paneFile}
@@ -1765,7 +3304,8 @@ export function App() {
           onChatWithPaper={handleChatWithPaper}
           onSaveClaimFromPaper={handleSaveClaimFromPaper}
           onOpenLinkedFile={(targetId) => handleOpenFile(targetId)}
-          onSendToChat={(text) => handleSendSelectionToChat(paneFile, text)}
+          onSendToChat={(text, options) => handleSendSelectionToChat(paneFile, text, options)}
+          onAddNoteToChat={(payload) => handleAddNoteToChat(paneFile, payload)}
           autoFocusTitle={initialFocusId === paneFile.id}
           onAutoFocusTitle={() =>
             setInitialFocusId((current) => (current === paneFile.id ? null : current))
@@ -1775,6 +3315,13 @@ export function App() {
           }
           onTitleEnterFocus={(fileId, blockId) => setTitleEnterFocus({ fileId, blockId })}
           onTitleEnterFocusConsumed={() => setTitleEnterFocus(null)}
+          breadcrumbNotes={noteBreadcrumbs(paneFile, allNotes)}
+          onOpenBreadcrumb={(id) => handleOpenFile(id)}
+          isFavorite={(noteWorkspaceMeta.notes?.favorites ?? []).includes(noteRelPath(paneFile))}
+          onToggleFavorite={() => handleToggleNoteFavorite(noteRelPath(paneFile))}
+          onUpdateCover={(cover) => handleUpdateNoteMeta(paneFile.id, { cover })}
+          onCreateChildPage={handleCreateChildPage}
+          vaultNotes={allNotes}
         />
       );
     }
@@ -1782,6 +3329,7 @@ export function App() {
       <AIChatScreen
         file={paneFile}
         allNotes={allNotes}
+        pdfs={workspacePdfs}
         activeNoteForInsert={activeNoteForInsert}
         onSendMessage={handleSendMessage}
         onChangeModel={handleChangeModel}
@@ -1790,6 +3338,11 @@ export function App() {
         onChangeChatMode={handleChangeChatMode}
         onTogglePendingSource={handleTogglePendingSource}
         onApproveLiteratureSources={handleApproveLiteratureSources}
+        onCompose={
+          isDraftFileId(paneFile.id)
+            ? (composed) => handleComposeDraftChat(paneFile.id, composed)
+            : undefined
+        }
         onToggleCreatedFile={(noteId) =>
           handleOpenCreatedNoteFromChat(noteId, paneFile.id)
         }
@@ -1984,9 +3537,18 @@ export function App() {
       >
         {pane.tabs.map((tabId, index) => {
           const active = tabId === pane.activeTabId;
-          const tabFile = files.find((f) => f.id === tabId);
-          if (!tabFile) return null;
-          const isChat = tabFile.type === 'chat';
+          const launcher = isNewTab(tabId);
+          const projectTabFolder = parseUserProjectTabId(tabId);
+          const tabFile = launcher
+            ? undefined
+            : projectTabFolder
+              ? undefined
+              : files.find((f) => f.id === tabId);
+          if (!tabFile && !launcher && !projectTabFolder) return null;
+          const projectTab =
+            projectTabFolder &&
+            userProjects(files).find((project) => project.folder === projectTabFolder);
+          const isChat = tabFile?.type === 'chat';
           const dragging = tabDrag?.fileId === tabId && tabDrag.fromPane === paneKey;
           const showBefore = markerIndex === index;
           const showAfter = markerIndex === pane.tabs.length && index === pane.tabs.length - 1;
@@ -2026,14 +3588,28 @@ export function App() {
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
-                {tabFile.icon ? (
+                {launcher ? (
+                  <Plus className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                ) : projectTab ? (
+                  projectTab.emoji ? (
+                    <span className="shrink-0 text-sm leading-none">{projectTab.emoji}</span>
+                  ) : (
+                    <FileText className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  )
+                ) : tabFile?.icon ? (
                   <span className="shrink-0 text-sm leading-none">{tabFile.icon}</span>
                 ) : isChat ? (
                   <FileJson className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 ) : (
                   <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 )}
-                <span className="truncate">{tabFile.name.replace(/\.(md|json)$/, '')}</span>
+                <span className="truncate">
+                  {launcher
+                    ? 'New Tab'
+                    : projectTab
+                      ? projectTab.name
+                      : tabFile!.name.replace(/\.(md|json)$/, '')}
+                </span>
               </div>
               {canClose && (
                 <button
@@ -2054,9 +3630,16 @@ export function App() {
           );
         })}
         <button
-          onClick={() => handleCreateFile('note', undefined, paneKey)}
+          onClick={() =>
+            setLayout((prev) => {
+              const next = openNewTab(prev, paneKey);
+              layoutRef.current = next;
+              return next;
+            })
+          }
           className="app-no-drag px-2.5 h-full flex items-center justify-center hover:bg-zinc-200/60 text-zinc-500 hover:text-zinc-800 cursor-pointer shrink-0 transition"
-          title="New Note (⌘T)"
+          title="New Tab (⌘T)"
+          aria-label="New Tab"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
@@ -2064,7 +3647,23 @@ export function App() {
     );
   };
 
+  const workspacePdfs = files.filter(isWorkspacePdf).sort((a, b) => a.name.localeCompare(b.name));
+
+  const renderLauncher = (paneKey: PaneKey, launcherId: string) => (
+    <NewTabLauncher
+      pdfs={workspacePdfs}
+      onCreateNote={() => handleLauncherNote(paneKey, launcherId)}
+      onCreateChat={(mode) => handleLauncherChat(mode, paneKey, launcherId)}
+      onOpenPdf={(file) => handleLauncherOpenPdf(paneKey, launcherId, file.id)}
+      onAddPdf={() => handleLauncherAddPdf(paneKey, launcherId)}
+    />
+  );
+
   const renderEditorGroup = (paneKey: PaneKey, file: WorkspaceFile | undefined) => {
+    const pane = paneKey === 'split' ? layout.split : layout.main;
+    const launcherId = pane && isNewTab(pane.activeTabId) ? pane.activeTabId : null;
+    const projectTabId =
+      pane && isUserProjectTab(pane.activeTabId) ? pane.activeTabId : null;
     const paneDrop = tabDrop?.type === 'pane' && tabDrop.pane === paneKey;
     return (
       <div
@@ -2078,64 +3677,126 @@ export function App() {
         }
       >
         <div className="flex min-h-0 flex-1 flex-col">
-          {file ? renderPaneContent(file) : null}
+          {projectTabId
+            ? renderProjectPane(projectTabId)
+            : file
+              ? renderPaneContent(file)
+              : launcherId
+                ? renderLauncher(paneKey, launcherId)
+                : null}
         </div>
       </div>
     );
   };
 
+  const renderProjectPane = (tabId: string) => {
+    const folder = parseUserProjectTabId(tabId);
+    if (!folder) return null;
+    const project = userProjects(files).find((item) => item.folder === folder);
+    if (!project) return null;
+    return (
+      <ProjectHome
+        projectFolder={folder}
+        project={project}
+        files={files}
+        onOpenFile={handleOpenFile}
+        onCreateNote={() => void handleCreateFile('note')}
+        onCreateChat={() => void handleCreateFile('chat')}
+        onImportFile={() => void handleImport('file', FILES_FOLDER, folder)}
+        onImportFolder={() => void handleImport('folder', FILES_FOLDER, folder)}
+        onRename={(name) => {
+          void window.daedalus
+            ?.renameTaggedProject(project.id, name)
+            .then(() => window.daedalus?.listFiles())
+            .then((next) => {
+              if (next) adoptDiskFilesRef.current(next as WorkspaceFile[]);
+            });
+        }}
+        onUpdateDescription={(description) => {
+          void window.daedalus
+            ?.updateProjectMarker(project.id, { description })
+            .then((next) => adoptDiskFilesRef.current(next));
+        }}
+        onUpdateEmoji={(emoji) => {
+          void window.daedalus
+            ?.updateProjectMarker(project.id, { emoji })
+            .then((next) => adoptDiskFilesRef.current(next));
+        }}
+        onDelete={() => void handleDeleteFile(project.id)}
+      />
+    );
+  };
+
   const renderMainWorkspace = () => {
     const showHomeScreen = layout.main.tabs.length === 0 && !layout.split;
+    const leftProjectTab = parseUserProjectTabId(layout.main.activeTabId);
+    const leftLauncherId = isNewTab(layout.main.activeTabId) ? layout.main.activeTabId : null;
     const leftFile =
       files.find((f) => f.id === layout.main.activeTabId) ??
-      (showHomeScreen ? undefined : activeFile);
+      (showHomeScreen || leftLauncherId || leftProjectTab ? undefined : activeFile);
     const rightPane = layout.split;
+    const rightLauncherId =
+      rightPane && isNewTab(rightPane.activeTabId) ? rightPane.activeTabId : null;
+    const rightProjectTab = rightPane ? parseUserProjectTabId(rightPane.activeTabId) : null;
     const rightFile = rightPane
       ? files.find((f) => f.id === rightPane.activeTabId)
       : undefined;
 
-    if (!layout.split || !rightFile) {
-      const canSplitOff = tabDrag != null && layout.main.tabs.length > 1;
-      return (
-        <div data-editor-surface className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {leftFile ? renderPaneContent(leftFile) : showHomeScreen ? renderHome() : null}
-          {canSplitOff && (
-            <div
-              data-tab-drop-zone="new-pane"
-              style={{ width: SPLIT_EDGE_PX }}
-              className={`absolute inset-y-0 right-0 z-20 flex items-center justify-center border-l ${
-                tabDrop?.type === 'split'
-                  ? 'border-indigo-400 bg-indigo-500/20'
-                  : 'border-indigo-200/70 bg-indigo-500/[0.07]'
-              }`}
-            >
-              <span className="pointer-events-none rounded-md bg-white/95 px-2 py-1 text-[11px] font-medium text-indigo-700 shadow-sm ring-1 ring-indigo-200">
-                New pane
-              </span>
-            </div>
-          )}
-        </div>
-      );
-    }
+    const splitOpen = Boolean(layout.split && (rightFile || rightLauncherId || rightProjectTab));
+    const canSplitOff = tabDrag != null && layout.main.tabs.length > 1 && !splitOpen;
+    const mainDrop = tabDrop?.type === 'pane' && tabDrop.pane === 'main';
+    const leftBody = leftLauncherId
+      ? renderLauncher('main', leftLauncherId)
+      : leftProjectTab
+        ? renderProjectPane(layout.main.activeTabId)
+        : leftFile
+          ? renderPaneContent(leftFile)
+          : showHomeScreen
+            ? renderHome()
+            : null;
 
     return (
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <div data-editor-surface className="relative flex min-h-0 min-w-0 flex-1">
         <div
-          key="split-left"
-          style={{ width: `${splitLeftRatio * 100}%` }}
-          className="flex h-full min-h-0 min-w-0 flex-col border-r border-zinc-200/80"
+          data-pane="main"
+          data-tab-drop-zone="main"
+          style={splitOpen ? { width: `${splitLeftRatio * 100}%` } : undefined}
+          className={`flex h-full min-h-0 min-w-0 flex-col ${
+            splitOpen ? 'border-r border-zinc-200/80' : 'flex-1'
+          } ${mainDrop ? 'bg-indigo-50/50 ring-2 ring-inset ring-indigo-400/80' : ''}`}
+          onMouseDown={() =>
+            setLayout((prev) => (prev.focused === 'main' ? prev : { ...prev, focused: 'main' }))
+          }
         >
-          {renderEditorGroup('main', leftFile ?? undefined)}
+          <div className="flex min-h-0 flex-1 flex-col">{leftBody}</div>
         </div>
-        <div
-          key="split-resizer"
-          onMouseDown={() => setIsResizingSplit(true)}
-          className="w-1 shrink-0 cursor-col-resize bg-zinc-100 hover:bg-indigo-400/60 transition-colors"
-          title="Drag to resize split"
-        />
-        <div key="split-right" data-pane="split" className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {renderEditorGroup('split', rightFile)}
-        </div>
+        {splitOpen && (
+          <div
+            onMouseDown={() => setIsResizingSplit(true)}
+            className="w-1 shrink-0 cursor-col-resize bg-zinc-100 hover:bg-indigo-400/60 transition-colors"
+            title="Drag to resize split"
+          />
+        )}
+        {splitOpen && (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {renderEditorGroup('split', rightFile)}
+          </div>
+        )}
+        {canSplitOff && (
+          <div
+            data-tab-drop-zone="new-pane"
+            style={{ width: SPLIT_EDGE_PX }}
+            className={`absolute inset-y-0 right-0 z-20 flex items-center justify-center border-l ${
+              tabDrop?.type === 'split'
+                ? 'border-indigo-400 bg-indigo-500/20'
+                : 'border-indigo-200/70 bg-indigo-500/[0.07]'
+            }`}
+          >
+            <span className="pointer-events-none rounded-md bg-white/95 px-2 py-1 text-[11px] font-medium text-indigo-700 shadow-sm ring-1 ring-indigo-200">
+              New pane
+            </span>
+          </div>
+        )}
       </div>
     );
   };
@@ -2200,7 +3861,8 @@ export function App() {
   const activeWorkspace =
     workspaceMeta.workspaces.find((item) => item.id === workspaceMeta.activeId) ??
     workspaceMeta.workspaces[0];
-  const showFileSystem = sidebarConfigOf(workspaceMeta).showFileSystem;
+  const taggedProjects = userProjects(files);
+  const projectsUi = projectsUiConfigOf(workspaceMeta, taggedProjects.map((project) => project.folder));
 
   return (
     <div className="h-screen w-screen flex flex-col bg-white text-zinc-900 overflow-hidden select-none">
@@ -2381,9 +4043,15 @@ export function App() {
             isResizing={isResizingSidebar}
             onResizeStart={handleStartResizeSidebar}
             onResizeReset={handleResetSidebarWidth}
-            projectPath={
+            workspaceName={activeWorkspace.name}
+            workspacePath={
               projects.find((project) => project.root === projectRoot)?.displayPath ?? projectRoot
             }
+            activeProject={projectsUi.active}
+            projectsOrder={projectsUi.order}
+            onSelectProject={(folder) => updateProjectsConfig({ active: folder })}
+            onReorderProjects={(order) => updateProjectsConfig({ order })}
+            onOpenProjectTab={handleOpenProjectTab}
             files={files}
             activeFileId={activeTabId}
             searchQuery={searchQuery}
@@ -2393,6 +4061,7 @@ export function App() {
             onCreateProject={handleCreateProject}
             onTagFile={handleTagFile}
             onCreateFolder={handleCreateFolder}
+            onCreatePlainFile={handleCreatePlainFile}
             onImport={handleImport}
             onOpenApiKeyModal={handleOpenSettings}
             onRenameFile={handleUpdateTitle}
@@ -2402,6 +4071,19 @@ export function App() {
             onCommitMetadata={commitWorkspaceMetadata}
             onUpdateSidebar={updateSidebarConfig}
             onLogout={handleLogout}
+            notesFavorites={workspaceMeta.notes?.favorites ?? []}
+            notesExpanded={workspaceMeta.notes?.expanded ?? []}
+            onToggleNoteFavorite={handleToggleNoteFavorite}
+            onToggleNoteExpanded={handleToggleNoteExpanded}
+            onNestNote={handleNestNote}
+            onNoteReorder={handleNoteReorder}
+            onCreateChildNote={handleCreateChildNote}
+            onCopyNotePath={handleCopyNotePath}
+            onOpenNoteInSplit={handleOpenNoteInSplit}
+            modulesCollapsed={modulesCollapsed}
+            onModulesCollapsedChange={setModulesCollapsed}
+            expandedFolders={expandedFolders}
+            onExpandedFoldersChange={setExpandedFolders}
           />
         )}
 
@@ -2418,8 +4100,6 @@ export function App() {
           workspaceName={activeWorkspace.name}
           workspaceEmoji={activeWorkspace.emoji}
           onUpdateWorkspace={updateActiveWorkspace}
-          showFileSystem={showFileSystem}
-          onShowFileSystemChange={(show) => updateSidebarConfig({ showFileSystem: show })}
           onCloseSettings={() => setSettingsOpen(false)}
         />
       )}

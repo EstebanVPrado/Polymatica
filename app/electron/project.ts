@@ -5,17 +5,32 @@ import type { BrowserWindow } from 'electron'
 import {
   CHATS_FOLDER,
   DAEDALUS_FOLDER,
+  FILES_FOLDER,
+  FILES_INDEX,
+  FILES_INDEX_SCHEMA,
   NOTES_FOLDER,
   REFS_FOLDER,
   PROJECT_MARKER,
   PROJECT_MARKER_SCHEMA,
   PROJECTS_FOLDER,
   fileIdForRelative,
+  idsAfterFolderRename,
+  isLibraryRel,
+  libraryProjectForPath,
   projectSlug,
+  relativePathOf,
   sanitizeProjectName,
+  type NoteBlock,
   type WorkspaceFile,
 } from '../shared/types'
-import { parseMarkdownToBlocks } from '../shared/markdown'
+import { noteBlocksFromMarkdown, noteFileTitle } from '../shared/chatNote'
+import {
+  parseMarkdownToBlocks,
+  parseNoteFrontMatter,
+  serializeBlocksToMarkdown,
+} from '../shared/markdown'
+import { parseProjectMarker, serializeChatToJson } from '../shared/types'
+import { companionDirRel, parentNoteRel } from '../shared/notePages'
 import { ensureProjectScaffold } from './seed'
 
 export { fileIdForRelative }
@@ -105,6 +120,8 @@ export class ProjectStore {
   listFiles(): WorkspaceFile[] {
     if (!this.projectRoot) return []
     this.settleRootProjects()
+    this.migrateNotesAndChatsOutOfProjects()
+    this.migrateUserFilesIntoLibrary()
     const files: WorkspaceFile[] = []
     const walk = (dir: string) => {
       if (!fs.existsSync(dir)) return
@@ -130,6 +147,7 @@ export class ProjectStore {
       }
     }
     walk(this.projectRoot)
+    this.applyLibraryProjects(files)
     files.sort((a, b) => a.localPath.localeCompare(b.localPath))
     return files
   }
@@ -157,17 +175,24 @@ export class ProjectStore {
     }
     if (type === 'note' && fs.existsSync(abs)) {
       const md = fs.readFileSync(abs, 'utf8')
-      const fm = readFrontMatter(md)
+      const fm = parseNoteFrontMatter(md)
       if (fm.icon) base.icon = fm.icon
+      if (fm.cover) base.cover = fm.cover
+      if (fm.color) base.color = fm.color
+      if (typeof fm.order === 'number') base.order = fm.order
+      if (fm.project) base.project = fm.project
       base.blocks = parseMarkdownToBlocks(md)
     }
     if (type === 'chat' && fs.existsSync(abs)) {
       try {
         const data = JSON.parse(fs.readFileSync(abs, 'utf8'))
         base.messages = data.messages ?? []
-        base.selectedModel = data.selectedModel
+        base.selectedModel = data.openRouterConfig?.activeModel ?? data.selectedModel
         base.chatMode = data.chatMode
         base.literature = data.literature
+        if (typeof data.project === 'string' && data.project.trim()) {
+          base.project = data.project.trim()
+        }
       } catch {
         base.messages = []
       }
@@ -230,14 +255,22 @@ export class ProjectStore {
   }
 
   /** Create `projects/<slug>` and mark it so the sidebar can list it. */
-  createUserProject(rawName: string): { folder: WorkspaceFile; name: string; files: WorkspaceFile[] } {
+  createUserProject(
+    rawName: string,
+    emoji?: string,
+    description?: string
+  ): { folder: WorkspaceFile; name: string; files: WorkspaceFile[] } {
     if (!this.projectRoot) throw new Error('No project open')
     const base = sanitizeProjectName(rawName)
     if (!base) throw new Error('Enter a project name')
     const placed = this.uniqueProjectDir(base)
     this.expectOwnWrite(placed.abs)
     fs.mkdirSync(placed.abs, { recursive: true })
-    this.writeProjectMarker(placed.abs, placed.name)
+    this.writeProjectMarker(placed.abs, {
+      name: placed.name,
+      ...(emoji?.trim() ? { emoji: emoji.trim() } : {}),
+      ...(description !== undefined ? { description } : {}),
+    })
     const rel = `${PROJECTS_FOLDER}/${placed.slug}`
     return {
       folder: this.folderEntry(rel, placed.abs, Date.now()),
@@ -259,7 +292,17 @@ export class ProjectStore {
       throw new Error('That is not a project')
     }
     const placed = this.uniqueProjectDir(display, abs)
-    this.writeProjectMarker(abs, placed.name)
+    const marker = parseProjectMarker(
+      fs.existsSync(path.join(abs, PROJECT_MARKER))
+        ? fs.readFileSync(path.join(abs, PROJECT_MARKER), 'utf8')
+        : undefined
+    )
+    this.writeProjectMarker(abs, {
+      name: placed.name,
+      emoji: marker.emoji,
+      description: marker.description,
+    })
+    const prevRel = rel
     let nextAbs = abs
     if (path.resolve(placed.abs) !== path.resolve(abs)) {
       this.expectOwnWrite(abs)
@@ -268,7 +311,132 @@ export class ProjectStore {
       nextAbs = placed.abs
     }
     const nextRel = relativeFromProject(this.projectRoot, nextAbs)
+    if (nextRel !== prevRel) {
+      this.rewriteProjectMembershipPaths(prevRel, nextRel)
+    }
     return this.folderEntry(nextRel, nextAbs, Date.now())
+  }
+
+  updateProjectMarker(
+    fileId: string,
+    patch: { name?: string; emoji?: string; description?: string }
+  ): WorkspaceFile[] {
+    if (!this.projectRoot) throw new Error('No project open')
+    const abs = this.resolve(fileId)
+    if (!fs.statSync(abs).isDirectory()) throw new Error('That is not a project')
+    const rel = relativeFromProject(this.projectRoot, abs)
+    const parts = rel.split('/')
+    if (parts.length !== 2 || parts[0] !== PROJECTS_FOLDER) throw new Error('That is not a project')
+    const raw = fs.existsSync(path.join(abs, PROJECT_MARKER))
+      ? fs.readFileSync(path.join(abs, PROJECT_MARKER), 'utf8')
+      : ''
+    const current = parseProjectMarker(raw)
+    const name = patch.name !== undefined ? patch.name : current.name ?? parts[1]
+    const display = sanitizeProjectName(name)
+    if (!display) throw new Error('Enter a project name')
+    this.writeProjectMarker(abs, {
+      name: display,
+      emoji: patch.emoji !== undefined ? patch.emoji : current.emoji,
+      description: patch.description !== undefined ? patch.description : current.description,
+    })
+    if (patch.name !== undefined && display !== (current.name ?? parts[1])) {
+      this.renameUserProject(fileId, display)
+    }
+    return this.listFiles()
+  }
+
+  deleteUserProject(fileId: string): WorkspaceFile[] {
+    if (!this.projectRoot) throw new Error('No project open')
+    const abs = this.resolve(fileId)
+    const rel = relativeFromProject(this.projectRoot, abs)
+    const parts = rel.split('/')
+    if (parts.length !== 2 || parts[0] !== PROJECTS_FOLDER) {
+      throw new Error('That is not a project')
+    }
+    for (const file of this.listFilesInternal()) {
+      if (file.type !== 'note' && file.type !== 'chat') continue
+      if (file.project !== rel) continue
+      this.setFileProjectOnDisk(file.localPath, null)
+    }
+    this.clearLibraryProject(rel)
+    this.expectOwnWrite(abs)
+    fs.rmSync(abs, { recursive: true, force: true })
+    return this.listFiles()
+  }
+
+  /**
+   * The project selected in the switcher, or null for All.
+   * Read from disk so note and chat creation in the main process matches the sidebar.
+   */
+  activeProjectFolder(): string | null {
+    if (!this.projectRoot) return null
+    const abs = path.join(this.projectRoot, DAEDALUS_FOLDER, 'workspace.json')
+    let active: unknown
+    try {
+      const data = JSON.parse(fs.readFileSync(abs, 'utf8')) as {
+        projects?: { active?: unknown }
+      }
+      active = data.projects?.active
+    } catch {
+      return null
+    }
+    if (typeof active !== 'string') return null
+    const folder = active.trim()
+    if (!folder.startsWith(`${PROJECTS_FOLDER}/`) || folder.split('/').length !== 2) {
+      return null
+    }
+    if (!fs.existsSync(path.join(this.projectRoot, folder, PROJECT_MARKER))) return null
+    return folder
+  }
+
+  /**
+   * Membership for a file the user just created.
+   * `null` means All (leave it untagged). Omitted means the active project, if one is selected.
+   */
+  private projectForNewItem(explicit?: string | null): string | undefined {
+    if (explicit === null) return undefined
+    if (typeof explicit === 'string' && explicit.trim()) return explicit.trim()
+    return this.activeProjectFolder() ?? undefined
+  }
+
+  /** A note born from a chat follows the active project, then that chat's project. */
+  private projectForCreatedNote(fromChat?: string): string | undefined {
+    return this.activeProjectFolder() ?? (fromChat?.trim() || undefined)
+  }
+
+  /** Keep a note's project when a save omits it. Clearing membership goes through setFileProject. */
+  withPreservedProject(abs: string, file: WorkspaceFile): WorkspaceFile {
+    if (file.project) return file
+    if (!abs.toLowerCase().endsWith('.md') || !fs.existsSync(abs)) return file
+    const project = parseNoteFrontMatter(fs.readFileSync(abs, 'utf8')).project?.trim()
+    if (!project) return file
+    return { ...file, project }
+  }
+
+  private assignLibraryProject(rel: string, projectFolder?: string | null) {
+    if (!projectFolder) return
+    try {
+      this.assertProjectFolder(projectFolder)
+    } catch {
+      return
+    }
+    this.setLibraryProject(rel, projectFolder)
+  }
+
+  /** Set project membership without moving the file. Library folders can be tagged too. */
+  setFileProject(fileId: string, projectFolder: string | null): WorkspaceFile {
+    if (!this.projectRoot) throw new Error('No project open')
+    const abs = this.resolve(fileId)
+    const stat = fs.statSync(abs)
+    const rel = relativeFromProject(this.projectRoot, abs)
+    if (projectFolder) this.assertProjectFolder(projectFolder)
+    if (isLibraryRel(rel) && rel !== FILES_FOLDER) {
+      this.setLibraryProject(rel, projectFolder)
+      return this.libraryEntry(rel, abs, Date.now())
+    }
+    if (stat.isDirectory()) throw new Error('Folders stay where they are')
+    this.setFileProjectOnDisk(abs, projectFolder)
+    return this.fileEntry(rel, abs, Date.now())
   }
 
   /** Pick `projects/<slug>`, adding a numeric suffix when that folder is taken. */
@@ -294,13 +462,449 @@ export class ProjectStore {
     return { name, slug, abs: this.assertInside(abs) }
   }
 
-  private writeProjectMarker(dir: string, name: string) {
+  private writeProjectMarker(
+    dir: string,
+    data: { name: string; emoji?: string; description?: string }
+  ) {
     const marker = path.join(dir, PROJECT_MARKER)
     this.expectOwnWrite(marker)
+    const payload: Record<string, string> = {
+      schema: PROJECT_MARKER_SCHEMA,
+      name: data.name,
+    }
+    if (data.emoji?.trim()) payload.emoji = data.emoji.trim()
+    if (data.description !== undefined && data.description.trim()) {
+      payload.description = data.description.trim()
+    }
+    fs.writeFileSync(marker, JSON.stringify(payload, null, 2) + '\n')
+  }
+
+  private libraryIndexPath(): string {
+    return path.join(this.projectRoot!, DAEDALUS_FOLDER, FILES_INDEX)
+  }
+
+  private readLibraryTags(): Record<string, string> {
+    if (!this.projectRoot) return {}
+    const abs = this.libraryIndexPath()
+    if (!fs.existsSync(abs)) return {}
+    try {
+      const data = JSON.parse(fs.readFileSync(abs, 'utf8')) as { projects?: unknown }
+      if (!data.projects || typeof data.projects !== 'object') return {}
+      const out: Record<string, string> = {}
+      for (const [key, value] of Object.entries(data.projects as Record<string, unknown>)) {
+        if (typeof value !== 'string') continue
+        const rel = key.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+        if (!rel.startsWith(`${FILES_FOLDER}/`)) continue
+        out[rel] = value
+      }
+      return out
+    } catch {
+      return {}
+    }
+  }
+
+  private writeLibraryTags(tags: Record<string, string>) {
+    if (!this.projectRoot) return
+    const abs = this.libraryIndexPath()
+    this.expectOwnWrite(abs)
+    fs.mkdirSync(path.dirname(abs), { recursive: true })
     fs.writeFileSync(
-      marker,
-      JSON.stringify({ schema: PROJECT_MARKER_SCHEMA, name }, null, 2) + '\n'
+      abs,
+      JSON.stringify({ schema: FILES_INDEX_SCHEMA, projects: tags }, null, 2) + '\n'
     )
+  }
+
+  private applyLibraryProjects(files: WorkspaceFile[]) {
+    const tags = this.readLibraryTags()
+    if (Object.keys(tags).length === 0) return
+    for (const file of files) {
+      const rel = relativePathOf(file)
+      if (!rel.startsWith(`${FILES_FOLDER}/`)) continue
+      const project = libraryProjectForPath(rel, tags)
+      if (project) file.project = project
+    }
+  }
+
+  private libraryEntry(rel: string, abs: string, mtimeMs: number): WorkspaceFile {
+    const stat = fs.statSync(abs)
+    const entry = stat.isDirectory()
+      ? this.folderEntry(rel, abs, mtimeMs)
+      : this.fileEntry(rel, abs, mtimeMs)
+    const project = libraryProjectForPath(rel, this.readLibraryTags())
+    if (project) entry.project = project
+    return entry
+  }
+
+  private assertProjectFolder(projectFolder: string) {
+    if (!this.projectRoot) throw new Error('No project open')
+    if (
+      !projectFolder.startsWith(`${PROJECTS_FOLDER}/`) ||
+      projectFolder.split('/').length !== 2
+    ) {
+      throw new Error('Invalid project')
+    }
+    const destAbs = this.assertInside(path.join(this.projectRoot, projectFolder))
+    if (!fs.existsSync(destAbs) || !fs.statSync(destAbs).isDirectory()) {
+      throw new Error('That project is missing')
+    }
+  }
+
+  /** Tag a library path. An empty parent match stores an explicit untag. */
+  private setLibraryProject(rel: string, projectFolder: string | null) {
+    const tags = this.readLibraryTags()
+    const slash = rel.lastIndexOf('/')
+    const parent = slash > 0 ? rel.slice(0, slash) : ''
+    const inherited = parent.startsWith(`${FILES_FOLDER}/`)
+      ? libraryProjectForPath(parent, tags)
+      : null
+    if (projectFolder) {
+      if (projectFolder === inherited) delete tags[rel]
+      else tags[rel] = projectFolder
+    } else if (inherited) {
+      tags[rel] = ''
+    } else {
+      delete tags[rel]
+    }
+    this.writeLibraryTags(tags)
+  }
+
+  private retargetLibraryTags(fromRel: string, toRel: string) {
+    if (fromRel === toRel) return
+    const tags = this.readLibraryTags()
+    const next: Record<string, string> = {}
+    let changed = false
+    for (const [key, value] of Object.entries(tags)) {
+      if (key === fromRel || key.startsWith(`${fromRel}/`)) {
+        next[toRel + key.slice(fromRel.length)] = value
+        changed = true
+      } else {
+        next[key] = value
+      }
+    }
+    if (changed) this.writeLibraryTags(next)
+  }
+
+  private dropLibraryTagsUnder(rel: string) {
+    const tags = this.readLibraryTags()
+    let changed = false
+    for (const key of Object.keys(tags)) {
+      if (key === rel || key.startsWith(`${rel}/`)) {
+        delete tags[key]
+        changed = true
+      }
+    }
+    if (changed) this.writeLibraryTags(tags)
+  }
+
+  private clearLibraryProject(projectFolder: string) {
+    const tags = this.readLibraryTags()
+    let changed = false
+    for (const [key, value] of Object.entries(tags)) {
+      if (value !== projectFolder) continue
+      delete tags[key]
+      changed = true
+    }
+    if (changed) this.writeLibraryTags(tags)
+  }
+
+  private retargetLibraryProjectFolder(fromFolder: string, toFolder: string) {
+    if (fromFolder === toFolder) return
+    const tags = this.readLibraryTags()
+    let changed = false
+    for (const key of Object.keys(tags)) {
+      if (tags[key] !== fromFolder) continue
+      tags[key] = toFolder
+      changed = true
+    }
+    if (changed) this.writeLibraryTags(tags)
+  }
+
+  private collectTree(abs: string, rel: string): string[] {
+    const out = [rel]
+    let stat: fs.Stats
+    try {
+      stat = fs.statSync(abs)
+    } catch {
+      return out
+    }
+    if (!stat.isDirectory()) return out
+    for (const name of fs.readdirSync(abs)) {
+      if (name === '.gitkeep' || name === 'node_modules' || name === '.git') continue
+      out.push(...this.collectTree(path.join(abs, name), `${rel}/${name}`))
+    }
+    return out
+  }
+
+  private moveIntoLibrary(abs: string, tag: string | null, idPairs: Array<[string, string]>) {
+    if (!this.projectRoot) return
+    const filesDir = path.join(this.projectRoot, FILES_FOLDER)
+    fs.mkdirSync(filesDir, { recursive: true })
+    const oldRel = relativeFromProject(this.projectRoot, abs)
+    const tree = this.collectTree(abs, oldRel)
+    const name = unusedName(filesDir, path.basename(abs))
+    const dest = this.assertInside(path.join(filesDir, name))
+    this.expectOwnWrite(abs)
+    this.expectOwnWrite(dest)
+    fs.renameSync(abs, dest)
+    const newRel = `${FILES_FOLDER}/${name}`
+    for (const rel of tree) {
+      const nextRel = newRel + rel.slice(oldRel.length)
+      const fromId = fileIdForRelative(rel)
+      const toId = fileIdForRelative(nextRel)
+      if (fromId !== toId) idPairs.push([fromId, toId])
+    }
+    if (tag) {
+      const tags = this.readLibraryTags()
+      tags[newRel] = tag
+      this.writeLibraryTags(tags)
+    }
+  }
+
+  private rewritePageLinkIds(pairs: Array<[string, string]>) {
+    if (!this.projectRoot || pairs.length === 0) return
+    const map = new Map(pairs)
+    const notesRoot = path.join(this.projectRoot, NOTES_FOLDER)
+    const visit = (blocks: NoteBlock[]): { blocks: NoteBlock[]; changed: boolean } => {
+      let changed = false
+      const next = blocks.map((block) => {
+        let current = block
+        if (
+          block.linkTargetId &&
+          (block.type === 'pageLink' || block.type === 'file') &&
+          map.has(block.linkTargetId)
+        ) {
+          changed = true
+          current = { ...block, linkTargetId: map.get(block.linkTargetId) }
+        }
+        if (current.children?.length) {
+          const kids = visit(current.children)
+          if (kids.changed) {
+            changed = true
+            current = { ...current, children: kids.blocks }
+          }
+        }
+        return current
+      })
+      return { blocks: next, changed }
+    }
+    const walk = (dir: string) => {
+      if (!fs.existsSync(dir)) return
+      for (const name of fs.readdirSync(dir)) {
+        const abs = path.join(dir, name)
+        const stat = fs.statSync(abs)
+        if (stat.isDirectory()) {
+          walk(abs)
+          continue
+        }
+        if (!name.toLowerCase().endsWith('.md')) continue
+        const rel = relativeFromProject(this.projectRoot!, abs)
+        const entry = this.fileEntry(rel, abs, stat.mtimeMs)
+        const mapped = visit(entry.blocks ?? [])
+        if (!mapped.changed) continue
+        this.expectOwnWrite(abs)
+        fs.writeFileSync(abs, serializeBlocksToMarkdown({ ...entry, blocks: mapped.blocks }))
+      }
+    }
+    walk(notesRoot)
+  }
+
+  /**
+   * Move imported project files and loose workspace files into `files/`.
+   * Project membership becomes a tag. Notes and chats are left alone.
+   */
+  private migrateUserFilesIntoLibrary() {
+    if (!this.projectRoot) return
+    const idPairs: Array<[string, string]> = []
+    const projectsRoot = path.join(this.projectRoot, PROJECTS_FOLDER)
+    if (fs.existsSync(projectsRoot)) {
+      for (const slug of fs.readdirSync(projectsRoot)) {
+        if (slug.startsWith('.')) continue
+        const projectAbs = path.join(projectsRoot, slug)
+        if (!fs.statSync(projectAbs).isDirectory()) continue
+        if (!fs.existsSync(path.join(projectAbs, PROJECT_MARKER))) continue
+        const projectRel = `${PROJECTS_FOLDER}/${slug}`
+        for (const name of fs.readdirSync(projectAbs)) {
+          if (name.startsWith('.') || name === PROJECT_MARKER) continue
+          this.moveIntoLibrary(path.join(projectAbs, name), projectRel, idPairs)
+        }
+        this.pruneEmptyDirs(projectAbs)
+      }
+    }
+    const reserved = new Set([
+      DAEDALUS_FOLDER,
+      NOTES_FOLDER,
+      CHATS_FOLDER,
+      REFS_FOLDER,
+      FILES_FOLDER,
+      PROJECTS_FOLDER,
+      'node_modules',
+      'dist',
+      'dist-electron',
+    ])
+    for (const name of fs.readdirSync(this.projectRoot)) {
+      if (name.startsWith('.') || reserved.has(name)) continue
+      const abs = path.join(this.projectRoot, name)
+      if (this.keepAtWorkspaceRoot(abs, name)) continue
+      this.moveIntoLibrary(abs, null, idPairs)
+    }
+    this.rewritePageLinkIds(idPairs)
+  }
+
+  /** Root notes and chats stay put. Everything else at the root can move into Files. */
+  private keepAtWorkspaceRoot(abs: string, name: string): boolean {
+    let stat: fs.Stats
+    try {
+      stat = fs.statSync(abs)
+    } catch {
+      return true
+    }
+    if (stat.isDirectory()) {
+      return fs.existsSync(path.join(abs, PROJECT_MARKER))
+    }
+    const lower = name.toLowerCase()
+    if (lower.endsWith('.md')) return true
+    if (!lower.endsWith('.json')) return false
+    try {
+      const data = JSON.parse(fs.readFileSync(abs, 'utf8')) as { schema?: string }
+      return data.schema === 'daedalus.chat.v1'
+    } catch {
+      return false
+    }
+  }
+
+  private pruneEmptyDirs(dir: string) {
+    if (!fs.existsSync(dir)) return
+    for (const name of fs.readdirSync(dir)) {
+      if (name === PROJECT_MARKER || name.startsWith('.')) continue
+      const child = path.join(dir, name)
+      if (!fs.statSync(child).isDirectory()) continue
+      this.pruneEmptyDirs(child)
+      if (fs.readdirSync(child).length === 0) fs.rmdirSync(child)
+    }
+  }
+
+  private migrateNotesAndChatsOutOfProjects() {
+    if (!this.projectRoot) return
+    const projectsRoot = path.join(this.projectRoot, PROJECTS_FOLDER)
+    if (!fs.existsSync(projectsRoot)) return
+    const walk = (dir: string, projectRel: string) => {
+      for (const name of fs.readdirSync(dir)) {
+        if (name.startsWith('.')) continue
+        const abs = path.join(dir, name)
+        const stat = fs.statSync(abs)
+        if (stat.isDirectory()) {
+          walk(abs, projectRel)
+          continue
+        }
+        const lower = name.toLowerCase()
+        if (lower.endsWith('.md')) {
+          const notesDir = path.join(this.projectRoot!, NOTES_FOLDER)
+          fs.mkdirSync(notesDir, { recursive: true })
+          const next = this.moveNoteBundle(abs, notesDir)
+          this.setFileProjectOnDisk(next, projectRel)
+          continue
+        }
+        if (lower.endsWith('.json')) {
+          let schema = ''
+          try {
+            const data = JSON.parse(fs.readFileSync(abs, 'utf8')) as { schema?: string }
+            schema = data.schema ?? ''
+          } catch {
+            continue
+          }
+          if (schema !== 'daedalus.chat.v1') continue
+          const chatsDir = path.join(this.projectRoot!, CHATS_FOLDER)
+          fs.mkdirSync(chatsDir, { recursive: true })
+          const fileName = unusedName(chatsDir, name)
+          const dest = path.join(chatsDir, fileName)
+          this.expectOwnWrite(abs)
+          this.expectOwnWrite(dest)
+          fs.renameSync(abs, dest)
+          this.rewriteIdentity(dest, fileName)
+          this.setFileProjectOnDisk(dest, projectRel)
+        }
+      }
+    }
+    for (const slug of fs.readdirSync(projectsRoot)) {
+      if (slug.startsWith('.')) continue
+      const projectAbs = path.join(projectsRoot, slug)
+      if (!fs.statSync(projectAbs).isDirectory()) continue
+      if (!fs.existsSync(path.join(projectAbs, PROJECT_MARKER))) continue
+      walk(projectAbs, `${PROJECTS_FOLDER}/${slug}`)
+    }
+  }
+
+  private setFileProjectOnDisk(abs: string, projectFolder: string | null) {
+    const lower = abs.toLowerCase()
+    if (lower.endsWith('.md')) {
+      const entry = this.fileEntry(
+        relativeFromProject(this.projectRoot!, abs),
+        abs,
+        Date.now()
+      )
+      const next = { ...entry, project: projectFolder ?? undefined }
+      this.expectOwnWrite(abs)
+      fs.writeFileSync(abs, serializeBlocksToMarkdown(next))
+      return
+    }
+    if (lower.endsWith('.json')) {
+      let data: Record<string, unknown>
+      try {
+        data = JSON.parse(fs.readFileSync(abs, 'utf8')) as Record<string, unknown>
+      } catch {
+        throw new Error('Could not read that chat')
+      }
+      if (data.schema !== 'daedalus.chat.v1') throw new Error('Not a chat file')
+      const entry = this.fileEntry(
+        relativeFromProject(this.projectRoot!, abs),
+        abs,
+        Date.now()
+      )
+      const next = { ...entry, project: projectFolder ?? undefined }
+      this.expectOwnWrite(abs)
+      fs.writeFileSync(abs, serializeChatToJson(next))
+    }
+  }
+
+  private rewriteProjectMembershipPaths(fromFolder: string, toFolder: string) {
+    if (!this.projectRoot || fromFolder === toFolder) return
+    const files = this.listFilesInternal()
+    for (const file of files) {
+      if (file.type !== 'note' && file.type !== 'chat') continue
+      if (file.project !== fromFolder) continue
+      this.setFileProjectOnDisk(file.localPath, toFolder)
+    }
+    this.retargetLibraryProjectFolder(fromFolder, toFolder)
+  }
+
+  /** List files without running migration (used while rewriting membership). */
+  private listFilesInternal(): WorkspaceFile[] {
+    const files: WorkspaceFile[] = []
+    const walk = (dir: string) => {
+      if (!fs.existsSync(dir)) return
+      for (const name of fs.readdirSync(dir)) {
+        if (
+          name === 'node_modules' ||
+          name === 'dist' ||
+          name === 'dist-electron' ||
+          name === '.git' ||
+          name === '.gitkeep'
+        ) {
+          continue
+        }
+        const abs = path.join(dir, name)
+        const stat = fs.statSync(abs)
+        const rel = relativeFromProject(this.projectRoot!, abs)
+        if (stat.isDirectory()) {
+          files.push(this.folderEntry(rel, abs, stat.mtimeMs))
+          walk(abs)
+          continue
+        }
+        files.push(this.fileEntry(rel, abs, stat.mtimeMs))
+      }
+    }
+    walk(this.projectRoot!)
+    return files
   }
 
   /** Move a project that was created at the workspace root into `projects/<slug>`. */
@@ -311,6 +915,7 @@ export class ProjectStore {
       NOTES_FOLDER,
       CHATS_FOLDER,
       REFS_FOLDER,
+      FILES_FOLDER,
       PROJECTS_FOLDER,
       'node_modules',
       'dist',
@@ -345,7 +950,7 @@ export class ProjectStore {
       this.expectOwnWrite(abs)
       this.expectOwnWrite(placed.abs)
       fs.renameSync(abs, placed.abs)
-      this.writeProjectMarker(placed.abs, placed.name)
+      this.writeProjectMarker(placed.abs, { name: placed.name })
     }
   }
 
@@ -353,6 +958,105 @@ export class ProjectStore {
    * Move a note, chat, or file into a folder inside the workspace.
    * An empty destFolder places it at the workspace root.
    */
+  private noteCompanionAbs(noteAbs: string): string {
+    const dir = path.dirname(noteAbs)
+    const stem = path.basename(noteAbs, '.md')
+    return path.join(dir, stem)
+  }
+
+  private moveNoteBundle(noteAbs: string, destDirAbs: string, nextBaseName?: string) {
+    const fileName = nextBaseName ?? path.basename(noteAbs)
+    const nextFile = path.join(destDirAbs, fileName)
+    if (path.resolve(noteAbs) === path.resolve(nextFile)) return nextFile
+    const fromCompanion = this.noteCompanionAbs(noteAbs)
+    const toCompanion = this.noteCompanionAbs(nextFile)
+    this.expectOwnWrite(noteAbs)
+    this.expectOwnWrite(nextFile)
+    fs.renameSync(noteAbs, nextFile)
+    if (fs.existsSync(fromCompanion)) {
+      if (fs.existsSync(toCompanion)) fs.rmSync(toCompanion, { recursive: true, force: true })
+      fs.renameSync(fromCompanion, toCompanion)
+    }
+    return nextFile
+  }
+
+  /** Nest a note under a parent page, or unnest when parentFileId is null. */
+  nestNote(fileId: string, parentFileId: string | null): WorkspaceFile {
+    if (!this.projectRoot) throw new Error('No project open')
+    const abs = this.resolve(fileId)
+    if (!abs.toLowerCase().endsWith('.md')) throw new Error('Only notes can be nested')
+    const rel = relativeFromProject(this.projectRoot, abs)
+    if (!parentFileId) {
+      const parentRel = parentNoteRel(rel)
+      if (!parentRel) throw new Error('Note is already at the top level')
+      const parentFolder = path.dirname(parentRel)
+      const destAbs = this.assertInside(
+        path.join(this.projectRoot, parentFolder === '.' ? '' : parentFolder)
+      )
+      const next = this.moveNoteBundle(abs, destAbs)
+      this.rewriteIdentity(next, path.basename(next))
+      const nextRel = relativeFromProject(this.projectRoot, next)
+      return this.fileEntry(nextRel, next, Date.now())
+    }
+    const parentAbs = this.resolve(parentFileId)
+    if (!parentAbs.toLowerCase().endsWith('.md')) throw new Error('Parent must be a note')
+    const parentRel = relativeFromProject(this.projectRoot, parentAbs)
+    const destRel = companionDirRel(parentRel)
+    const destAbs = this.assertInside(path.join(this.projectRoot, destRel))
+    fs.mkdirSync(destAbs, { recursive: true })
+    const next = this.moveNoteBundle(abs, destAbs)
+    this.rewriteIdentity(next, path.basename(next))
+    const nextRel = relativeFromProject(this.projectRoot, next)
+    return this.fileEntry(nextRel, next, Date.now())
+  }
+
+  setNoteOrder(fileId: string, order: number): WorkspaceFile {
+    if (!this.projectRoot) throw new Error('No project open')
+    const file = this.fileEntry(
+      relativeFromProject(this.projectRoot, this.resolve(fileId)),
+      this.resolve(fileId),
+      Date.now()
+    )
+  if (file.type !== 'note') throw new Error('Not a note')
+    const updated: WorkspaceFile = { ...file, order }
+    const abs = this.resolve(fileId)
+    this.expectOwnWrite(abs)
+    fs.writeFileSync(abs, serializeBlocksToMarkdown(updated))
+    return this.fileEntry(relativeFromProject(this.projectRoot, abs), abs, Date.now())
+  }
+
+  copyAssetFromSystem(sourcePath: string): string {
+    if (!this.projectRoot) throw new Error('No project open')
+    if (!fs.existsSync(sourcePath)) throw new Error('Source file is missing')
+    const assetsRel = `${DAEDALUS_FOLDER}/assets`
+    const assetsAbs = this.assertInside(path.join(this.projectRoot, assetsRel))
+    fs.mkdirSync(assetsAbs, { recursive: true })
+    const fileName = unusedName(assetsAbs, path.basename(sourcePath))
+    const dest = path.join(assetsAbs, fileName)
+    this.expectOwnWrite(dest)
+    fs.copyFileSync(sourcePath, dest)
+    return `${assetsRel}/${fileName}`
+  }
+
+  readWorkspaceAsset(rel: string): Buffer {
+    if (!this.projectRoot) throw new Error('No project open')
+    const abs = this.assertInside(path.join(this.projectRoot, rel.replace(/^\.\//, '')))
+    return fs.readFileSync(abs)
+  }
+
+  writeWorkspaceAsset(fileName: string, bytes: Buffer): string {
+    if (!this.projectRoot) throw new Error('No project open')
+    const assetsRel = `${DAEDALUS_FOLDER}/assets`
+    const assetsAbs = this.assertInside(path.join(this.projectRoot, assetsRel))
+    fs.mkdirSync(assetsAbs, { recursive: true })
+    const base = fileName.replace(/[^\w.\-]+/g, '_') || 'paste.png'
+    const destName = unusedName(assetsAbs, base)
+    const dest = path.join(assetsAbs, destName)
+    this.expectOwnWrite(dest)
+    fs.writeFileSync(dest, bytes)
+    return `${assetsRel}/${destName}`
+  }
+
   moveFile(fileId: string, destFolder: string): WorkspaceFile {
     if (!this.projectRoot) throw new Error('No project open')
     const abs = this.resolve(fileId)
@@ -383,6 +1087,13 @@ export class ProjectStore {
       return this.fileEntry(rel, abs, stat.mtimeMs)
     }
     const fileName = unusedName(destAbs, baseName)
+    if (abs.toLowerCase().endsWith('.md')) {
+      fs.mkdirSync(destAbs, { recursive: true })
+      const next = this.moveNoteBundle(abs, destAbs, fileName)
+      this.rewriteIdentity(next, path.basename(next))
+      const rel = relativeFromProject(this.projectRoot, next)
+      return this.fileEntry(rel, next, Date.now())
+    }
     const next = this.assertInside(path.join(destAbs, fileName))
     this.expectOwnWrite(abs)
     this.expectOwnWrite(next)
@@ -392,41 +1103,72 @@ export class ProjectStore {
     return this.fileEntry(rel, next, Date.now())
   }
 
-  createFolder(name: string, parentRel = ''): WorkspaceFile[] {
+  /** Parent is a folder inside `files/`. An empty parent is the library root. */
+  private libraryParent(parentRel: string): string {
+    const parent = this.safeRelative(parentRel)
+    if (!parent || parent === FILES_FOLDER) return FILES_FOLDER
+    if (!parent.startsWith(`${FILES_FOLDER}/`)) {
+      throw new Error('Files belong in the Files library')
+    }
+    return parent
+  }
+
+  createFolder(name: string, parentRel = '', projectFolder?: string | null): WorkspaceFile[] {
     if (!this.projectRoot) throw new Error('No project open')
     const safe = path.basename(name.trim())
     if (!safe || safe === '.' || safe === '..' || safe.startsWith('.')) {
       throw new Error('Invalid folder name')
     }
-    const parent = this.safeRelative(parentRel)
-    if (parent) {
-      const parentAbs = this.assertInside(path.join(this.projectRoot, parent))
-      if (!fs.existsSync(parentAbs) || !fs.statSync(parentAbs).isDirectory()) {
-        throw new Error('That folder is missing')
-      }
-    }
-    const rel = parent ? `${parent}/${safe}` : safe
+    const parent = this.libraryParent(parentRel)
+    const parentAbs = this.assertInside(path.join(this.projectRoot, parent))
+    fs.mkdirSync(parentAbs, { recursive: true })
+    if (!fs.statSync(parentAbs).isDirectory()) throw new Error('That folder is missing')
+    const rel = `${parent}/${safe}`
     const abs = this.assertInside(path.join(this.projectRoot, rel))
     if (fs.existsSync(abs)) throw new Error('A folder with that name already exists')
     this.expectOwnWrite(abs)
     fs.mkdirSync(abs)
+    this.assignLibraryProject(rel, projectFolder)
     return this.listFiles()
   }
 
-  importInto(sources: string[], parentRel = ''): WorkspaceFile[] {
+  /** Empty text file in the Files library. */
+  createPlainFile(name: string, parentRel = '', projectFolder?: string | null): WorkspaceFile {
     if (!this.projectRoot) throw new Error('No project open')
-    const parent = this.safeRelative(parentRel)
+    const safe = path.basename(name.trim())
+    if (!safe || safe === '.' || safe === '..' || safe.startsWith('.')) {
+      throw new Error('Invalid file name')
+    }
+    const parent = this.libraryParent(parentRel)
+    const parentAbs = this.assertInside(path.join(this.projectRoot, parent))
+    fs.mkdirSync(parentAbs, { recursive: true })
+    const fileName = unusedName(parentAbs, safe)
+    const abs = this.assertInside(path.join(parentAbs, fileName))
+    this.expectOwnWrite(abs)
+    fs.writeFileSync(abs, '')
+    const rel = `${parent}/${fileName}`
+    this.assignLibraryProject(rel, projectFolder)
+    return this.libraryEntry(rel, abs, Date.now())
+  }
+
+  importInto(sources: string[], parentRel = '', projectFolder?: string | null): WorkspaceFile[] {
+    if (!this.projectRoot) throw new Error('No project open')
+    const parent = this.libraryParent(parentRel)
     const destDir = this.assertInside(path.join(this.projectRoot, parent))
-    if (!fs.existsSync(destDir) || !fs.statSync(destDir).isDirectory()) {
+    fs.mkdirSync(destDir, { recursive: true })
+    if (!fs.statSync(destDir).isDirectory()) {
       throw new Error('That folder is missing')
     }
+    const added: string[] = []
     for (const src of sources) {
       if (!fs.existsSync(src)) continue
       const fileName = unusedName(destDir, path.basename(src))
       const dest = this.assertInside(path.join(destDir, fileName))
       this.expectOwnWrite(dest)
       fs.cpSync(src, dest, { recursive: true, force: false })
+      added.push(`${parent}/${fileName}`)
     }
+    for (const rel of added) this.assignLibraryProject(rel, projectFolder)
     return this.listFiles()
   }
 
@@ -475,7 +1217,8 @@ export class ProjectStore {
   createFile(
     type: 'note' | 'chat',
     name: string,
-    folder?: string
+    folder?: string,
+    projectFolder?: string | null
   ): WorkspaceFile {
     if (!this.projectRoot) throw new Error('No project open')
     const targetFolder =
@@ -485,34 +1228,92 @@ export class ProjectStore {
     const fileName = unusedName(dir, name)
     const rel = `${targetFolder}/${fileName}`
     const abs = path.join(dir, fileName)
+    const project = this.projectForNewItem(projectFolder)
     if (type === 'note') {
-      const title = fileName.replace(/\.md$/, '')
-      const md = `---\ntitle: "${title}"\nicon: ""\nupdated: "Just now"\npath: "${abs}"\n---\n\n\u200b\n`
-      fs.writeFileSync(abs, md)
-    } else {
-      const json = {
-        schema: 'daedalus.chat.v1',
-        file: fileName,
-        localPath: abs,
+      const stub: WorkspaceFile = {
+        id: fileIdForRelative(rel),
+        name: fileName,
+        folder: targetFolder,
+        type: 'note',
+        extension: '.md',
+        icon: '',
         updatedAt: 'Just now',
-        selectedModel: 'anthropic/claude-sonnet-4-6',
-        chatMode: 'agent',
-        literature: undefined,
-        messages: [],
+        localPath: abs,
+        project,
+        blocks: [{ id: 'b1', type: 'paragraph', content: '\u200b' }],
       }
-      fs.writeFileSync(abs, JSON.stringify(json, null, 2) + '\n')
+      fs.writeFileSync(abs, serializeBlocksToMarkdown(stub))
+    } else {
+      const stub: WorkspaceFile = {
+        id: fileIdForRelative(rel),
+        name: fileName,
+        folder: targetFolder,
+        type: 'chat',
+        extension: '.json',
+        icon: '',
+        updatedAt: 'Just now',
+        localPath: abs,
+        project,
+        messages: [],
+        chatMode: 'agent',
+        selectedModel: 'anthropic/claude-sonnet-4-6',
+      }
+      fs.writeFileSync(abs, serializeChatToJson(stub))
     }
+    return this.fileEntry(rel, abs, Date.now())
+  }
+
+  /** Write a note the chat composed. The title becomes the filename. */
+  createNoteDocument(title: string, markdown: string, project?: string): WorkspaceFile {
+    if (!this.projectRoot) throw new Error('No project open')
+    const blocks = noteBlocksFromMarkdown(markdown)
+    if (blocks.length === 0) throw new Error('The note was empty.')
+    const dir = path.join(this.projectRoot, NOTES_FOLDER)
+    fs.mkdirSync(dir, { recursive: true })
+    const fileName = unusedName(dir, `${noteFileTitle(title)}.md`)
+    const rel = `${NOTES_FOLDER}/${fileName}`
+    const abs = path.join(dir, fileName)
+    const stub: WorkspaceFile = {
+      id: fileIdForRelative(rel),
+      name: fileName,
+      folder: NOTES_FOLDER,
+      type: 'note',
+      extension: '.md',
+      icon: '',
+      updatedAt: 'Just now',
+      localPath: abs,
+      project: this.projectForCreatedNote(project),
+      blocks,
+    }
+    this.expectOwnWrite(abs)
+    fs.writeFileSync(abs, serializeBlocksToMarkdown(stub))
     return this.fileEntry(rel, abs, Date.now())
   }
 
   deleteFile(fileId: string) {
     const abs = this.resolve(fileId)
     const rel = relativeFromProject(this.projectRoot!, abs)
-    if (rel === DAEDALUS_FOLDER || rel === PROJECTS_FOLDER) return
+    if (
+      rel === DAEDALUS_FOLDER ||
+      rel === PROJECTS_FOLDER ||
+      rel === FILES_FOLDER ||
+      rel === NOTES_FOLDER ||
+      rel === CHATS_FOLDER ||
+      rel === REFS_FOLDER
+    ) {
+      return
+    }
     if (DAEDALUS_META_FILES.has(path.basename(abs))) return
+    if (isLibraryRel(rel)) this.dropLibraryTagsUnder(rel)
     const stat = fs.statSync(abs)
     if (stat.isDirectory()) {
       fs.rmSync(abs, { recursive: true, force: true })
+      return
+    }
+    if (abs.toLowerCase().endsWith('.md')) {
+      const companion = this.noteCompanionAbs(abs)
+      fs.unlinkSync(abs)
+      if (fs.existsSync(companion)) fs.rmSync(companion, { recursive: true, force: true })
       return
     }
     fs.unlinkSync(abs)
@@ -520,26 +1321,47 @@ export class ProjectStore {
 
   renameFile(fileId: string, newName: string) {
     const abs = this.resolve(fileId)
+    const stat = fs.statSync(abs)
     const currentRel = relativeFromProject(this.projectRoot!, abs)
-    if (currentRel === PROJECTS_FOLDER || currentRel === DAEDALUS_FOLDER) {
+    if (
+      currentRel === PROJECTS_FOLDER ||
+      currentRel === DAEDALUS_FOLDER ||
+      currentRel === FILES_FOLDER
+    ) {
       throw new Error('That folder stays where it is')
     }
     const safe = path.basename(newName.trim())
     if (!safe || safe === '.' || safe === '..') throw new Error('Invalid name')
     const next = this.assertInside(path.join(path.dirname(abs), safe))
+    const before = isLibraryRel(currentRel) ? this.listFilesInternal() : []
     if (path.resolve(abs) !== path.resolve(next)) {
       if (fs.existsSync(next) && fs.realpathSync(abs) !== fs.realpathSync(next)) {
         throw new Error('A file with that name already exists')
       }
       this.expectOwnWrite(abs)
       this.expectOwnWrite(next)
-      fs.renameSync(abs, next)
+      if (!stat.isDirectory() && abs.toLowerCase().endsWith('.md') && safe.toLowerCase().endsWith('.md')) {
+        const fromCompanion = this.noteCompanionAbs(abs)
+        fs.renameSync(abs, next)
+        if (fs.existsSync(fromCompanion)) {
+          const toCompanion = this.noteCompanionAbs(next)
+          if (fs.existsSync(toCompanion)) fs.rmSync(toCompanion, { recursive: true, force: true })
+          fs.renameSync(fromCompanion, toCompanion)
+        }
+      } else {
+        fs.renameSync(abs, next)
+      }
       if (!fs.statSync(next).isDirectory()) this.rewriteIdentity(next, safe)
     }
     const rel = relativeFromProject(this.projectRoot!, next)
-    return fs.statSync(next).isDirectory()
-      ? this.folderEntry(rel, next, Date.now())
-      : this.fileEntry(rel, next, Date.now())
+    if (isLibraryRel(currentRel) && rel !== currentRel) {
+      const pairs = fs.statSync(next).isDirectory()
+        ? idsAfterFolderRename(before, currentRel, rel)
+        : ([[fileIdForRelative(currentRel), fileIdForRelative(rel)]] as Array<[string, string]>)
+      this.retargetLibraryTags(currentRel, rel)
+      this.rewritePageLinkIds(pairs)
+    }
+    return this.libraryEntry(rel, next, Date.now())
   }
 
   duplicateFile(fileId: string, newName: string): WorkspaceFile {
@@ -552,6 +1374,13 @@ export class ProjectStore {
     const next = this.assertInside(path.join(path.dirname(abs), copyName))
     this.expectOwnWrite(next)
     fs.copyFileSync(abs, next)
+    if (abs.toLowerCase().endsWith('.md')) {
+      const fromCompanion = this.noteCompanionAbs(abs)
+      const toCompanion = this.noteCompanionAbs(next)
+      if (fs.existsSync(fromCompanion)) {
+        fs.cpSync(fromCompanion, toCompanion, { recursive: true, force: true })
+      }
+    }
     this.rewriteIdentity(next, copyName)
     const rel = relativeFromProject(this.projectRoot, next)
     return this.fileEntry(rel, next, Date.now())
@@ -620,11 +1449,4 @@ function formatTime(ms: number): string {
   const now = new Date()
   if (d.toDateString() === now.toDateString()) return 'Today'
   return d.toLocaleDateString()
-}
-
-function readFrontMatter(md: string): { icon?: string } {
-  const match = md.match(/^---\n([\s\S]*?)\n---/)
-  if (!match) return {}
-  const icon = match[1].match(/^icon:\s*"(.*)"/m)?.[1]
-  return { icon }
 }

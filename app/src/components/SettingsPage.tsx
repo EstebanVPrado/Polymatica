@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Eye, EyeOff, PanelLeft, Smile, Trash2, X } from 'lucide-react';
+import { Box, Eye, EyeOff, Smile, Trash2, X } from 'lucide-react';
 import { LLMProviderConfig, providerIsConfigured } from '@shared/types';
+import {
+  readShowConversationCost,
+  subscribeShowConversationCost,
+  writeShowConversationCost,
+} from '@shared/conversationCost';
 import { AnchoredEmojiPicker } from './EmojiPicker';
 
 export interface WorkspaceSettings {
@@ -14,12 +19,10 @@ interface SettingsPageProps {
   workspaceName: string;
   workspaceEmoji?: string;
   onUpdateWorkspace: (patch: { name?: string; emoji?: string }) => void;
-  showFileSystem: boolean;
-  onShowFileSystemChange: (show: boolean) => void;
   onCloseSettings?: () => void;
 }
 
-type SettingsSection = 'general' | 'models' | 'sidebar';
+type SettingsSection = 'general' | 'models';
 
 const SECTIONS: {
   id: SettingsSection;
@@ -28,7 +31,6 @@ const SECTIONS: {
 }[] = [
   { id: 'general', label: 'General', icon: Smile },
   { id: 'models', label: 'Models', icon: Box },
-  { id: 'sidebar', label: 'Sidebar', icon: PanelLeft },
 ];
 
 const fieldClass =
@@ -43,14 +45,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   workspaceName,
   workspaceEmoji,
   onUpdateWorkspace,
-  showFileSystem,
-  onShowFileSystemChange,
   onCloseSettings,
 }) => {
   const [section, setSection] = useState<SettingsSection>('general');
   const [editingProviderId, setEditingProviderId] = useState<string | null>(null);
   const [revealedKeyId, setRevealedKeyId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState(workspaceName);
+  const [showChatCost, setShowChatCost] = useState(readShowConversationCost);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const emojiAnchorRef = useRef<HTMLButtonElement>(null);
   const nameDraftRef = useRef(nameDraft);
@@ -64,6 +65,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (document.activeElement?.id === 'workspace-name') return;
     setNameDraft(workspaceName);
   }, [workspaceName]);
+
+  useEffect(() => subscribeShowConversationCost(setShowChatCost), []);
 
   const commitName = () => {
     const trimmed = nameDraftRef.current.trim();
@@ -213,6 +216,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 {workspaceName.charAt(0).toUpperCase() || '•'}
                               </span>
                             )}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-zinc-200 py-3">
+                        <div className="min-w-0 flex-1 basis-52">
+                          <div className="text-sm text-zinc-900">Show chat cost</div>
+                          <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
+                            Estimated price and token counts on each chat. Remembered on this machine.
+                          </p>
+                        </div>
+                        <div className="flex w-full items-center @2xl:w-96 @2xl:shrink-0">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={showChatCost}
+                            aria-label="Show chat cost"
+                            onClick={() => writeShowConversationCost(!showChatCost)}
+                            className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors ${
+                              showChatCost ? 'bg-zinc-900' : 'bg-zinc-300'
+                            }`}
+                          >
+                            <span
+                              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                                showChatCost ? 'translate-x-4' : 'translate-x-0'
+                              }`}
+                            />
                           </button>
                         </div>
                       </div>
@@ -383,38 +412,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </>
                 )}
 
-                {section === 'sidebar' && (
-                  <>
-                    <h1 className="text-base font-semibold text-zinc-900">Sidebar</h1>
-                    <p className="mt-1 text-sm text-zinc-500">
-                      Which modules appear in the sidebar for this workspace.
-                    </p>
-                    <div className="mt-4 flex items-center justify-between gap-8 border-b border-zinc-200 py-3">
-                      <div className="min-w-0">
-                        <div className="text-sm text-zinc-900">Show file system</div>
-                        <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
-                          Show the File System module in the sidebar.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={showFileSystem}
-                        aria-label="Show file system"
-                        onClick={() => onShowFileSystemChange(!showFileSystem)}
-                        className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 ${
-                          showFileSystem ? 'bg-zinc-900' : 'bg-zinc-300'
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition ${
-                            showFileSystem ? 'translate-x-4' : ''
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </>
-                )}
               </div>
             </div>
           </div>

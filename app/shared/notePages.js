@@ -1,0 +1,105 @@
+import { DAEDALUS_FOLDER, NOTES_FOLDER, relativePathOf, } from './types';
+/** Workspace-relative path for a note, e.g. `notes/Research.md`. */
+export function noteRelPath(file) {
+    return relativePathOf(file);
+}
+export function noteStem(name) {
+    return name.replace(/\.md$/i, '');
+}
+/** Companion folder for child pages: `notes/Research.md` → `notes/Research`. */
+export function companionDirRel(noteRel) {
+    if (!noteRel.toLowerCase().endsWith('.md'))
+        return '';
+    const normalized = noteRel.replace(/\\/g, '/');
+    const base = normalized.slice(0, -3);
+    return base;
+}
+/** Parent note rel for a child in a companion folder, or null if at notes root. */
+export function parentNoteRel(childRel) {
+    const normalized = childRel.replace(/\\/g, '/');
+    if (!normalized.toLowerCase().endsWith('.md'))
+        return null;
+    const dir = normalized.includes('/') ? normalized.slice(0, normalized.lastIndexOf('/')) : '';
+    if (!dir)
+        return null;
+    const parentMd = `${dir}.md`;
+    return parentMd;
+}
+/** True when this folder path is the companion dir of a sibling `.md` file. */
+export function isCompanionFolderPath(folderRel, noteRels) {
+    const normalized = folderRel.replace(/\\/g, '/');
+    const asParent = `${normalized}.md`;
+    return noteRels.has(asParent);
+}
+export function isSidebarNotePath(folder, name, projectFolders) {
+    if (!name.toLowerCase().endsWith('.md') || name.startsWith('.'))
+        return false;
+    const folderNorm = folder.replace(/\\/g, '/');
+    if (folderNorm === DAEDALUS_FOLDER ||
+        folderNorm.startsWith(`${DAEDALUS_FOLDER}/`) ||
+        folderNorm.includes('/.daedalus')) {
+        return false;
+    }
+    if (folderNorm.includes('/_assets') || folderNorm.endsWith('_assets'))
+        return false;
+    if (folderNorm === NOTES_FOLDER || folderNorm.startsWith(`${NOTES_FOLDER}/`))
+        return true;
+    if (folderNorm === '' && name.toLowerCase().endsWith('.md'))
+        return true;
+    return false;
+}
+function siblingKey(file) {
+    const order = file.order;
+    const label = noteStem(file.name).toLowerCase();
+    return `${typeof order === 'number' ? String(order).padStart(8, '0') : '99999999'}:${label}`;
+}
+/** Build a forest of note pages (roots only in the returned array). */
+export function buildNoteForest(notes, projectFolders) {
+    const eligible = notes.filter((file) => file.type === 'note' && isSidebarNotePath(file.folder, file.name, projectFolders));
+    const byRel = new Map(eligible.map((file) => [noteRelPath(file), file]));
+    const childrenOf = new Map();
+    for (const file of eligible) {
+        const rel = noteRelPath(file);
+        const parent = parentNoteRel(rel);
+        if (parent && byRel.has(parent)) {
+            const list = childrenOf.get(parent) ?? [];
+            list.push(file);
+            childrenOf.set(parent, list);
+            continue;
+        }
+        const list = childrenOf.get('') ?? [];
+        list.push(file);
+        childrenOf.set('', list);
+    }
+    const build = (file, depth) => {
+        const rel = noteRelPath(file);
+        const kids = [...(childrenOf.get(rel) ?? [])].sort((a, b) => siblingKey(a).localeCompare(siblingKey(b)));
+        return {
+            file,
+            depth,
+            children: kids.map((child) => build(child, depth + 1)),
+        };
+    };
+    const roots = [...(childrenOf.get('') ?? [])].sort((a, b) => siblingKey(a).localeCompare(siblingKey(b)));
+    return roots.map((file) => build(file, 0));
+}
+/** Breadcrumb chain from root to this note (exclusive of self). */
+export function noteBreadcrumbs(file, notes) {
+    const byRel = new Map(notes.filter((n) => n.type === 'note').map((n) => [noteRelPath(n), n]));
+    const crumbs = [];
+    let rel = noteRelPath(file);
+    for (;;) {
+        const parentRel = parentNoteRel(rel);
+        if (!parentRel)
+            break;
+        const parent = byRel.get(parentRel);
+        if (!parent)
+            break;
+        crumbs.unshift(parent);
+        rel = parentRel;
+    }
+    return crumbs;
+}
+export function companionFolderForParent(parent) {
+    return companionDirRel(noteRelPath(parent));
+}

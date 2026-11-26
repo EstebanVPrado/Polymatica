@@ -1,0 +1,42 @@
+import { parseMarkdownToBlocks, serializeBlocksToMarkdown } from '../shared/markdown.js';
+
+const sample = {
+  id: 'test',
+  type: 'note',
+  name: 'Roundtrip.md',
+  icon: '',
+  updatedAt: 'now',
+  localPath: 'notes/Roundtrip.md',
+  blocks: [],
+};
+
+const md = `---
+title: "Roundtrip"
+icon: ""
+updated: "now"
+path: "notes/Roundtrip.md"
+---
+
+- parent
+  - child
+1. one
+2. two
+
+> [!toggle] Section
+  child para
+
+| H | B |
+| --- | --- |
+| a | b |
+
+![cap](.daedalus/assets/x.png "w=320 a=center")
+`;
+
+const blocks = parseMarkdownToBlocks(md);
+const out = serializeBlocksToMarkdown({ ...sample, blocks });
+const again = parseMarkdownToBlocks(out);
+if (!blocks.length || !again.length) {
+  console.error('roundtrip failed: empty blocks');
+  process.exit(1);
+}
+console.log('roundtrip ok', { first: blocks.length, second: again.length });

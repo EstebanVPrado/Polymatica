@@ -1,4 +1,4 @@
-import React, { useRef, useState, type FormEvent } from 'react';
+import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Folder,
@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ChevronDown,
   Settings,
+  Mail,
   LogOut,
   Check,
   FilePlus,
@@ -22,7 +23,14 @@ import {
   MessageSquare,
   SquarePen,
   Smile,
+  Star,
+  Link2,
+  PanelRight,
 } from 'lucide-react';
+import { openFeedback } from '../feedback';
+import { NotesTree } from './NotesTree';
+import { ProjectSwitcher } from './ProjectSwitcher';
+import { noteRelPath } from '@shared/notePages';
 import {
   AccountWorkspace,
   CHAT_DROP_MIME,
@@ -30,11 +38,13 @@ import {
   CHATS_FOLDER,
   ChatAttachmentKind,
   DAEDALUS_FOLDER,
+  FILES_FOLDER,
   NOTES_FOLDER,
   REFS_FOLDER,
   canTagToProject,
   containingProject,
   defaultFolderFor,
+  isDraftFileId,
   isSidebarNote,
   normalizeSidebarConfig,
   parseChatDropPayload,
@@ -47,6 +57,8 @@ import {
   isSidebarModuleId,
   sidebarChatLabel,
   userProjects,
+  effectiveFileProject,
+  matchesProjectFilter,
   workspaceStoresSidebarOrder,
   WorkspaceFile,
   WorkspaceMetadata,
@@ -62,8 +74,7 @@ const MODULE_META: Record<
   SidebarModule,
   { label: string; icon: React.FC<{ className?: string }> }
 > = {
-  files: { label: 'File System', icon: Folder },
-  projects: { label: 'Projects', icon: Folder },
+  files: { label: 'Files', icon: Folder },
   notes: { label: 'Notes', icon: FileText },
   chat: { label: 'Chat', icon: MessageSquare },
 };
@@ -82,13 +93,13 @@ export function readLegacySidebarModuleOrder(): SidebarModule[] {
   }
 }
 
-function readCollapsedModules(): Record<SidebarModule, boolean> {
-  const fallback: Record<SidebarModule, boolean> = {
-    files: false,
-    projects: false,
-    notes: false,
-    chat: false,
-  };
+export function defaultCollapsedModules(): Record<SidebarModule, boolean> {
+  return { files: false, notes: false, chat: false };
+}
+
+/** Previous installs kept section collapse in localStorage. Used until the workspace stores its own. */
+export function readLegacyCollapsedModules(): Record<SidebarModule, boolean> {
+  const fallback = defaultCollapsedModules();
   try {
     const raw = localStorage.getItem(MODULE_COLLAPSED_KEY);
     if (!raw) return fallback;
@@ -97,13 +108,33 @@ function readCollapsedModules(): Record<SidebarModule, boolean> {
     const record = parsed as Partial<Record<SidebarModule, boolean>>;
     return {
       files: Boolean(record.files),
-      projects: Boolean(record.projects),
       notes: Boolean(record.notes),
       chat: Boolean(record.chat),
     };
   } catch {
     return fallback;
   }
+}
+
+function useRecordState<T>(
+  controlled: T | undefined,
+  onChange: ((next: T) => void) | undefined,
+  fallback: T
+): [T, (updater: T | ((prev: T) => T)) => void] {
+  const [internal, setInternal] = useState(fallback);
+  const value = controlled ?? internal;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const setValue = (updater: T | ((prev: T) => T)) => {
+    const prev = valueRef.current;
+    const next = typeof updater === 'function' ? (updater as (prev: T) => T)(prev) : updater;
+    valueRef.current = next;
+    if (onChangeRef.current) onChangeRef.current(next);
+    else setInternal(next);
+  };
+  return [value, setValue];
 }
 
 function dragKindForFile(file: WorkspaceFile): ChatAttachmentKind {
@@ -347,14 +378,23 @@ interface FileSidebarProps {
   isResizing?: boolean;
   onResizeStart?: (e: React.MouseEvent) => void;
   onResizeReset?: () => void;
-  projectPath?: string;
+  workspaceName?: string;
+  workspacePath?: string;
+  activeProject?: string | null;
+  projectsOrder?: string[];
+  onSelectProject?: (folder: string | null) => void;
+  onReorderProjects?: (order: string[]) => void;
+  onOpenProjectTab?: (folder: string) => void;
   files: WorkspaceFile[];
   activeFileId: string;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onOpenFile: (fileId: string) => void;
   onCreateFile: (type: 'note' | 'chat', targetFolder?: string) => void;
-  onCreateProject?: () => Promise<{ id: string; name: string } | null>;
+  onCreateProject?: (
+    name: string,
+    emoji?: string
+  ) => Promise<{ id: string; name: string; folder: string } | null>;
   onTagFile?: (fileId: string, destFolder: string) => void;
   onOpenApiKeyModal: () => void;
   onRenameFile?: (fileId: string, newName: string) => void;
@@ -367,24 +407,46 @@ interface FileSidebarProps {
     name: string,
     parent?: string
   ) => void | Promise<string | null | void>;
+  onCreatePlainFile?: (
+    name: string,
+    parent?: string
+  ) => void | Promise<{ id: string; name: string } | null | void>;
   onImport?: (kind: 'file' | 'folder', parent?: string) => void;
   onLogout?: () => void;
+  notesFavorites?: string[];
+  notesExpanded?: string[];
+  onToggleNoteFavorite?: (rel: string) => void;
+  onToggleNoteExpanded?: (rel: string) => void;
+  onNestNote?: (childId: string, parentId: string | null) => void;
+  onNoteReorder?: (childId: string, order: number) => void;
+  onCreateChildNote?: (parentId: string) => void;
+  onCopyNotePath?: (rel: string) => void;
+  onOpenNoteInSplit?: (fileId: string) => void;
+  modulesCollapsed?: Record<SidebarModule, boolean>;
+  onModulesCollapsedChange?: (next: Record<SidebarModule, boolean>) => void;
+  expandedFolders?: Record<string, boolean>;
+  onExpandedFoldersChange?: (next: Record<string, boolean>) => void;
 }
 
 function ProjectTagActions({
   file,
   projects,
   projectFolders,
+  allFiles,
   onTag,
 }: {
   file: WorkspaceFile;
   projects: UserProject[];
   projectFolders: ReadonlySet<string>;
+  allFiles: WorkspaceFile[];
   onTag?: (fileId: string, destFolder: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   if (!onTag || !canTagToProject(file)) return null;
-  const current = containingProject(file, projectFolders);
+  const current =
+    file.type === 'note'
+      ? effectiveFileProject(file, allFiles)
+      : file.project ?? containingProject(file, projectFolders);
   return (
     <>
       <button
@@ -446,6 +508,17 @@ function rowIconButtonClass(active: boolean): string {
   }`;
 }
 
+function nextNewFileName(files: WorkspaceFile[], parent: string): string {
+  const used = new Set(files.filter((file) => file.folder === parent).map((file) => file.name));
+  let index = 1;
+  let name = 'New file.txt';
+  while (used.has(name)) {
+    index += 1;
+    name = `New file ${index}.txt`;
+  }
+  return name;
+}
+
 function nextNewFolderName(files: WorkspaceFile[], parent: string): string {
   const used = new Set(files.filter((file) => file.folder === parent).map((file) => file.name));
   let index = 1;
@@ -455,6 +528,40 @@ function nextNewFolderName(files: WorkspaceFile[], parent: string): string {
     name = `New Folder ${index}`;
   }
   return name;
+}
+
+function LibraryAddActions({
+  onFile,
+  onFolder,
+  onImportFile,
+  onImportFolder,
+}: {
+  onFile: () => void;
+  onFolder: () => void;
+  onImportFile: () => void;
+  onImportFolder: () => void;
+}) {
+  return (
+    <>
+      <button type="button" onClick={onFile} className={MENU_ITEM_CLASS}>
+        <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
+        <span>New file</span>
+      </button>
+      <button type="button" onClick={onFolder} className={MENU_ITEM_CLASS}>
+        <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
+        <span>New folder</span>
+      </button>
+      <div className="my-1 border-t border-zinc-100" />
+      <button type="button" onClick={onImportFile} className={MENU_ITEM_CLASS}>
+        <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
+        <span>Add file</span>
+      </button>
+      <button type="button" onClick={onImportFolder} className={MENU_ITEM_CLASS}>
+        <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
+        <span>Add folder</span>
+      </button>
+    </>
+  );
 }
 
 function ProjectAddActions({
@@ -1155,7 +1262,13 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   isResizing = false,
   onResizeStart,
   onResizeReset,
-  projectPath = '',
+  workspaceName = 'Workspace',
+  workspacePath = '',
+  activeProject = null,
+  projectsOrder = [],
+  onSelectProject,
+  onReorderProjects,
+  onOpenProjectTab,
   files,
   activeFileId,
   searchQuery,
@@ -1172,15 +1285,33 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   onCommitMetadata,
   onUpdateSidebar,
   onCreateFolder,
+  onCreatePlainFile,
   onImport,
   onLogout,
+  notesFavorites = [],
+  notesExpanded = [],
+  onToggleNoteFavorite,
+  onToggleNoteExpanded,
+  onNestNote,
+  onNoteReorder,
+  onCreateChildNote,
+  onCopyNotePath,
+  onOpenNoteInSplit,
+  modulesCollapsed: modulesCollapsedProp,
+  onModulesCollapsedChange,
+  expandedFolders: expandedFoldersProp,
+  onExpandedFoldersChange,
 }) => {
-  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
-    [DAEDALUS_FOLDER]: false,
-    [CHATS_FOLDER]: false,
-    [NOTES_FOLDER]: false,
-    [REFS_FOLDER]: false,
-  });
+  const [expandedFolders, setExpandedFolders] = useRecordState(
+    expandedFoldersProp,
+    onExpandedFoldersChange,
+    {
+      [DAEDALUS_FOLDER]: false,
+      [CHATS_FOLDER]: false,
+      [NOTES_FOLDER]: false,
+      [REFS_FOLDER]: false,
+    }
+  );
   const [folderNames, setFolderNames] = useState<Record<string, string>>({
     [DAEDALUS_FOLDER]: DAEDALUS_FOLDER,
     [CHATS_FOLDER]: 'chats',
@@ -1196,6 +1327,14 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   const [renameKey, setRenameKey] = useState<string | null>(null);
   const [renameInitial, setRenameInitial] = useState('');
 
+  useEffect(() => {
+    if (!isDraftFileId(activeFileId)) return;
+    const row = document.querySelector(
+      `[data-note-tree-row="${CSS.escape(activeFileId)}"], [data-chat-row="${CSS.escape(activeFileId)}"]`
+    );
+    if (row instanceof HTMLElement) row.scrollIntoView({ block: 'nearest' });
+  }, [activeFileId]);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const moduleListRef = useRef<HTMLDivElement | null>(null);
   const filesAddRef = useRef<HTMLButtonElement | null>(null);
@@ -1206,7 +1345,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
   const workspaceFile = files.find((file) => file.type === 'workspace');
   const sidebar = sidebarConfigOf(parseWorkspaceMetadata(workspaceFile?.textContent));
-  const showFileSystem = sidebar.showFileSystem;
+  const showFileSystem = true;
   const fileHasOrder = workspaceStoresSidebarOrder(workspaceFile?.textContent);
   const fileOrderKey = fileHasOrder ? sidebar.moduleOrder.join('\0') : '';
 
@@ -1218,8 +1357,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     setModuleOrder(sidebar.moduleOrder);
     setAppliedOrderKey(fileOrderKey);
   }
-  const [collapsedModules, setCollapsedModules] =
-    useState<Record<SidebarModule, boolean>>(readCollapsedModules);
+  const [collapsedModules, setCollapsedModules] = useRecordState(
+    modulesCollapsedProp,
+    onModulesCollapsedChange,
+    defaultCollapsedModules()
+  );
   const [draggingId, setDraggingId] = useState<SidebarModule | null>(null);
   const [dragOver, setDragOver] = useState<{
     id: SidebarModule;
@@ -1258,17 +1400,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     setModuleOrder(next);
     onUpdateSidebar?.({ moduleOrder: next });
   };
-
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(
-        MODULE_COLLAPSED_KEY,
-        JSON.stringify(collapsedModules)
-      );
-    } catch {
-      /* ignore quota or private mode */
-    }
-  }, [collapsedModules]);
 
   React.useEffect(() => {
     if (!showRootAddMenu) return;
@@ -1410,8 +1541,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     });
   };
 
-  const filtered = files.filter((f) =>
-    f.name.toLowerCase().includes(searchQuery.toLowerCase())
+  const filtered = files.filter(
+    (f) => !isDraftFileId(f.id) && f.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
   const projectList = userProjects(files);
   const projectFolders = new Set(projectList.map((project) => project.folder));
@@ -1419,8 +1550,14 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   const folderNotes = filtered.filter(
     (file) => file.type === 'note' && (file.folder === NOTES_FOLDER || file.folder === '')
   );
-  const chatFiles = filtered.filter((file) => isSidebarChat(file, projectFolders));
-  const noteFiles = filtered.filter((file) => isSidebarNote(file, projectFolders));
+  const matchesQuery = (file: WorkspaceFile) =>
+    file.name.toLowerCase().includes(searchQuery.toLowerCase());
+  const chatFiles = files
+    .filter((file) => isSidebarChat(file, projectFolders) && matchesQuery(file))
+    .filter((file) => matchesProjectFilter(file, activeProject, files));
+  const noteFiles = files
+    .filter((file) => isSidebarNote(file, projectFolders) && matchesQuery(file))
+    .filter((file) => matchesProjectFilter(file, activeProject, files));
   const daedalusFiles = filtered.filter(
     (f) => f.folder === DAEDALUS_FOLDER && f.type !== 'folder' && f.type !== 'file'
   );
@@ -1435,9 +1572,20 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
   const isProjectEntry = (file: WorkspaceFile) => {
     if (file.type !== 'file' && file.type !== 'folder') return false;
-    if (file.name.startsWith('.')) return false;
-    const top = file.folder ? file.folder.split('/')[0] : file.name;
-    return !reservedRoot.has(top);
+    if (!file.name || file.name.startsWith('.')) return false;
+    const rel = projectPathOf(file);
+    return rel.startsWith(`${FILES_FOLDER}/`);
+  };
+
+  const libraryVisible = (file: WorkspaceFile) => {
+    if (!activeProject) return true;
+    if (file.project === activeProject) return true;
+    if (file.type !== 'folder') return false;
+    const prefix = projectPathOf(file);
+    return files.some((child) => {
+      if (child.project !== activeProject) return false;
+      return projectPathOf(child).startsWith(`${prefix}/`);
+    });
   };
 
   const entryMatchesSearch = (file: WorkspaceFile): boolean => {
@@ -1459,6 +1607,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       .filter(
         (file) =>
           isProjectEntry(file) &&
+          libraryVisible(file) &&
           file.folder === parent &&
           entryMatchesSearch(file)
       )
@@ -1467,9 +1616,28 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         return a.name.localeCompare(b.name);
       });
 
-  const handleAddFolder = () => {
-    onCreateFolder?.(nextNewFolderName(files, ''));
+  const handleAddFolder = (parent = FILES_FOLDER) => {
+    if (!onCreateFolder) return;
+    const name = nextNewFolderName(files, parent);
+    ensureFolderExpanded(parent);
     setShowRootAddMenu(false);
+    closeRowMenu();
+    void Promise.resolve(onCreateFolder(name, parent)).then((id) => {
+      if (typeof id === 'string') beginRename(`entry:${id}`, name);
+    });
+  };
+
+  const handleAddPlainFile = (parent = FILES_FOLDER) => {
+    if (!onCreatePlainFile) return;
+    const name = nextNewFileName(files, parent);
+    ensureFolderExpanded(parent);
+    setShowRootAddMenu(false);
+    closeRowMenu();
+    void Promise.resolve(onCreatePlainFile(name, parent)).then((created) => {
+      if (created && typeof created === 'object' && 'id' in created) {
+        beginRename(`entry:${created.id}`, created.name);
+      }
+    });
   };
 
   const closeRowMenu = () => {
@@ -1490,18 +1658,10 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       destFolder !== CHATS_FOLDER &&
       destFolder !== REFS_FOLDER
     ) {
-      expandModule('projects');
       ensureFolderExpanded(destFolder);
     }
     onTagFile?.(fileId, destFolder);
     closeRowMenu();
-  };
-
-  const handleNewProject = async () => {
-    expandModule('projects');
-    const created = await onCreateProject?.();
-    if (!created) return;
-    beginRename(`project:${created.id}`, created.name);
   };
 
   const query = searchQuery.trim().toLowerCase();
@@ -1558,7 +1718,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   };
 
   const revealProjectFolder = (parent: string) => {
-    expandModule('projects');
     ensureFolderExpanded(parent);
   };
 
@@ -1674,8 +1833,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             ? {}
             : itemDragProps({
                 id: entry.id,
-                kind: 'file',
-                name: entry.name,
+                kind: dragKindForFile(entry),
+                name: dragNameForFile(entry),
+                icon: entry.icon || undefined,
               }))}
           onClick={() => {
             if (renameKey === `entry:${entry.id}`) return;
@@ -1723,8 +1883,31 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 if (next) onRenameFile?.(entry.id, next);
               }
             )}
+            {activeProject === null &&
+              entry.project &&
+              files.find((item) => projectPathOf(item) === entry.folder)?.project !==
+                entry.project && (
+              <span
+                className="shrink-0 max-w-[72px] truncate text-[10px] font-normal text-zinc-400"
+                title={projectList.find((project) => project.folder === entry.project)?.name}
+              >
+                {projectList.find((project) => project.folder === entry.project)?.name}
+              </span>
+            )}
           </div>
 
+          {isFolder && (
+            <button
+              type="button"
+              data-row-menu
+              aria-label="New file or folder"
+              title="New file or folder"
+              onClick={(event) => openRowMenu(event, `add:${entry.id}`)}
+              className={rowIconButtonClass(openMenuId === `add:${entry.id}`)}
+            >
+              <Plus className="w-3 h-3" />
+            </button>
+          )}
           <button
             type="button"
             data-row-menu
@@ -1762,13 +1945,25 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                   <span>Rename</span>
                 </button>
               )}
-              {!isFolder && (
-                <ProjectTagActions
-                  file={entry}
-                  projects={projectList}
-                  projectFolders={projectFolders}
-                  onTag={tagFile}
-                />
+              <ProjectTagActions
+                file={entry}
+                projects={projectList}
+                projectFolders={projectFolders}
+                allFiles={files}
+                onTag={tagFile}
+              />
+              {onCopyNotePath && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCopyNotePath(projectPathOf(entry));
+                    setOpenMenuId(null);
+                  }}
+                  className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+                >
+                  <Link2 className="w-3 h-3 text-zinc-400" />
+                  <span>Copy path</span>
+                </button>
               )}
               {onDeleteFile && (
                 <button
@@ -1826,7 +2021,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     icon?: string;
   }) => ({
     draggable: true as const,
-    title: 'Drag into a chat to attach',
+    title: 'Drag into a note or chat',
     onDragStart: (event: React.DragEvent<HTMLElement>) => beginItemDrag(event, item),
     onDragEnd: () => setDraggingItemId((current) => (current === item.id ? null : current)),
   });
@@ -1926,6 +2121,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               file={file}
               projects={projectList}
               projectFolders={projectFolders}
+              allFiles={files}
               onTag={tagFile}
             />
             {onDeleteFile && (
@@ -1955,9 +2151,12 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     const isChat = file.type === 'chat';
     const label = isChat ? sidebarChatLabel(file) : file.name.replace(/\.md$/, '');
     const renaming = renameKey === menuId;
-    const taggedName = projectList.find(
-      (project) => project.folder === containingProject(file, projectFolders)
-    )?.name;
+    const taggedName =
+      activeProject === null
+        ? projectList.find(
+            (project) => project.folder === effectiveFileProject(file, files)
+          )?.name
+        : undefined;
 
     const glyph = isChat ? (
       <MessageSquare className="w-3 h-3 text-indigo-600 shrink-0" />
@@ -1966,10 +2165,15 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     ) : (
       <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
     );
+    // Same width as the note/file chevron so chat icons line up. Not interactive.
+    const indentChevron = isChat ? (
+      <ChevronRight className="w-3 h-3 shrink-0 invisible" aria-hidden />
+    ) : null;
 
     return (
       <div
         key={file.id}
+        data-chat-row={file.id}
         data-chat-drag-row
         className={`group relative flex items-center justify-between h-7 pl-2 pr-1 rounded-md text-[13px] transition ${
           draggingItemId === file.id ? 'opacity-40' : ''
@@ -1981,6 +2185,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       >
         {renaming ? (
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            {indentChevron}
             {glyph}
             {renderInlineRename(menuId, label, isChat ? 'Rename chat' : 'Rename note', (value) => {
               const ext = isChat ? '.json' : '.md';
@@ -1999,6 +2204,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             onClick={() => onOpenFile(file.id)}
             className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-grab active:cursor-grabbing"
           >
+            {indentChevron}
             {glyph}
             <span className="truncate">{label}</span>
             {taggedName && (
@@ -2482,22 +2688,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
-        ) : moduleId === 'projects' ? (
-          <span className="relative shrink-0 group/tip">
-            <button
-              type="button"
-              aria-label="New project"
-              onClick={() => {
-                void handleNewProject();
-              }}
-              className="w-5 h-5 rounded flex items-center justify-center text-zinc-500 hover:bg-black/[0.06] transition-all cursor-pointer shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-            <span className="pointer-events-none absolute right-0 top-full z-50 mt-1 whitespace-nowrap rounded-md bg-zinc-900 px-1.5 py-1 text-[10px] font-medium leading-none text-white opacity-0 shadow-md group-hover/tip:opacity-100">
-              New project
-            </span>
-          </span>
         ) : (
           <span className="relative shrink-0 group/tip">
             <button
@@ -2588,6 +2778,27 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           </kbd>
         </div>
       </div>
+
+      {onSelectProject && onReorderProjects && onCreateProject && onOpenProjectTab && (
+        <ProjectSwitcher
+          projects={projectList}
+          order={projectsOrder}
+          active={activeProject}
+          onSelect={onSelectProject}
+          onReorder={onReorderProjects}
+          onOpenHome={onOpenProjectTab}
+          onCreate={async (name, emoji) => {
+            const created = await onCreateProject(name, emoji);
+            if (!created) return null;
+            return {
+              id: created.id,
+              name: created.name,
+              folder: created.folder,
+              emoji,
+            };
+          }}
+        />
+      )}
 
       {/* Stacked, collapsible sidebar modules */}
       <div
@@ -2724,36 +2935,41 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               {renderModuleHeader(moduleId)}
               {!collapsedModules[moduleId] && moduleId === 'files' && (
                 <div className="mt-0.5 space-y-px pb-1">
-                  <>
-            <div className="px-1.5 py-0.5 text-[10px] font-mono text-zinc-400">
-              <span className="truncate block" title={projectPath}>
-                {projectPath ? `${projectPath}/` : 'No project'}
-              </span>
-            </div>
-
-            {renderBuiltInFolder(DAEDALUS_FOLDER, daedalusFiles, { forceShow: true })}
-            {renderBuiltInFolder(NOTES_FOLDER, folderNotes)}
-            {renderBuiltInFolder(CHATS_FOLDER, folderChats)}
-            {renderBuiltInFolder(REFS_FOLDER, refFiles)}
-
-            {entriesIn('').map((entry) => renderProjectEntry(entry))}
-          </>
-                </div>
-              )}
-              {!collapsedModules[moduleId] && moduleId === 'projects' && (
-                <div className="mt-0.5 space-y-px pb-1">
-                  {visibleProjects.map((project) => renderUserProject(project))}
-                  {visibleProjects.length === 0 && (
+                  {entriesIn(FILES_FOLDER).length > 0 ? (
+                    entriesIn(FILES_FOLDER).map((entry) => renderProjectEntry(entry))
+                  ) : (
                     <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
-                      No projects yet
+                      {activeProject ? 'No files in this project' : 'No files yet'}
                     </div>
                   )}
                 </div>
               )}
               {!collapsedModules[moduleId] && moduleId === 'notes' && (
                 <div className="mt-0.5 space-y-px pb-1">
-                  {noteFiles.map((file) => renderModuleItemRow(file))}
-                  {noteFiles.length === 0 && (
+                  {noteFiles.length > 0 ? (
+                    <NotesTree
+                      notes={noteFiles}
+                      projectFolders={projectFolders}
+                      favorites={new Set(notesFavorites)}
+                      expandedPaths={new Set(notesExpanded)}
+                      activeFileId={activeFileId}
+                      searchQuery={searchQuery}
+                      onOpenFile={onOpenFile}
+                      onCreateChild={(parentId) => onCreateChildNote?.(parentId)}
+                      onNest={(childId, parentId) => onNestNote?.(childId, parentId)}
+                      onReorder={(childId, order) => onNoteReorder?.(childId, order)}
+                      onToggleExpanded={(rel) => onToggleNoteExpanded?.(rel)}
+                      itemDragProps={itemDragProps}
+                      renderInlineRename={renderInlineRename}
+                      renameKey={renameKey}
+                      openMenuId={openMenuId}
+                      openRowMenu={(menuId, anchor) => {
+                        setMenuAnchor(anchor);
+                        setOpenMenuId(menuId);
+                      }}
+                      onRename={onRenameFile}
+                    />
+                  ) : (
                     <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
                       No notes found
                     </div>
@@ -2823,10 +3039,54 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               <span>Duplicate</span>
             </button>
           )}
+          {moduleMenuFile.type === 'note' && onToggleNoteFavorite && (
+            <button
+              type="button"
+              onClick={() => {
+                onToggleNoteFavorite(noteRelPath(moduleMenuFile));
+                closeRowMenu();
+              }}
+              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+            >
+              <Star className="w-3 h-3 text-amber-500" />
+              <span>
+                {notesFavorites.includes(noteRelPath(moduleMenuFile))
+                  ? 'Remove from favorites'
+                  : 'Add to favorites'}
+              </span>
+            </button>
+          )}
+          {moduleMenuFile.type === 'note' && onCopyNotePath && (
+            <button
+              type="button"
+              onClick={() => {
+                onCopyNotePath(noteRelPath(moduleMenuFile));
+                closeRowMenu();
+              }}
+              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+            >
+              <Link2 className="w-3 h-3 text-zinc-400" />
+              <span>Copy path</span>
+            </button>
+          )}
+          {moduleMenuFile.type === 'note' && onOpenNoteInSplit && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenNoteInSplit(moduleMenuFile.id);
+                closeRowMenu();
+              }}
+              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+            >
+              <PanelRight className="w-3 h-3 text-zinc-400" />
+              <span>Open in new tab</span>
+            </button>
+          )}
           <ProjectTagActions
             file={moduleMenuFile}
             projects={projectList}
             projectFolders={projectFolders}
+            allFiles={files}
             onTag={tagFile}
           />
           {onDeleteFile && (
@@ -2915,7 +3175,22 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
       {addMenuFolder && menuAnchor && (
         <FloatingRowMenu anchor={menuAnchor} onClose={closeRowMenu}>
-          <ProjectAddActions {...addActionsFor(projectPathOf(addMenuFolder))} />
+          {projectPathOf(addMenuFolder).startsWith(`${FILES_FOLDER}/`) ? (
+            <LibraryAddActions
+              onFile={() => handleAddPlainFile(projectPathOf(addMenuFolder))}
+              onFolder={() => handleAddFolder(projectPathOf(addMenuFolder))}
+              onImportFile={() => {
+                closeRowMenu();
+                onImport?.('file', projectPathOf(addMenuFolder));
+              }}
+              onImportFolder={() => {
+                closeRowMenu();
+                onImport?.('folder', projectPathOf(addMenuFolder));
+              }}
+            />
+          ) : (
+            <ProjectAddActions {...addActionsFor(projectPathOf(addMenuFolder))} />
+          )}
         </FloatingRowMenu>
       )}
 
@@ -2935,34 +3210,42 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           >
             <button
               type="button"
-              onClick={handleAddFolder}
+              onClick={() => handleAddPlainFile()}
+              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 font-medium text-left cursor-pointer"
+            >
+              <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
+              <span>New file</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddFolder()}
               className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 font-medium text-left cursor-pointer"
             >
               <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
-              <span>+ New Folder</span>
+              <span>New folder</span>
             </button>
             <div className="my-1 border-t border-zinc-100" />
             <button
               type="button"
               onClick={() => {
                 setShowRootAddMenu(false);
-                onImport?.('file');
+                onImport?.('file', FILES_FOLDER);
               }}
               className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 font-medium text-left cursor-pointer"
             >
               <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
-              <span>+ Add File from System...</span>
+              <span>Add file</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 setShowRootAddMenu(false);
-                onImport?.('folder');
+                onImport?.('folder', FILES_FOLDER);
               }}
               className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 font-medium text-left cursor-pointer"
             >
               <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
-              <span>+ Add Folder from System...</span>
+              <span>Add folder</span>
             </button>
           </div>,
           document.body
@@ -2982,18 +3265,29 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           }}
         />
 
-        <button
-          type="button"
-          onClick={onOpenSettings || onOpenApiKeyModal}
-          title="Settings (⌘,)"
-          className={`w-7 h-7 rounded-lg flex items-center justify-center transition shrink-0 cursor-pointer ${
-            isSettingsOpen
-              ? 'bg-zinc-200/90 text-zinc-900 font-medium shadow-2xs'
-              : 'text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800'
-          }`}
-        >
-          <Settings className="w-3.5 h-3.5 shrink-0" />
-        </button>
+        <div className="flex shrink-0 items-center">
+          <button
+            type="button"
+            onClick={() => openFeedback()}
+            title="Send feedback"
+            aria-label="Send feedback"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-800"
+          >
+            <Mail className="h-3.5 w-3.5 shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings || onOpenApiKeyModal}
+            title="Settings (⌘,)"
+            className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg transition ${
+              isSettingsOpen
+                ? 'bg-zinc-200/90 font-medium text-zinc-900 shadow-2xs'
+                : 'text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800'
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5 shrink-0" />
+          </button>
+        </div>
       </div>
     </aside>
   );

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Folder, FolderOpen, FolderPlus, Plus, RefreshCw, Search, X } from 'lucide-react';
 import daedalusFresco from '../assets/daedalus-roman-fresco.jpg';
+import { openFeedback } from '../feedback';
 import type { ProjectSummary } from '@shared/types';
 
 const fieldClassName =
@@ -247,6 +248,15 @@ export function WelcomeScreen({
             )}
           </div>
         </main>
+        <div className="app-no-drag flex shrink-0 justify-center px-6 pb-6">
+          <button
+            type="button"
+            onClick={() => openFeedback()}
+            className="cursor-pointer text-sm text-muted-foreground hover:text-foreground hover:underline"
+          >
+            Send feedback
+          </button>
+        </div>
       </div>
     </div>
   );

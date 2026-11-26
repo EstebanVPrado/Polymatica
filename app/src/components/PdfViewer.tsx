@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Minus, Plus } from 'lucide-react';
+import { modShortcut, SelectionToolbar } from './SelectionToolbar';
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -8,16 +8,114 @@ import {
   type PDFDocumentProxy,
 } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { WorkspaceFile } from '@shared/types';
+import type { ChatSelectionRef, WorkspaceFile } from '@shared/types';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
 
+export type PdfChatScope = {
+  scope: 'page' | 'document';
+  pageNumber: number;
+  pageCount: number;
+  text: string;
+  truncated: boolean;
+};
+
+function cleanPdfText(raw: string): string {
+  return raw
+    .replace(/\u00a0/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+async function readPageText(pdf: PDFDocumentProxy, pageNumber: number): Promise<string> {
+  const page = await pdf.getPage(pageNumber);
+  const content = await page.getTextContent();
+  let raw = '';
+  for (const item of content.items) {
+    if (!('str' in item) || typeof item.str !== 'string') continue;
+    raw += item.str;
+    raw += 'hasEOL' in item && item.hasEOL ? '\n' : ' ';
+  }
+  return cleanPdfText(raw);
+}
+
+function pdfScopeHeader(name: string, pageNumber: number, pageCount: number): string {
+  return `From ${name}, page ${pageNumber} of ${pageCount}:`;
+}
+
+async function readPdfForChat(
+  pdf: PDFDocumentProxy,
+  name: string,
+  scope: 'page' | 'document',
+  pageNumber: number
+): Promise<PdfChatScope> {
+  const pageCount = pdf.numPages;
+  const page = Math.min(Math.max(pageNumber, 1), pageCount);
+  if (scope === 'document') {
+    return {
+      scope,
+      pageNumber: page,
+      pageCount,
+      truncated: false,
+      text: '',
+    };
+  }
+
+  const body = await readPageText(pdf, page);
+  return {
+    scope,
+    pageNumber: page,
+    pageCount,
+    truncated: false,
+    text: `${pdfScopeHeader(name, page, pageCount)}\n\n${
+      body || '(No selectable text on this page.)'
+    }`,
+  };
+}
+
+function scrollAnchor(scroller: HTMLElement): { page: number; ratio: number } | null {
+  const pages = scroller.querySelectorAll<HTMLElement>('[data-pdf-page]');
+  if (pages.length === 0) return null;
+  const scrollTop = scroller.scrollTop;
+  let pageEl = pages[0];
+  pages.forEach((el) => {
+    if (el.offsetTop <= scrollTop + 1) pageEl = el;
+  });
+  const height = pageEl.offsetHeight || 1;
+  return {
+    page: Number(pageEl.dataset.pdfPage) || 1,
+    ratio: Math.min(1, Math.max(0, (scrollTop - pageEl.offsetTop) / height)),
+  };
+}
+
+function restoreScrollAnchor(
+  scroller: HTMLElement,
+  anchor: { page: number; ratio: number }
+) {
+  const pageEl = scroller.querySelector<HTMLElement>(`[data-pdf-page="${anchor.page}"]`);
+  if (!pageEl) return;
+  const top = pageEl.offsetTop + anchor.ratio * pageEl.offsetHeight;
+  if (Math.abs(scroller.scrollTop - top) < 1) return;
+  scroller.scrollTop = top;
+}
+
+function typingOutside(root: HTMLElement | null): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !root || root.contains(active)) return false;
+  return (
+    active instanceof HTMLTextAreaElement ||
+    active instanceof HTMLInputElement ||
+    active.isContentEditable
+  );
+}
+
 function sendShortcutLabel(): string {
-  const platform = window.daedalus?.platform ?? navigator.platform;
-  return /mac|darwin/i.test(platform) ? '⌘L' : 'Ctrl+L';
+  return modShortcut('L');
 }
 
 function cleanSelection(raw: string): string {
@@ -28,10 +126,6 @@ function cleanSelection(raw: string): string {
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }
-
-const ADD_TO_CHAT_WIDTH = 188;
-const ADD_TO_CHAT_HEIGHT = 36;
-const ADD_TO_CHAT_GAP = 6;
 
 function selectionTarget(
   root: HTMLElement | null
@@ -65,8 +159,78 @@ function selectionTarget(
   return { text, rect, bounds };
 }
 
-function selectionWithin(root: HTMLElement | null): string {
-  return selectionTarget(root)?.text ?? '';
+function pageElement(node: Node | null): HTMLElement | null {
+  const el = node instanceof Element ? node : node?.parentElement ?? null;
+  return el?.closest<HTMLElement>('[data-pdf-page]') ?? null;
+}
+
+function pageNumberOf(page: HTMLElement): number {
+  return Number(page.dataset.pdfPage) || 1;
+}
+
+function rangeHits(range: Range, node: Node): boolean {
+  try {
+    return range.intersectsNode(node);
+  } catch {
+    return false;
+  }
+}
+
+/** Visual lines in the PDF text layer, top to bottom. */
+function textLines(page: HTMLElement): HTMLElement[][] {
+  const layer = page.querySelector('.textLayer');
+  if (!layer) return [];
+  const spans = [...layer.querySelectorAll('span')].filter(
+    (span) => (span.textContent ?? '').length > 0
+  );
+  const lines: { top: number; spans: HTMLElement[] }[] = [];
+  for (const span of spans) {
+    const box = span.getBoundingClientRect();
+    const top = box.top;
+    const slack = Math.max(2, box.height * 0.6);
+    const line = lines.find((entry) => Math.abs(entry.top - top) <= slack);
+    if (line) line.spans.push(span);
+    else lines.push({ top, spans: [span] });
+  }
+  lines.sort((a, b) => a.top - b.top);
+  return lines.map((line) => line.spans);
+}
+
+function lineRangeOnPage(page: HTMLElement, range: Range): { start: number; end: number } | null {
+  const lines = textLines(page);
+  let start = -1;
+  let end = -1;
+  lines.forEach((spans, index) => {
+    if (spans.some((span) => rangeHits(range, span))) {
+      if (start < 0) start = index;
+      end = index;
+    }
+  });
+  if (start < 0) return null;
+  return { start: start + 1, end: end + 1 };
+}
+
+function selectionPayload(root: HTMLElement | null): ChatSelectionRef | null {
+  const hit = selectionTarget(root);
+  if (!hit) return null;
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return { text: hit.text };
+  const range = selection.getRangeAt(0);
+  const startPage = pageElement(range.startContainer);
+  const endPage = pageElement(range.endContainer);
+  const pages = [startPage, endPage].filter((page): page is HTMLElement => page != null);
+  pages.sort((a, b) => pageNumberOf(a) - pageNumberOf(b));
+  const first = pages[0];
+  const last = pages[pages.length - 1];
+  const startLines = first ? lineRangeOnPage(first, range) : null;
+  const endLines = last && last !== first ? lineRangeOnPage(last, range) : startLines;
+  return {
+    text: hit.text,
+    page: first ? pageNumberOf(first) : undefined,
+    endPage: last && first && last !== first ? pageNumberOf(last) : undefined,
+    startLine: startLines?.start,
+    endLine: endLines?.end ?? startLines?.end,
+  };
 }
 
 function rectInScroller(rect: DOMRect, scroller: HTMLElement): boolean {
@@ -77,19 +241,6 @@ function rectInScroller(rect: DOMRect, scroller: HTMLElement): boolean {
     rect.right > bounds.left &&
     rect.left < bounds.right
   );
-}
-
-function placeAddToChat(
-  rect: DOMRect,
-  bounds: DOMRect,
-  text: string
-): { x: number; y: number; text: string } {
-  let x = rect.left;
-  let y = rect.top - ADD_TO_CHAT_HEIGHT - ADD_TO_CHAT_GAP;
-  if (y < 8) y = bounds.bottom + ADD_TO_CHAT_GAP;
-  x = Math.round(Math.max(8, Math.min(x, window.innerWidth - ADD_TO_CHAT_WIDTH - 8)));
-  y = Math.round(Math.max(8, Math.min(y, window.innerHeight - ADD_TO_CHAT_HEIGHT - 8)));
-  return { x, y, text };
 }
 
 function isBenignPdfError(error: unknown): boolean {
@@ -222,14 +373,17 @@ function PdfPage({
 export function PdfViewer({
   file,
   onSendSelection,
+  onSendPdf,
 }: {
   file: WorkspaceFile;
-  onSendSelection: (text: string) => void;
+  onSendSelection: (selection: ChatSelectionRef, options?: { newChat?: boolean }) => void;
+  onSendPdf: (payload: PdfChatScope) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const sendRef = useRef(onSendSelection);
+  const sendPdfRef = useRef(onSendPdf);
   sendRef.current = onSendSelection;
+  sendPdfRef.current = onSendPdf;
 
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -241,12 +395,49 @@ export function PdfViewer({
     boxes: Array<{ width: number; height: number }>;
   } | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [selectable, setSelectable] = useState<boolean | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [menu, setMenu] = useState<{
+    left: number;
+    top: number;
+    bottom: number;
+    text: string;
+    selection: ChatSelectionRef;
+  } | null>(null);
+  const menuOpenRef = useRef(false);
+  menuOpenRef.current = menu != null;
   const selectingRef = useRef(false);
+  const engagedRef = useRef(false);
+  const busyRef = useRef(false);
+  const pdfRef = useRef<PDFDocumentProxy | null>(null);
+  pdfRef.current = pdf;
+  const pageRef = useRef(currentPage);
+  pageRef.current = currentPage;
+  const sendScopeRef = useRef<(scope: 'page' | 'document') => void>(() => {});
+  const scrollAnchorRef = useRef<{ page: number; ratio: number } | null>(null);
 
   const shortcut = sendShortcutLabel();
   const scale = fitScale == null ? 0 : fitScale * zoom;
+
+  const sendScope = (scope: 'page' | 'document') => {
+    const doc = pdfRef.current;
+    if (!doc || busyRef.current) return;
+    if (scroller) {
+      const anchor = scrollAnchor(scroller);
+      if (anchor) scrollAnchorRef.current = anchor;
+    }
+    busyRef.current = true;
+    const pageNumber = pageRef.current;
+    const name = file.name;
+    void readPdfForChat(doc, name, scope, pageNumber)
+      .then((payload) => {
+        if (!pdfRef.current) return;
+        sendPdfRef.current(payload);
+      })
+      .catch(() => {})
+      .finally(() => {
+        busyRef.current = false;
+      });
+  };
+  sendScopeRef.current = sendScope;
 
   useEffect(() => {
     let cancelled = false;
@@ -256,7 +447,6 @@ export function PdfViewer({
     setFitScale(null);
     setPageLayout(null);
     setCurrentPage(1);
-    setSelectable(null);
     setMenu(null);
 
     if (!window.daedalus?.readFileBytes) {
@@ -303,6 +493,8 @@ export function PdfViewer({
         const width = page.getViewport({ scale: 1 }).width || 1;
         const available = Math.max(scroller.clientWidth - 48, 240);
         const next = Math.round((available / width) * 1000) / 1000;
+        const anchor = scrollAnchor(scroller);
+        if (anchor) scrollAnchorRef.current = anchor;
         setFitScale((prev) => (prev !== null && Math.abs(prev - next) < 0.01 ? prev : next));
       });
     };
@@ -334,33 +526,8 @@ export function PdfViewer({
   }, [pdf, scale]);
 
   useEffect(() => {
-    if (!pdf) return;
-    let cancelled = false;
-    void (async () => {
-      const limit = Math.min(pdf.numPages, 12);
-      for (let pageNumber = 1; pageNumber <= limit; pageNumber += 1) {
-        const page = await pdf.getPage(pageNumber);
-        if (cancelled) return;
-        const content = await page.getTextContent();
-        if (cancelled) return;
-        const found = content.items.some(
-          (item) => 'str' in item && item.str.trim().length > 0
-        );
-        if (found) {
-          setSelectable(true);
-          return;
-        }
-      }
-      if (!cancelled) setSelectable(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [pdf]);
-
-  useEffect(() => {
     if (!scroller) return;
-    const update = () => {
+    const updatePage = () => {
       const pages = scroller.querySelectorAll<HTMLElement>('[data-pdf-page]');
       const edge = scroller.scrollTop + 64;
       let page = 1;
@@ -369,22 +536,42 @@ export function PdfViewer({
       });
       setCurrentPage(page);
     };
-    update();
-    scroller.addEventListener('scroll', update, { passive: true });
-    return () => scroller.removeEventListener('scroll', update);
+    const onScroll = (event: Event) => {
+      if (event.isTrusted) {
+        const anchor = scrollAnchor(scroller);
+        if (anchor) scrollAnchorRef.current = anchor;
+      }
+      updatePage();
+    };
+    updatePage();
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, [scroller, pageLayout]);
+
+  useLayoutEffect(() => {
+    if (!scroller || !pageLayout) return;
+    const anchor = scrollAnchorRef.current;
+    if (!anchor) return;
+    restoreScrollAnchor(scroller, anchor);
   }, [scroller, pageLayout]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.shiftKey || event.altKey) return;
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'l') return;
-      const text = selectionWithin(rootRef.current);
-      if (!text) return;
+      const selection = selectionPayload(rootRef.current);
+      if (selection) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        window.getSelection()?.removeAllRanges();
+        setMenu(null);
+        sendRef.current(selection, { newChat: true });
+        return;
+      }
+      if (!engagedRef.current || typingOutside(rootRef.current) || busyRef.current) return;
       event.preventDefault();
-      event.stopPropagation();
-      window.getSelection()?.removeAllRanges();
-      setMenu(null);
-      sendRef.current(text);
+      event.stopImmediatePropagation();
+      sendScopeRef.current('document');
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -396,17 +583,25 @@ export function PdfViewer({
 
     const showFromSelection = () => {
       const hit = selectionTarget(root);
+      const selection = hit ? selectionPayload(root) : null;
       const next =
-        hit && scroller && rectInScroller(hit.rect, scroller)
-          ? placeAddToChat(hit.rect, hit.bounds, hit.text)
+        hit && selection && scroller && rectInScroller(hit.rect, scroller)
+          ? {
+              left: Math.round(hit.rect.left),
+              top: Math.round(hit.rect.top),
+              bottom: Math.round(hit.bounds.bottom),
+              text: hit.text,
+              selection,
+            }
           : null;
       setMenu((current) => {
         if (!next && !current) return current;
         if (
           next &&
           current &&
-          next.x === current.x &&
-          next.y === current.y &&
+          next.left === current.left &&
+          next.top === current.top &&
+          next.bottom === current.bottom &&
           next.text === current.text
         ) {
           return current;
@@ -418,9 +613,11 @@ export function PdfViewer({
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
-      if (menuRef.current?.contains(target)) return;
+      const root = rootRef.current;
+      engagedRef.current = Boolean(root && root.contains(target));
+      if (target instanceof Element && target.closest('[data-selection-toolbar]')) return;
       const host = target instanceof Element ? target : target.parentElement;
-      const inText = Boolean(host?.closest('.textLayer') && root.contains(host));
+      const inText = Boolean(host?.closest('.textLayer') && root?.contains(host));
       if (inText) {
         selectingRef.current = true;
         setMenu(null);
@@ -442,7 +639,8 @@ export function PdfViewer({
     };
 
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !menuRef.current) return;
+      if (event.key !== 'Escape') return;
+      if (!menuOpenRef.current) return;
       event.preventDefault();
       event.stopPropagation();
       window.getSelection()?.removeAllRanges();
@@ -481,20 +679,8 @@ export function PdfViewer({
 
   return (
     <div ref={rootRef} className="pdf-viewer flex h-full min-h-0 flex-col bg-white select-text">
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-6 py-3">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-medium text-zinc-900">{file.name}</div>
-          <div className="truncate text-[11px] text-zinc-400" title={file.localPath}>
-            {file.localPath}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => void window.daedalus.revealFile(file.id)}
-          className="shrink-0 rounded-md border border-zinc-200 px-2.5 py-1 text-[12px] text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-        >
-          Show in Finder
-        </button>
+      <div className="border-b border-zinc-200 px-6 py-3">
+        <div className="truncate text-sm font-medium text-zinc-900">{file.name}</div>
       </div>
 
       <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-1.5">
@@ -548,12 +734,6 @@ export function PdfViewer({
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
-
-        <div className="ml-auto min-w-0 truncate pl-3 text-[11px] text-zinc-400">
-          {selectable === false
-            ? 'This PDF has no selectable text.'
-            : `Highlight text, then Add to Chat or ${shortcut}`}
-        </div>
       </div>
 
       <div ref={setScroller} className="relative min-h-0 flex-1 overflow-auto bg-zinc-100">
@@ -576,32 +756,23 @@ export function PdfViewer({
         )}
       </div>
 
-      {menu &&
-        createPortal(
-          <div
-            ref={menuRef}
-            className="fixed z-[80]"
-            style={{ left: menu.x, top: menu.y }}
-          >
-            <button
-              type="button"
-              className="flex items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-white px-2 py-1 text-[13px] font-medium text-zinc-800 shadow-[0_2px_6px_-1px_rgba(0,0,0,0.07),0_1px_2px_-1px_rgba(0,0,0,0.05)] hover:border-zinc-300 hover:bg-zinc-50 cursor-pointer"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                const text = menu.text;
+      {menu && (
+        <SelectionToolbar
+          anchor={{ left: menu.left, top: menu.top, bottom: menu.bottom }}
+          actions={[
+            {
+              label: 'Add to Chat',
+              shortcut,
+              onClick: () => {
+                const selection = menu.selection;
                 window.getSelection()?.removeAllRanges();
                 setMenu(null);
-                sendRef.current(text);
-              }}
-            >
-              <span className="whitespace-nowrap">Add to Chat</span>
-              <kbd className="inline-flex items-center rounded border border-zinc-200/80 bg-zinc-100 px-1 py-0.5 font-sans text-[11px] font-medium leading-none text-zinc-400">
-                {shortcut}
-              </kbd>
-            </button>
-          </div>,
-          document.body
-        )}
+                sendRef.current(selection);
+              },
+            },
+          ]}
+        />
+      )}
     </div>
   );
 }

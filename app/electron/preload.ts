@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { FilePreview, ProjectState, WorkspaceFile } from '../shared/types'
+import type { FilePreview, ProjectState, WorkstationState, WorkspaceFile } from '../shared/types'
 
 const api = {
   isElectron: true as const,
@@ -28,20 +28,45 @@ const api = {
     ipcRenderer.invoke(IPC.fileWriteNote, fileId, file),
   writeChat: (fileId: string, payload: unknown) =>
     ipcRenderer.invoke(IPC.fileWriteChat, fileId, payload),
-  createFile: (type: 'note' | 'chat', name: string, folder?: string) =>
-    ipcRenderer.invoke(IPC.fileCreate, type, name, folder),
-  createFolder: (name: string, parent?: string): Promise<WorkspaceFile[]> =>
-    ipcRenderer.invoke(IPC.fileCreateFolder, name, parent),
+  createFile: (
+    type: 'note' | 'chat',
+    name: string,
+    folder?: string,
+    projectFolder?: string | null
+  ) => ipcRenderer.invoke(IPC.fileCreate, type, name, folder, projectFolder),
+  createFolder: (
+    name: string,
+    parent?: string,
+    projectFolder?: string | null
+  ): Promise<WorkspaceFile[]> => ipcRenderer.invoke(IPC.fileCreateFolder, name, parent, projectFolder),
+  createPlainFile: (
+    name: string,
+    parent?: string,
+    projectFolder?: string | null
+  ): Promise<WorkspaceFile> => ipcRenderer.invoke(IPC.fileCreatePlain, name, parent, projectFolder),
   createTaggedProject: (
-    name: string
+    name: string,
+    emoji?: string,
+    description?: string
   ): Promise<{ folder: WorkspaceFile; name: string; files: WorkspaceFile[] }> =>
-    ipcRenderer.invoke(IPC.fileCreateProject, name),
+    ipcRenderer.invoke(IPC.fileCreateProject, name, emoji, description),
   renameTaggedProject: (fileId: string, name: string): Promise<WorkspaceFile> =>
     ipcRenderer.invoke(IPC.fileRenameProject, fileId, name),
+  deleteTaggedProject: (fileId: string): Promise<WorkspaceFile[]> =>
+    ipcRenderer.invoke(IPC.fileDeleteProject, fileId),
+  setFileProject: (fileId: string, projectFolder: string | null): Promise<WorkspaceFile> =>
+    ipcRenderer.invoke(IPC.fileSetProject, fileId, projectFolder),
+  updateProjectMarker: (
+    fileId: string,
+    patch: { name?: string; emoji?: string; description?: string }
+  ): Promise<WorkspaceFile[]> => ipcRenderer.invoke(IPC.fileUpdateProjectMarker, fileId, patch),
   moveFile: (fileId: string, destFolder: string): Promise<WorkspaceFile> =>
     ipcRenderer.invoke(IPC.fileMove, fileId, destFolder),
-  importFiles: (kind: 'file' | 'folder', parent?: string): Promise<WorkspaceFile[]> =>
-    ipcRenderer.invoke(IPC.fileImport, kind, parent),
+  importFiles: (
+    kind: 'file' | 'folder',
+    parent?: string,
+    projectFolder?: string | null
+  ): Promise<WorkspaceFile[]> => ipcRenderer.invoke(IPC.fileImport, kind, parent, projectFolder),
   previewFile: (fileId: string): Promise<FilePreview> =>
     ipcRenderer.invoke(IPC.filePreview, fileId),
   readFileBytes: (fileId: string): Promise<Uint8Array> =>
@@ -52,6 +77,14 @@ const api = {
     ipcRenderer.invoke(IPC.fileRename, fileId, newName),
   duplicateFile: (fileId: string, newName: string) =>
     ipcRenderer.invoke(IPC.fileDuplicate, fileId, newName),
+  nestNote: (fileId: string, parentFileId: string | null) =>
+    ipcRenderer.invoke(IPC.fileNestNote, fileId, parentFileId),
+  setNoteOrder: (fileId: string, order: number) =>
+    ipcRenderer.invoke(IPC.fileSetNoteOrder, fileId, order),
+  copyAsset: () => ipcRenderer.invoke(IPC.fileCopyAsset),
+  readAsset: (relPath: string) => ipcRenderer.invoke(IPC.fileReadAsset, relPath),
+  writeAsset: (fileName: string, bytes: Uint8Array) =>
+    ipcRenderer.invoke(IPC.fileWriteAsset, fileName, bytes),
   readEnvFull: () => ipcRenderer.invoke(IPC.envReadFull),
   writeEnv: (patch: Record<string, string>) => ipcRenderer.invoke(IPC.envWrite, patch),
   providerStatus: () => ipcRenderer.invoke(IPC.envProviderStatus),
@@ -67,6 +100,9 @@ const api = {
     ipcRenderer.invoke(IPC.refsSaveClaim, row, reviewNoteId),
   sessionGet: () => ipcRenderer.invoke(IPC.sessionGet),
   sessionSet: (email: string | null) => ipcRenderer.invoke(IPC.sessionSet, email),
+  rememberWorkstation: (state: WorkstationState) => {
+    ipcRenderer.send(IPC.workstationRemember, state)
+  },
   onFilesChanged: (cb: (files: unknown) => void) => {
     const handler = (_: Electron.IpcRendererEvent, files: unknown) => cb(files)
     ipcRenderer.on(IPC.filesChanged, handler)
@@ -83,6 +119,11 @@ const api = {
     }
     ipcRenderer.on(IPC.commandNewFile, handler)
     return () => ipcRenderer.removeListener(IPC.commandNewFile, handler)
+  },
+  onNewTab: (cb: () => void) => {
+    const handler = () => cb()
+    ipcRenderer.on(IPC.commandNewTab, handler)
+    return () => ipcRenderer.removeListener(IPC.commandNewTab, handler)
   },
   onCloseTab: (cb: () => void) => {
     const handler = () => cb()

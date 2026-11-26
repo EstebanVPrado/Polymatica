@@ -34,6 +34,7 @@ export function NotesTree({
   openMenuId,
   openRowMenu,
   onRename,
+  projectLabelFor,
 }: {
   notes: WorkspaceFile[];
   projectFolders: ReadonlySet<string>;
@@ -62,6 +63,8 @@ export function NotesTree({
   openMenuId: string | null;
   openRowMenu: (menuId: string, anchor: HTMLElement) => void;
   onRename?: (id: string, name: string) => void;
+  /** Project name shown beside a note title. Empty when All is not selected. */
+  projectLabelFor?: (file: WorkspaceFile) => string | undefined;
 }) {
   const forest = useMemo(() => buildNoteForest(notes, projectFolders), [notes, projectFolders]);
   const [treeDraggingId, setTreeDraggingId] = useState<string | null>(null);
@@ -93,6 +96,19 @@ export function NotesTree({
   };
 
   const visibleForest = filterForest(forest);
+
+  const projectTag = (file: WorkspaceFile) => {
+    const name = projectLabelFor?.(file);
+    if (!name) return null;
+    return (
+      <span
+        className="shrink-0 max-w-[72px] truncate text-[10px] font-normal text-zinc-400"
+        title={name}
+      >
+        {name}
+      </span>
+    );
+  };
 
   const beginTreeDrag = (
     event: React.DragEvent,
@@ -241,6 +257,7 @@ export function NotesTree({
               >
                 {glyph}
                 <span className="truncate">{label}</span>
+                {projectTag(file)}
                 {isFavorite && <Star className="w-3 h-3 shrink-0 fill-amber-400 text-amber-400" />}
               </button>
             )}
@@ -312,7 +329,9 @@ export function NotesTree({
                 ) : (
                   <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 )}
-                <span className="truncate flex-1">{noteStem(file.name)}</span>
+                <span className="truncate">{noteStem(file.name)}</span>
+                {projectTag(file)}
+                <span className="min-w-0 flex-1" />
                 <Star className="w-3 h-3 shrink-0 fill-amber-400 text-amber-400" />
               </button>
             ))}

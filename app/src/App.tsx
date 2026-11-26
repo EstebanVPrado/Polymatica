@@ -39,6 +39,7 @@ import {
   idsAfterFolderRename,
   relativePathOf,
   userProjects,
+  effectiveNoteProject,
   projectsUiConfigOf,
   type ProjectsUiConfig,
   isUserProjectTab,
@@ -2608,11 +2609,17 @@ export function App() {
     [commitWorkspaceMetadata]
   );
 
-  const placeDraftNote = (childId: string, folder: string) => {
+  const projectOnNote = (note: WorkspaceFile, library: WorkspaceFile[] = filesRef.current) => {
+    const project = effectiveNoteProject(note, library);
+    if (!project) return null;
+    return userProjects(library).some((item) => item.folder === project) ? project : null;
+  };
+
+  const placeDraftNote = (childId: string, folder: string, project?: string | null) => {
     const child = filesRef.current.find((file) => file.id === childId);
     if (!child || child.type !== 'note') return;
     const oldCompanion = companionFolderForParent(child);
-    const moved = { ...child, folder };
+    const moved = project ? { ...child, folder, project } : { ...child, folder };
     const newCompanion = companionFolderForParent(moved);
     commitFiles((prev) =>
       prev.map((file) => {
@@ -2642,7 +2649,7 @@ export function App() {
       }
       const parent = filesRef.current.find((file) => file.id === parentId);
       if (!parent) return;
-      placeDraftNote(childId, companionFolderForParent(parent));
+      placeDraftNote(childId, companionFolderForParent(parent), projectOnNote(parent));
       ensureNoteExpanded(noteRelPath(parent));
       return;
     }
@@ -2651,10 +2658,20 @@ export function App() {
         moved: WorkspaceFile;
         files: WorkspaceFile[];
       };
+      let files = result.files;
+      if (parentId && result.moved?.id) {
+        const library = files.length > 0 ? files : filesRef.current;
+        const parent = library.find((file) => file.id === parentId);
+        const project = parent ? projectOnNote(parent, library) : null;
+        if (project && result.moved.project !== project) {
+          await window.daedalus.setFileProject(result.moved.id, project);
+          files = (await window.daedalus.listFiles()) as WorkspaceFile[];
+        }
+      }
       if (result.moved?.id && result.moved.id !== childId) {
         retargetOpenFile(childId, result.moved.id);
       }
-      adoptDiskFilesRef.current(result.files);
+      adoptDiskFilesRef.current(files);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not move that note');
     }
@@ -2674,15 +2691,17 @@ export function App() {
     const parent = filesRef.current.find((f) => f.id === parentId);
     if (!parent) return;
     ensureNoteExpanded(noteRelPath(parent));
-    revealDraftInSidebar(parent);
-    void handleCreateFile('note', companionFolderForParent(parent));
+    const project = projectOnNote(parent) ?? activeLibraryProject();
+    const draft = makeDraftNote(filesRef.current, companionFolderForParent(parent), project);
+    openDraftFile(draft);
   };
 
   const handleCreateChildPage = async (parentFileId: string, title: string): Promise<string | null> => {
     const parent = filesRef.current.find((f) => f.id === parentFileId);
     if (!parent) return null;
     const folder = companionFolderForParent(parent);
-    const draft = makeDraftNote(filesRef.current, folder, activeLibraryProject(), `${title}.md`);
+    const project = projectOnNote(parent) ?? activeLibraryProject();
+    const draft = makeDraftNote(filesRef.current, folder, project, `${title}.md`);
     commitFiles((prev) => [...prev, draft]);
     ensureNoteExpanded(noteRelPath(parent));
     revealDraftInSidebar(draft);

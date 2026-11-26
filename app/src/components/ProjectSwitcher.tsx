@@ -29,12 +29,10 @@ export const ProjectSwitcher: React.FC<{
 
   const activeProject = active ? byFolder.get(active) : null;
   const label = activeProject?.name ?? 'All';
-  const mark = activeProject?.emoji ? (
-    <span className="text-[15px] leading-none" aria-hidden>
-      {activeProject.emoji}
-    </span>
+  const mark = activeProject ? (
+    <ProjectMark emoji={activeProject.emoji} />
   ) : (
-    <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+    <AllMark />
   );
 
   const close = () => {
@@ -101,7 +99,7 @@ export const ProjectSwitcher: React.FC<{
             }}
             className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-zinc-100 text-left"
           >
-            <span className="w-5 text-center text-[13px]">∞</span>
+            <AllMark />
             <span className="flex-1 truncate">All</span>
             {active === null && <Check className="w-3 h-3 text-zinc-500" />}
           </button>
@@ -146,11 +144,7 @@ export const ProjectSwitcher: React.FC<{
                   }}
                   className="flex min-w-0 flex-1 items-center gap-2 px-1 py-1.5 rounded-md hover:bg-zinc-100 text-left"
                 >
-                  {project.emoji ? (
-                    <span className="w-5 text-center text-[13px]">{project.emoji}</span>
-                  ) : (
-                    <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0 ml-0.5" />
-                  )}
+                  <ProjectMark emoji={project.emoji} />
                   <span className="flex-1 truncate">{project.name}</span>
                   {selected && <Check className="w-3 h-3 text-zinc-500" />}
                 </button>
@@ -219,4 +213,36 @@ export const ProjectSwitcher: React.FC<{
 
 function CreateFormRow({ className, children }: { className?: string; children: React.ReactNode }) {
   return <div className={className}>{children}</div>;
+}
+
+/** ∞ on the switcher button and on the All row. */
+function AllMark() {
+  return (
+    <span
+      className="flex h-4 w-4 shrink-0 items-center justify-center text-[13px] leading-none"
+      aria-hidden
+    >
+      ∞
+    </span>
+  );
+}
+
+/** Emoji, or a folder when the project has none. A blank emoji counts as none. */
+function ProjectMark({ emoji }: { emoji?: string }) {
+  const glyph = emoji?.trim();
+  if (glyph) {
+    return (
+      <span
+        className="flex h-4 w-4 shrink-0 items-center justify-center text-[15px] leading-none"
+        aria-hidden
+      >
+        {glyph}
+      </span>
+    );
+  }
+  return (
+    <span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
+      <Folder className="h-3.5 w-3.5 text-indigo-500" />
+    </span>
+  );
 }

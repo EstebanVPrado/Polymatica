@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   FileText,
   Folder,
@@ -58,6 +58,7 @@ export const ProjectHome: React.FC<{
   const [nameDraft, setNameDraft] = useState(project.name);
   const [editingDescription, setEditingDescription] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState(project.description ?? '');
+  const descriptionDone = useRef(false);
 
   const commitName = () => {
     const next = nameDraft.trim();
@@ -65,8 +66,19 @@ export const ProjectHome: React.FC<{
     setEditingName(false);
   };
 
-  const commitDescription = () => {
-    onUpdateDescription(descriptionDraft.trim());
+  const beginDescriptionEdit = () => {
+    descriptionDone.current = false;
+    setDescriptionDraft(project.description ?? '');
+    setEditingDescription(true);
+  };
+
+  const finishDescription = (save: boolean) => {
+    if (descriptionDone.current) return;
+    descriptionDone.current = true;
+    if (save) {
+      const next = descriptionDraft.trim();
+      if (next !== (project.description ?? '').trim()) onUpdateDescription(next);
+    }
     setEditingDescription(false);
   };
 
@@ -111,22 +123,32 @@ export const ProjectHome: React.FC<{
             </button>
           )}
           {editingDescription ? (
-            <textarea
+            <input
               autoFocus
+              aria-label="Project description"
               value={descriptionDraft}
               onChange={(event) => setDescriptionDraft(event.target.value)}
-              onBlur={commitDescription}
-              placeholder="What is this project about?"
-              className="mt-3 w-full min-h-[72px] rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              onBlur={() => finishDescription(true)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  finishDescription(true);
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  finishDescription(false);
+                }
+              }}
+              placeholder="Add a short description…"
+              className="mt-2 w-full border-b border-zinc-200 bg-transparent pb-0.5 text-sm text-zinc-700 placeholder:text-zinc-400 focus:border-indigo-400 focus:outline-none"
             />
           ) : (
             <button
               type="button"
-              onClick={() => {
-                setDescriptionDraft(project.description ?? '');
-                setEditingDescription(true);
-              }}
-              className="mt-2 block w-full text-left text-sm text-zinc-500 hover:text-zinc-700"
+              onClick={beginDescriptionEdit}
+              className={`mt-2 block w-full text-left text-sm hover:text-zinc-700 ${
+                project.description?.trim() ? 'text-zinc-600' : 'text-zinc-400'
+              }`}
             >
               {project.description?.trim() || 'Add a short description…'}
             </button>

@@ -1006,8 +1006,41 @@ export class ProjectStore {
     fs.mkdirSync(destAbs, { recursive: true })
     const next = this.moveNoteBundle(abs, destAbs)
     this.rewriteIdentity(next, path.basename(next))
+    const project = this.noteProjectAlong(parentRel)
+    if (project) {
+      const current = parseNoteFrontMatter(fs.readFileSync(next, 'utf8')).project?.trim()
+      if (current !== project) this.setFileProjectOnDisk(next, project)
+    }
     const nextRel = relativeFromProject(this.projectRoot, next)
     return this.fileEntry(nextRel, next, Date.now())
+  }
+
+  /** Project written on this note, or on a parent page above it, when that project still exists. */
+  private noteProjectAlong(rel: string): string | undefined {
+    if (!this.projectRoot) return undefined
+    const seen = new Set<string>()
+    let current: string | null = rel
+    while (current && !seen.has(current)) {
+      seen.add(current)
+      const abs = path.join(this.projectRoot, current)
+      if (fs.existsSync(abs)) {
+        const project = parseNoteFrontMatter(fs.readFileSync(abs, 'utf8')).project?.trim()
+        if (project && this.projectFolderExists(project)) return project
+      }
+      current = parentNoteRel(current)
+    }
+    return undefined
+  }
+
+  private projectFolderExists(projectFolder: string): boolean {
+    if (!this.projectRoot) return false
+    if (
+      !projectFolder.startsWith(`${PROJECTS_FOLDER}/`) ||
+      projectFolder.split('/').length !== 2
+    ) {
+      return false
+    }
+    return fs.existsSync(path.join(this.projectRoot, projectFolder, PROJECT_MARKER))
   }
 
   setNoteOrder(fileId: string, order: number): WorkspaceFile {

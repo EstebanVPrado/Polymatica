@@ -2939,7 +2939,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                     entriesIn(FILES_FOLDER).map((entry) => renderProjectEntry(entry))
                   ) : (
                     <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
-                      {activeProject ? 'No files in this project' : 'No files yet'}
+                      No files found
                     </div>
                   )}
                 </div>
@@ -2968,6 +2968,14 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                         setOpenMenuId(menuId);
                       }}
                       onRename={onRenameFile}
+                      projectLabelFor={(file) =>
+                        activeProject === null
+                          ? projectList.find(
+                              (project) =>
+                                project.folder === effectiveFileProject(file, files)
+                            )?.name
+                          : undefined
+                      }
                     />
                   ) : (
                     <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">

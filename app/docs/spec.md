@@ -1,7 +1,7 @@
 ---
 
 Created on: 2026.11.23
-Updated: 2026.11.25
+Updated: 2026.11.26
 
 ---
 
@@ -113,9 +113,10 @@ A **project** is a working context inside one workspace, not another workspace. 
 
 - **Switcher state** is saved in `.daedalus/workspace.json` under `projects.active` (folder path or null for **All**) and `projects.order`.
 - Creating a project scaffolds `projects/<slug>/` with `.project.json` (`name`, optional `emoji`, optional `description`). The slug follows the same rules as before.
-- When a project is selected, a new note, chat, file, or folder is tagged to that project. With **All** selected, it stays untagged. That covers notes and chats from the sidebar, shortcuts, New Tab, the first send on home, Add to Chat, Chat with paper, and subpages; files and folders from New file, New folder, Add file, Add folder, and Add PDF; and notes the model writes, including literature review notes. If **All** is selected, a note written from a chat that already belongs to a project keeps that chat’s project. A later save keeps the tag. Changing a chat’s mode, or editing a note, does not clear it.
+- When a project is selected, a new note, chat, file, or folder is tagged to that project. With **All** selected, it stays untagged. That covers notes and chats from the sidebar, shortcuts, New Tab, the first send on home, Add to Chat, Chat with paper, and a subpage under a note that belongs to none; files and folders from New file, New folder, Add file, Add folder, and Add PDF; and notes the model writes, including literature review notes. If **All** is selected, a note written from a chat that already belongs to a project keeps that chat’s project. A later save keeps the tag. Changing a chat’s mode, or editing a note, does not clear it.
+- A nested note inside a note that already belongs to a project joins that note’s project. Dragging a note onto it, or creating a subpage under it, writes that project onto the nested note, including when the parent only belongs through a page above it. The switcher does not replace that project. Nesting under a note that belongs to none leaves a membership the note already has. A new subpage there follows the switcher. Moving the note back out leaves the project it joined. A page that was already inside the nested note keeps its own project when it has one.
 - The switcher filters Notes, Chat, and Files. It does not list a second file tree.
-- **Project home tab** (`project:projects/<slug>`): emoji, name, description, lists of notes/chats/files in that project, create/import actions, delete project.
+- **Project home tab** (`project:projects/<slug>`): emoji, name, description, lists of notes/chats/files in that project, create/import actions, delete project. Click the description to edit it. Enter saves. Escape cancels. With no description, the line reads “Add a short description…”. A blank description is cleared. Leaving the field saves.
 - **Add to project** on a note, chat, file, or folder sets membership without moving the file. **Remove from project** clears membership. A tag on a folder applies to everything inside it. An item inside a tagged folder can be untagged on its own.
 - In **All**, note and chat rows show a small project label when tagged. In a selected project, the Notes tree filters to matching pages (child pages inherit the root note’s membership).
 - **Delete project**: clears membership on tagged notes, chats, and files, and removes the project folder. Files stay in `files/`. Confirmation says notes, chats, and files are kept.

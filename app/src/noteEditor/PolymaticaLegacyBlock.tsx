@@ -22,8 +22,6 @@ function useVaultNotes(fallback?: WorkspaceFile[]): WorkspaceFile[] {
 }
 
 export type LegacyBlockActions = {
-  onChatWithPaper?: (block: NoteBlock) => void;
-  onSaveClaimFromPaper?: (block: NoteBlock) => void;
   onOpenLinkedFile?: (targetId: string, kind: 'note' | 'chat' | 'file') => void;
   onCreateChildPage?: (title: string) => Promise<string | null>;
   vaultNotes?: WorkspaceFile[];
@@ -135,46 +133,6 @@ export function PolymaticaLegacyBlock({
         </button>
       );
     }
-    case 'paperCard':
-      return (
-        <div className="my-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
-          <LegacyBold>{block.paperTitle || 'Paper'}</LegacyBold>
-          {block.paperAuthors ? (
-            <p className="mt-1 text-zinc-500">{block.paperAuthors}</p>
-          ) : null}
-          {block.paperAbstract ? (
-            <p className="mt-2 text-zinc-600 line-clamp-4">{block.paperAbstract}</p>
-          ) : null}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {actions.onChatWithPaper ? (
-              <button
-                type="button"
-                className="rounded-md bg-zinc-900 px-2 py-1 text-xs text-white"
-                onClick={() => actions.onChatWithPaper?.(block)}
-              >
-                Chat with paper
-              </button>
-            ) : null}
-            {actions.onSaveClaimFromPaper ? (
-              <button
-                type="button"
-                className="rounded-md border border-zinc-300 px-2 py-1 text-xs"
-                onClick={() => actions.onSaveClaimFromPaper?.(block)}
-              >
-                Save claim
-              </button>
-            ) : null}
-          </div>
-          <div
-            className="mt-2 outline-none text-zinc-700"
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={(e) => update({ content: e.currentTarget.textContent || '' })}
-          >
-            {block.content}
-          </div>
-        </div>
-      );
     case 'referencesTable':
       return (
         <div className="my-3">
@@ -277,10 +235,6 @@ function SubpageGlyph({ icon }: { icon: string }) {
     );
   }
   return <FileText className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />;
-}
-
-function LegacyBold({ children }: { children: React.ReactNode }) {
-  return <p className="font-semibold text-zinc-900">{children}</p>;
 }
 
 function LegacyHint({

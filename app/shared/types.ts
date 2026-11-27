@@ -17,7 +17,6 @@ export type BlockType =
   | 'table'
   | 'columnList'
   | 'column'
-  | 'paperCard'
   | 'referencesTable'
   | 'pageLink'
   | 'page';
@@ -31,13 +30,6 @@ export interface NoteBlock {
   checked?: boolean;
   language?: string;
   calloutIcon?: string;
-  paperTitle?: string;
-  paperUrl?: string;
-  paperAuthors?: string;
-  paperYear?: string;
-  paperAbstract?: string;
-  sourceKind?: SourceKind;
-  sourceId?: string;
   records?: ReferenceRecord[];
   linkKind?: 'note' | 'chat' | 'file';
   linkTargetId?: string;
@@ -1465,7 +1457,7 @@ export const INITIAL_FILES: WorkspaceFile[] = [
         id: 'atman-syn',
         type: 'paragraph',
         content:
-          'Advaita does not count many selves and then add them up to one. The Self is one because it is partless consciousness. Bodies, names, and minds are limiting adjuncts (upādhi), like pots that seem to divide one space. Each card below is one claim tied to a source. Use Save claim to References to write that claim into /notes/references.md.',
+          'Advaita does not count many selves and then add them up to one. The Self is one because it is partless consciousness. Bodies, names, and minds are limiting adjuncts (upādhi), like pots that seem to divide one space.',
       },
       {
         id: 'atman-h2',
@@ -1473,62 +1465,89 @@ export const INITIAL_FILES: WorkspaceFile[] = [
         content: 'Claims',
       },
       {
-        id: 'atman-pc-gaudapada',
-        type: 'paperCard',
+        id: 'atman-gaudapada-title',
+        type: 'h3',
+        content: 'Māṇḍūkya Kārikā 3.3–3.6',
+      },
+      {
+        id: 'atman-gaudapada-meta',
+        type: 'paragraph',
+        content: 'Gauḍapāda · c. 6th century CE',
+      },
+      {
+        id: 'atman-gaudapada-url',
+        type: 'paragraph',
+        content:
+          'https://www.wisdomlib.org/hinduism/book/mandukya-upanishad-karika-bhashya/d/doc143676.html',
+      },
+      {
+        id: 'atman-gaudapada-rel',
+        type: 'paragraph',
         content:
           'The Ātman is numerically one. Many jīvas are that one consciousness enclosed by limiting adjuncts, as one space seems many inside many pots. Destroying the pot does not leave a second space behind, and differences of form, function, and name do not divide the Self.',
-        paperTitle: 'Māṇḍūkya Kārikā 3.3–3.6',
-        paperUrl:
-          'https://www.wisdomlib.org/hinduism/book/mandukya-upanishad-karika-bhashya/d/doc143676.html',
-        paperAuthors: 'Gauḍapāda',
-        paperYear: 'c. 6th century CE',
-        paperAbstract:
-          'Though form, function and name are different here and there yet this does not imply any difference in the Ākāśa (which is one). The same is the conclusion with regard to the Jīvas. (Kārikā 3.6)',
-        sourceKind: 'web',
-        sourceId: 'src-atman-gaudapada',
       },
       {
-        id: 'atman-pc-bs',
-        type: 'paperCard',
+        id: 'atman-bs-title',
+        type: 'h3',
+        content: 'Brahma-sūtra-bhāṣya II.3.43',
+      },
+      {
+        id: 'atman-bs-meta',
+        type: 'paragraph',
+        content: 'Śaṅkara · c. 8th century CE',
+      },
+      {
+        id: 'atman-bs-url',
+        type: 'paragraph',
+        content: 'https://www.wisdomlib.org/hinduism/book/brahma-sutras-thibaut/d/doc63940.html',
+      },
+      {
+        id: 'atman-bs-rel',
+        type: 'paragraph',
         content:
           'The Self is not many because it has no parts. Śaṅkara reads the sūtra’s “part” (aṃśa) as a part as it were: a partless reality cannot be split into countable souls. Scriptural difference and scriptural identity are held together by that figure, not by a real plurality of selves.',
-        paperTitle: 'Brahma-sūtra-bhāṣya II.3.43',
-        paperUrl: 'https://www.wisdomlib.org/hinduism/book/brahma-sutras-thibaut/d/doc63940.html',
-        paperAuthors: 'Śaṅkara',
-        paperYear: 'c. 8th century CE',
-        paperAbstract:
-          'By “part” we mean “a part as it were,” since a being not composed of parts cannot have parts in the literal sense.',
-        sourceKind: 'web',
-        sourceId: 'src-atman-bs243',
       },
       {
-        id: 'atman-pc-chu',
-        type: 'paperCard',
+        id: 'atman-chu-title',
+        type: 'h3',
+        content: 'Chāndogya Upaniṣad 6.2.1, with Śaṅkara’s bhāṣya',
+      },
+      {
+        id: 'atman-chu-meta',
+        type: 'paragraph',
+        content: 'Chāndogya Upaniṣad; Śaṅkara (bhāṣya) · c. 7th–6th century BCE',
+      },
+      {
+        id: 'atman-chu-url',
+        type: 'paragraph',
+        content: 'https://www.wisdomlib.org/hinduism/book/chandogya-upanishad-english/d/doc239260.html',
+      },
+      {
+        id: 'atman-chu-rel',
+        type: 'paragraph',
         content:
           'Being is one only, without a second. “One only” (ekam eva) excludes another of the same kind, so there are not many Selves. “Without a second” (advitīyam) excludes a rival of a different kind standing beside it. What looks like many persons is name and form, as many pots are one clay.',
-        paperTitle: 'Chāndogya Upaniṣad 6.2.1, with Śaṅkara’s bhāṣya',
-        paperUrl:
-          'https://www.wisdomlib.org/hinduism/book/chandogya-upanishad-english/d/doc239260.html',
-        paperAuthors: 'Chāndogya Upaniṣad; Śaṅkara (bhāṣya)',
-        paperYear: 'c. 7th–6th century BCE',
-        paperAbstract:
-          'Somya, before this world was manifest there was only existence, one without a second.',
-        sourceKind: 'web',
-        sourceId: 'src-atman-chu621',
       },
       {
-        id: 'atman-pc-bu',
-        type: 'paperCard',
+        id: 'atman-bu-title',
+        type: 'h3',
+        content: 'Bṛhadāraṇyaka Upaniṣad 4.5.15',
+      },
+      {
+        id: 'atman-bu-meta',
+        type: 'paragraph',
+        content: 'Bṛhadāraṇyaka Upaniṣad (Yājñavalkya) · c. 8th–7th century BCE',
+      },
+      {
+        id: 'atman-bu-url',
+        type: 'paragraph',
+        content: 'https://upanishads.org.in/u/brihadaranyaka/p/4.5.15',
+      },
+      {
+        id: 'atman-bu-rel',
+        type: 'paragraph',
         content:
           'A second self could be counted only where duality is real. Where everything has become the Self alone, there is no other to see, hear, or know. The Self is the one knower of all this, and that knower is not itself one member of a crowd of knowers.',
-        paperTitle: 'Bṛhadāraṇyaka Upaniṣad 4.5.15',
-        paperUrl: 'https://upanishads.org.in/u/brihadaranyaka/p/4.5.15',
-        paperAuthors: 'Bṛhadāraṇyaka Upaniṣad (Yājñavalkya)',
-        paperYear: 'c. 8th–7th century BCE',
-        paperAbstract:
-          'When the Self only is all this, how should he see another? How should he know Him by whom he knows all this?',
-        sourceKind: 'web',
-        sourceId: 'src-atman-bu4515',
       },
     ],
   },
@@ -1993,19 +2012,6 @@ export function serializeBlocksToMarkdown(file: WorkspaceFile): string {
           return `---`;
         case 'referencesTable':
           return serializeReferencesToMarkdown(b.records ?? []).trimEnd();
-        case 'paperCard': {
-          const meta = [
-            `title="${(b.paperTitle || '').replace(/"/g, '\\"')}"`,
-            b.paperUrl ? `url="${b.paperUrl}"` : null,
-            b.paperAuthors ? `authors="${b.paperAuthors}"` : null,
-            b.paperYear ? `year="${b.paperYear}"` : null,
-            b.sourceKind ? `kind="${b.sourceKind}"` : null,
-            b.sourceId ? `sourceId="${b.sourceId}"` : null,
-          ]
-            .filter(Boolean)
-            .join(' ');
-          return `::: paperCard ${meta}\n${b.content}\n:::`;
-        }
         default:
           return b.content;
       }

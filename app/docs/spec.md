@@ -28,9 +28,7 @@ Main Features:
 - Notes: 
   - Note explorer: Side bar section to explore workspace files. 
   - Notes are Notion like notes. Implementation with the open source BlockNote library. Notes are `.md` files. 
-  - There are custom note blocks: 
-    1. References: (table component to store citations like Mendeley) compiled from `.bib` to BlockNote component.
-    2. Paper Cards: custom BlockNote component showing {paper citation, notes, chat with paper button, add to bibliography button}
+  - There is a custom note block: References, a table of citations (like Mendeley) compiled from `.bib` to a BlockNote component.
 - Chats: The user can chat with a chatbot. The composer has three modes: Chat, Literature Review, and Polymath. The chats are stored in `.json` files.
 - PDF: A `.pdf` in the workspace opens in a viewer. Highlighted text can be sent to a chat beside the file.
 - Settings: API keys live in `.daedalus/.env` and are entered from Settings (same source of truth). Sidebar layout for the open workspace is stored in `workspace.json`.
@@ -113,7 +111,7 @@ A **project** is a working context inside one workspace, not another workspace. 
 
 - **Switcher state** is saved in `.daedalus/workspace.json` under `projects.active` (folder path or null for **All**) and `projects.order`.
 - Creating a project scaffolds `projects/<slug>/` with `.project.json` (`name`, optional `emoji`, optional `description`). The slug follows the same rules as before.
-- When a project is selected, a new note, chat, file, or folder is tagged to that project. With **All** selected, it stays untagged. That covers notes and chats from the sidebar, shortcuts, New Tab, the first send on home, Add to Chat, Chat with paper, and a subpage under a note that belongs to none; files and folders from New file, New folder, Add file, Add folder, and Add PDF; and notes the model writes, including literature review notes. If **All** is selected, a note written from a chat that already belongs to a project keeps that chat’s project. A later save keeps the tag. Changing a chat’s mode, or editing a note, does not clear it.
+- When a project is selected, a new note, chat, file, or folder is tagged to that project. With **All** selected, it stays untagged. That covers notes and chats from the sidebar, shortcuts, New Tab, the first send on home, Add to Chat, and a subpage under a note that belongs to none; files and folders from New file, New folder, Add file, Add folder, and Add PDF; and notes the model writes, including literature review notes. If **All** is selected, a note written from a chat that already belongs to a project keeps that chat’s project. A later save keeps the tag. Changing a chat’s mode, or editing a note, does not clear it.
 - A nested note inside a note that already belongs to a project joins that note’s project. Dragging a note onto it, or creating a subpage under it, writes that project onto the nested note, including when the parent only belongs through a page above it. The switcher does not replace that project. Nesting under a note that belongs to none leaves a membership the note already has. A new subpage there follows the switcher. Moving the note back out leaves the project it joined. A page that was already inside the nested note keeps its own project when it has one.
 - The switcher filters Notes, Chat, and Files. It does not list a second file tree.
 - **Project home tab** (`project:projects/<slug>`): emoji, name, description, lists of notes/chats/files in that project, create/import actions, delete project. Click the description to edit it. Enter saves. Escape cancels. With no description, the line reads “Add a short description…”. A blank description is cleared. Leaving the field saves.
@@ -222,29 +220,12 @@ Features of Note editor:
   - A paragraph, callout, or code block is as tall as the lines it wraps to. One-line blocks keep the same gap between them. The height is not estimated from a character count.
   - The grip (the six-dot handle) opens the block menu. Delete or Backspace while that menu is open deletes the block. The key is handled even if the grip's focus timeout has not run yet.
   - A right-click on highlighted text opens the editor menu: **Cut** (⌘X), **Copy** (⌘C), and **Add to Chat**. **Add to Chat** adds that passage to the chat already open beside the note. The passage is a chip in the prompt (`title:12-18`), at the caret. The chip’s tooltip is the passage. The file card is what is sent: the note body goes with the message. The same highlight stays in the note after the chat pane opens and takes focus, until the user clicks the note or edits that passage. ⌘Z undoes and ⌘⇧Z redoes edits in the note's own fields. A quote card is used when the highlight comes from the chat itself, not from the note.
-- Custome Blocks:
-  - Paper card blocks: Notes may include `paperCard` blocks. (See "Literature Review — Atman is one" note example in ux playground.)
-    - A paper card keeps Enter inside its own text. The references table is unchanged by those keyboard rules.
-  - Reference table blocks: Notes may includes a `referencesTable` block. (See "references" note example in ux playground).
+- Custom Blocks:
+  - Reference table blocks: Notes may include a `referencesTable` block. (See "references" note example in ux playground).
 
 Note on-disk format:
 - Ordinary prose blocks serialize as Markdown (headings, paragraphs, lists, to-dos, callouts, code fences).
-- A `paperCard` serializes as a fenced `paper` block with YAML front matter and a body for the relation text:
-  ```paper
-  title: Attention Is All You Need
-  authors: Vaswani et al.
-  year: "2017"
-  url: https://arxiv.org/abs/1706.03762
-  sourceId: src-1
-  ---
-  How this paper relates to the question.
-  ```
-  Fields include title, authors, year, url (or DOI-derived URL), abstract when available, and `sourceId`. The note must round-trip through the editor with card actions intact.
 - A `referencesTable` serializes as a Markdown table inside the note.
-
-Paper card actions:
-- **Chat with paper** — opens a new chat whose context is that paper's metadata and abstract (not a PDF).
-- **Save claim** — appends a row to `notes/references.md`.
 
 ### AI chat
 
@@ -258,7 +239,7 @@ The `+` button is **Add**. The menu has two rows, **Note** and **PDF**. Note lis
 
 - **Chat** is a normal thread. When the user asks for a note, the model calls `create_note`. The main process writes that note under `notes/` and the reply shows the same note card as a literature review. The note opens beside the chat. A PDF card on the prompt shows a rose PDF icon, the same mark as a PDF in the sidebar, and sends that whole PDF file to Claude. A workspace PDF named in the prompt, with no card, is still read as text and can be cut off when it is very long. The model copies that source, and translates only into a language the PDF does not already contain. Chat does not edit an existing note.
 - **Polymath** uses the same thread, including `create_note`. The main process prepends a harness: the model is an academic polymath who names the field of each claim, sets claims beside each other (agreement, conflict, assumptions), and offers a higher view only when the comparison supports it. Attached notes and files are the sources. The harness tells the model not to invent citations.
-- **Literature Review** is the state machine below. It does not call `create_note`. In that mode a **Fields** control sits on its own row under the composer. The user picks one or more field and subfield pairs from a fixed academic catalog (philosophy, theology, physics, and the other fields in `shared/literatureFields.ts`), or types a custom pair. The chosen scopes are stored on the chat's literature state. They are appended to the OpenAlex query and named in the prompt that writes each paper card. No scopes means an unscoped search.
+- **Literature Review** is the state machine below. It does not call `create_note`. In that mode a **Fields** control sits on its own row under the composer. The user picks one or more field and subfield pairs from a fixed academic catalog (philosophy, theology, physics, and the other fields in `shared/literatureFields.ts`), or types a custom pair. The chosen scopes are stored on the chat's literature state. They are appended to the OpenAlex query and named in the prompt that writes the relation text for each source. No scopes means an unscoped search.
 
 - Opening a chat always shows the thread, including when `.env` has no API keys. Missing keys must not blank the workstation.
 - The model menu is a short static list. No live "list models" call in v1. Llama / OpenRouter-only rows from the playground do not ship. When at least one provider has a key in `.env`, only those providers appear. When none do, the menu lists every static model so the user can pick which provider they mean. The label still shows the chat's saved model.
@@ -291,7 +272,7 @@ Build a harness with the following flow:
 2. If the user did not attach sources, the assistant replies with suggested sources (from OpenAlex) as a message and waits for approval. There is no Paste URL or DOI field. The OpenAlex query is the question plus the chosen field and subfield names.
 3. The user accepts a subset in a normal message.
 4. The assistant runs the OpenAlex-backed search, then the selected model writes relation text for each approved source. The reply includes text and a Claude-style file card for the new review note.
-5. The review note is a normal note in `notes/`. It opens in the split pane beside the chat. It holds a short overview and one `paperCard` per source.
+5. The review note is a normal note in `notes/`. It opens in the split pane beside the chat. It holds a short overview and, for each source, a heading, the citation, and the relation text.
 
 See worked example in ux-playground: "According to Advaita Vedanta, why is the Atman Self numerically one and not many?".
 
@@ -335,14 +316,14 @@ Dock name: the macOS Dock tile says **Polymatica AI**, including in development.
 | Note editor | [@blocknote/core](https://www.blocknotejs.org/) + React bindings |
 | Chat Markdown | `react-markdown` and `remark-gfm` for assistant replies |
 | PDF | `pdfjs-dist` in the renderer |
-| Custom blocks | `paperCard` (BlockNote custom block); `referencesTable` as an atom/embedded React view with its own Markdown-table serializer |
+| Custom blocks | `referencesTable` as an atom/embedded React view with its own Markdown-table serializer |
 | Layout state | Tabs, split panes, sidebar modules — client state in the renderer (same shapes as the playground) |
 | Entry UI | Welcome screen (`WelcomeScreen` in `LoginScreen.tsx`); project catalog in Electron main |
 
 ### Editor responsibilities
 
 - Re-check playground Enter / Backspace / slash-menu rules against BlockNote defaults; product rules in §1 win when they conflict.
-- Load and save notes through main-process IPC: Markdown on disk ↔ BlockNote document, including `paper` fences and the references Markdown table.
+- Load and save notes through main-process IPC: Markdown on disk ↔ BlockNote document, including the references Markdown table.
 - Block ids live in the editor session. They are not part of the file, so reparsing the same note must not replace the blocks the user is editing.
 - Do not hold long-lived API keys or open file explorer handles in the renderer. Keys may appear only while Settings or the `.env` tab is open, and write back through the bridge.
 
@@ -374,7 +355,7 @@ Dock name: the macOS Dock tile says **Polymatica AI**, including in development.
 1. **Project** — welcome flow; open/remember/forget/close project folders; `ensureProjectScaffold`; macOS folder dialogs; list/create/rename/duplicate/delete notes and chats; watch for external changes; read/write `workspace.json`. Preload runs with `sandbox: false` so the bridge can load shared IPC modules.
 2. **Env / settings** — parse and write `.env`; map Settings UI fields to env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AZURE_OPENAI_*`, `GOOGLE_API_KEY`, `DEEPSEEK_API_KEY`).
 3. **Chat completion** — build provider client from AI SDK + configured key; stream into the requesting chat; persist messages to the chat `.json` file. Anthropic calls use `claude-sonnet-4-6`. Read error parts from the stream and persist that text instead of an empty assistant message. A send may include `rewindBeforeMessageId`: drop that message and everything after it before appending the new user turn. In literature mode, that rewind also resets the session to idle.
-4. **Literature** — query OpenAlex for suggestions and approved-source enrichment; call the selected model to write card relation text; write the review `.md` (overview + `paper` fences); return a file card payload for the chat UI. Field scopes are normalized in `shared/literatureFields.ts` and appended to the search string.
+4. **Literature** — query OpenAlex for suggestions and approved-source enrichment; call the selected model to write relation text for each source; write the review `.md` (overview, then a heading, citation, and relation text per source); return a file card payload for the chat UI. Field scopes are normalized in `shared/literatureFields.ts` and appended to the search string.
 5. **Chat modes** — `electron/polymath.ts` holds the polymath harness. Agent and polymath share the completion path, including `create_note`; literature does not. A PDF card is sent to Claude as the file. A PDF named in the prompt, with no card, is read as text, can be cut off when it is very long, and is added to that prompt. The viewer does not make a page-only card.
 6. **IPC surface** — typed channels for project open/create/pick/close/forget, file create/rename/duplicate/delete, nested project folders, chat send/stream, literature steps, settings/env updates, clipboard read/write for the note menu, and window maximize. Rename and duplicate run in the main process. Duplicate is a byte copy in the same folder; the main process then rewrites a note's front matter `title` and `path`, or a chat's `file` field, so they match the new filename. The renderer never imports Node `fs` or provider SDKs, and it does not use `window.prompt` (Electron does not implement it). The File menu accelerators mirror ⌘N, ⌘⇧N, ⌘T, and ⌘W.
 
@@ -385,11 +366,10 @@ Chat `.json` holds messages, selected model id, `chatMode` (`agent` | `literatur
 ### Note serialization
 
 - BlockNote Markdown export/import for standard blocks.
-- Custom serializer/parser for ```` ```paper ```` fences ↔ `paperCard`.
 - References table ↔ Markdown table rows with the column set in §1.
 
 ### OpenAlex usage
 
 - Search by the user's research question; map results to title, authors, year, DOI/URL, abstract.
 - Suggestions and post-approval enrichment both use OpenAlex.
-- "Chat with paper" context = metadata + abstract from that result. A PDF the user opened as a file is read in the viewer; that viewer does not replace the OpenAlex abstract used by Chat with paper.
+- A PDF the user opened as a file is read in the viewer. That read is separate from the OpenAlex abstract used when a literature review writes a source.

@@ -20,8 +20,6 @@ export type NoteBlockNoteCanvasProps = {
   fileId: string;
   blocks: NoteBlock[];
   onUpdateBlocks: (fileId: string, blocks: NoteBlock[], reason: string) => void;
-  onChatWithPaper?: (block: NoteBlock) => void;
-  onSaveClaimFromPaper?: (block: NoteBlock) => void;
   onOpenLinkedFile?: (targetId: string, kind: 'note' | 'chat' | 'file') => void;
   onCreateChildPage?: (parentFileId: string, title: string) => Promise<string | null>;
   vaultNotes?: WorkspaceFile[];
@@ -89,8 +87,6 @@ export function NoteBlockNoteCanvas({
   fileId,
   blocks,
   onUpdateBlocks,
-  onChatWithPaper,
-  onSaveClaimFromPaper,
   onOpenLinkedFile,
   onCreateChildPage,
   vaultNotes,
@@ -111,22 +107,13 @@ export function NoteBlockNoteCanvas({
 
   useEffect(() => {
     setPolymaticaLegacyActions({
-      onChatWithPaper,
-      onSaveClaimFromPaper,
       onOpenLinkedFile,
       vaultNotes,
       onCreateChildPage: onCreateChildPage
         ? (title) => onCreateChildPage(parentFileId, title)
         : undefined,
     });
-  }, [
-    onChatWithPaper,
-    onSaveClaimFromPaper,
-    onOpenLinkedFile,
-  onCreateChildPage,
-    vaultNotes,
-    parentFileId,
-  ]);
+  }, [onOpenLinkedFile, onCreateChildPage, vaultNotes, parentFileId]);
 
   const editor = useCreateBlockNote(
     {

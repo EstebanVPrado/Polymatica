@@ -1,4 +1,4 @@
-/** Spec-aligned note editor (slash menu, paper cards, references table). Persisted as Markdown via the main process. */
+/** Spec-aligned note editor (slash menu, references table). Persisted as Markdown via the main process. */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { noteBlocksMatch, noteChatDocument, noteSelectionLineRange } from '@shared/markdown';
 import {
@@ -31,7 +31,6 @@ import {
   AlertCircle,
   GripVertical,
   MessageSquare,
-  BookmarkPlus,
   Smile,
   Star,
   Minus,
@@ -80,8 +79,6 @@ interface BlockNoteEditorProps {
   onUpdateBlocks: (fileId: string, blocks: NoteBlock[], reason: string) => void;
   onUpdateTitle: (fileId: string, newTitle: string) => void;
   onUpdateIcon: (fileId: string, icon: string) => void;
-  onChatWithPaper?: (noteFileId: string, block: NoteBlock) => void;
-  onSaveClaimFromPaper?: (noteFileId: string, block: NoteBlock) => void;
   onOpenLinkedFile?: (targetId: string, kind: 'note' | 'chat' | 'file') => void;
   /** Drop the highlighted passage into the chat beside this note. */
   onSendToChat?: (selection: ChatSelectionRef, options?: { newChat?: boolean }) => void;
@@ -935,8 +932,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   onUpdateBlocks,
   onUpdateTitle,
   onUpdateIcon,
-  onChatWithPaper,
-  onSaveClaimFromPaper,
   onOpenLinkedFile,
   onSendToChat,
   onAddNoteToChat,
@@ -1885,7 +1880,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   };
 
   const handleBackspaceAtStart = (block: NoteBlock) => {
-    if (block.type === 'paperCard' || block.type === 'referencesTable') return false;
+    if (block.type === 'referencesTable') return false;
     if (block.type === 'code') {
       if (block.content.length > 0) return false;
       if (flattenBlocks(blocksRef.current).length <= 1) {
@@ -2562,7 +2557,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
 
   function renderBlockList(list: NoteBlock[]) {
     return list.map((block) => {
-                  const activeBlock = block.id === focusedBlockId && block.type !== 'paperCard';
+                  const activeBlock = block.id === focusedBlockId;
                   return (
                     <React.Fragment key={block.id}>
                     <div
@@ -2570,15 +2565,11 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                       data-block-id={block.id}
                       data-block-type={block.type}
                       data-active={activeBlock ? 'true' : undefined}
-                      className={`group relative rounded-lg ${
-                        block.type === 'paperCard'
-                          ? ''
-                          : `${activeBlock ? 'bg-zinc-100/70' : ''} ${hoverLocked ? '' : 'hover:bg-zinc-100/70'} ${
-                              block.color ? BLOCK_COLOR_CLASS[block.color] ?? '' : ''
-                            }`
-                      } ${menu?.blockId === block.id ? 'z-20' : ''} ${
-                        dropBeforeId === block.id ? 'ring-2 ring-indigo-300' : ''
-                      }`}
+                      className={`group relative rounded-lg ${activeBlock ? 'bg-zinc-100/70' : ''} ${
+                        hoverLocked ? '' : 'hover:bg-zinc-100/70'
+                      } ${block.color ? BLOCK_COLOR_CLASS[block.color] ?? '' : ''} ${
+                        menu?.blockId === block.id ? 'z-20' : ''
+                      } ${dropBeforeId === block.id ? 'ring-2 ring-indigo-300' : ''}`}
                       onDragOver={(event) => {
                         if (!dragBlockId || dragBlockId === block.id) return;
                         event.preventDefault();
@@ -2593,7 +2584,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                         setDropBeforeId(null);
                       }}
                     >
-                      {block.type !== 'paperCard' && block.type !== 'referencesTable' && (
+                      {block.type !== 'referencesTable' && (
                       <div className={`${
                         block.id === focusedBlockId
                           ? 'opacity-100'
@@ -3069,68 +3060,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                           </div>
                         )}
 
-                        {block.type === 'paperCard' && (
-                          <article className="rounded-xl border border-zinc-200 bg-gradient-to-br from-zinc-50 to-white p-4 shadow-2xs space-y-3">
-                            <div className="space-y-1">
-                              <div className="text-[10px] font-semibold uppercase tracking-wide text-teal-800/80">
-                                Paper
-                              </div>
-                              <h3 className="text-base font-semibold text-zinc-900 leading-snug">
-                                {block.paperTitle || 'Untitled source'}
-                              </h3>
-                              <p className="text-[11px] text-zinc-500">
-                                {block.paperAuthors || '—'}
-                                {block.paperYear ? ` · ${block.paperYear}` : ''}
-                                {block.paperUrl && block.paperUrl.startsWith('http') ? (
-                                  <>
-                                    {' · '}
-                                    <a
-                                      href={block.paperUrl}
-                                      className="text-indigo-700 hover:underline"
-                                      target="_blank"
-                                      rel="noreferrer"
-                                    >
-                                      Link
-                                    </a>
-                                  </>
-                                ) : null}
-                              </p>
-                            </div>
-                            <NoteField fieldKey={block.id} value={block.content} pin={pinnedChat} resolveField={resolveField}>
-                              <textarea
-                                ref={(el) => {
-                                  inputRefs.current[block.id] = el;
-                                }}
-                                rows={Math.max(3, Math.ceil(block.content.length / 72))}
-                                value={block.content}
-                                onChange={(e) => handleBlockChange(block.id, e.target.value)}
-                                onFocus={() => handleBlockFocus(block.id)}
-                                onBlur={() => handleBlockBlur(block.id)}
-                                placeholder="How this paper relates to your research question…"
-                                className="w-full bg-white/80 text-sm text-zinc-800 leading-relaxed resize-none rounded-lg border border-zinc-200/90 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-teal-500/30"
-                              />
-                            </NoteField>
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() => onChatWithPaper?.(file.id, block)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-xs font-medium text-zinc-800 hover:bg-zinc-50 cursor-pointer"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
-                                Chat with paper
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onSaveClaimFromPaper?.(file.id, block)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-xs font-medium cursor-pointer"
-                              >
-                                <BookmarkPlus className="w-3.5 h-3.5" />
-                                Save claim to References
-                              </button>
-                            </div>
-                          </article>
-                        )}
-
                         {block.type === 'pageLink' && (
                           <button
                             type="button"
@@ -3383,14 +3312,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 caretRequest={bodyCaretRequest}
                 onCaretPlaced={releaseTitleEnterCaret}
                 onUpdateBlocks={onUpdateBlocks}
-                onChatWithPaper={
-                  onChatWithPaper ? (block) => onChatWithPaper(file.id, block) : undefined
-                }
-                onSaveClaimFromPaper={
-                  onSaveClaimFromPaper
-                    ? (block) => onSaveClaimFromPaper(file.id, block)
-                    : undefined
-                }
                 onOpenLinkedFile={onOpenLinkedFile}
                 onCreateChildPage={onCreateChildPage}
                 vaultNotes={vaultNotes}

@@ -115,18 +115,14 @@ export async function buildReviewNote(
   for (const source of sources) {
     const { text: content, usage } = await relationText(question, source, env, scopes)
     if (usage) usageParts.push(usage)
-    blocks.push({
-      id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      type: 'paperCard',
-      content,
-      paperTitle: source.title,
-      paperUrl: source.url,
-      paperAuthors: source.authors,
-      paperYear: source.year,
-      paperAbstract: source.abstract,
-      sourceKind: source.kind,
-      sourceId: source.id,
-    })
+    const stamp = `src-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    blocks.push({ id: `${stamp}-title`, type: 'h3', content: source.title })
+    const byline = [source.authors, source.year].map((part) => part?.trim()).filter(Boolean).join(' · ')
+    if (byline) blocks.push({ id: `${stamp}-meta`, type: 'paragraph', content: byline })
+    if (source.url?.trim()) {
+      blocks.push({ id: `${stamp}-url`, type: 'paragraph', content: source.url.trim() })
+    }
+    if (content.trim()) blocks.push({ id: `${stamp}-rel`, type: 'paragraph', content: content.trim() })
   }
 
   const relPath = path.join(NOTES_FOLDER, title)

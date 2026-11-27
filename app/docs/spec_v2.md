@@ -84,7 +84,7 @@ A project is a property of each note, chat, file, and folder. An item has one pr
 - [x] A new note or chat from the sidebar, a shortcut, New Tab, or the first send on home joins the project selected in the switcher. With **All** selected, it belongs to none.
 - [x] A new file, new folder, added file, added folder, or added PDF does the same.
 - [x] With **All** selected, a note written from a chat that belongs to a project joins that chat’s project. Saving again, changing the chat’s mode, editing the note, or duplicating the note or the chat keeps the membership it already has.
-- [x] A note written from a chat takes that chat’s project when the switcher is a different project. That covers Add to Chat, Chat with paper, and notes the model writes, including literature review notes.
+- [x] A note written from a chat takes that chat’s project when the switcher is a different project. That covers Add to Chat and notes the model writes, including literature review notes.
 - [x] A new subpage under a note that stores a project joins that project.
 - [x] A new subpage under a note that belongs to none, including through any page above it, follows the switcher.
 - [x] A project stored only on a page above the parent does not count. The subpage follows the switcher in that case.
@@ -184,21 +184,19 @@ Note Title and Body:
 - [x] Title and body alignment: When a note is open, the left edge of the title text lines up with the left edge of the body text. The `+` and the drag handle sit to the left of the body, and they do not push the body text to the right of the title.
 - [x] Block controls: When the user hovers a block, on that block, `+` and a drag handle.
 - [x] Active block: When the block holds the caret, on that block, a light gray background, with `+` and the handle visible.
-- [x] Block height: When a paragraph, callout, or code block wraps, on that block, a height equal to the lines it wraps to. One-line blocks keep the same gap. The height is not estimated from a character count.
+- [x] Block height: When a paragraph or code block wraps, on that block, a height equal to the lines it wraps to. One-line blocks keep the same gap. The height is not estimated from a character count.
 - [x] Space below the note: Below the last block, a clickable area filling the space under the note. When the note is scrolled to the end, it stays below the last block.
 - [x] Slash menu: When the slash menu is open, at the caret, commands for Text, headings, lists, to-do, callout, code, numbered list, toggle, quote, divider, subpage, image, bookmark, table, and columns.
 - [x] Selection toolbar: When text in a text block is selected, beside the selection, bold, italic, code, strike, links, Cut, Copy, and **Add to Chat**.
 
 - [x] Table: In the note column, a table whose cell text wraps inside the borders, whose row grows to fit, and whose columns take width from their content.
-- [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row.
-- [x] Subpage link: Inside a block, a subpage hyperlink shows the note’s emoji, then the note’s title. The title is underlined. A note with no emoji shows the page icon. A note with no name shows **New note**.
 
 #### UX:
+--- General: ---
 - [x] New note title: When a new note is created by any means, then the sidebar, the tab, and the breadcrumb show **New note**, the note has no icon, and the title field is empty with the placeholder **New note**.
-
 - [x] Clear back to a draft: When the note has no child pages, and the user clears the title and the body, then the note stays in the sidebar as an unsaved draft.
 
-Note Icon and Cover UX:
+--- Note Icon and Cover UX: ---
 - [x] Store an icon: When the user clicks the "Add icon" button, an icon menu appears and the user can select an icon. The icon is shown on the note and in the sidebar.
 - [x] Add Cover: When a user clicks "Add cover" add gradient preset cover. 
   - [x] If the page has a cover, show the options: "Remove", "Upload Image".
@@ -206,17 +204,17 @@ Note Icon and Cover UX:
     - [x] If the user clicks "Upload Image": open the file picker and place the uploaded image as the cover.
 - [x] Close a blank note: When the title is still **New note** and the body is only empty paragraphs, and the user closes the tab, then the note drops from the sidebar.
 
-Note Title UX:
+--- Note Title UX: ---
 - [x] Rename from the title: When the user presses Enter in the title field, or leaves the title field, then the note is renamed from the typed title.
   - [x] Same names: When the user gives a note the same name as another note, then the name is kept.
 - [x] Enter in the title: When the user presses Enter in the title field, the title text stays. The save does not flash the block highlight or move the caret back to the title. Enter does not insert a line break in the title.
 - [x] Enter moves the caret to the body: When the user presses Enter in the title field, the user caret is navigated to a new block in the first position of block list.
 
-Typing UX in the note editor:
+--- Typing UX in the note editor: ---
 - [x] Markdown shortcuts: When the user types `# `, `## `, `### `, `- `, `1. `, `[] `, `> `, or `` ``` `` at the start of a block, then the block converts.
 - [x] Keep the caret stable: When the user is typing in a block, then the caret stays in that block.
 
-- [ ] ['PARTLY_OPEN'] Use the slash menu:
+- [ ] ['IMPLEMENT'] Use the slash menu:
   - [x] When the user types `/` at the start of a block, or after a space, then the slash menu opens.
   - [x] When the menu is open, and the user types characters after the slash, then those characters filter it.
   - [x] When the user presses the arrow keys, then the highlight moves.
@@ -224,40 +222,58 @@ Typing UX in the note editor:
   - [x] When the user presses Esc, then the menu closes and the typed text stays.
   - [x] Typing inside a code block does not open the menu.
   - [ ] ['IMPLEMENT'] The menu stays closed when `/` is typed in the middle of a word.
-  - [ ] ['IMPLEMENT'] The menu offers callout, toggle, divider, and subpage.
+  - [ ] ['IMPLEMENT'] The menu offers callout, toggle, divider, and subpage. See Custom Blocks.
 
-Blocks:
+--- Custom Block Behaviors: ---
+- [ ] ['IMPLEMENT'] Code block key-stroke behavior:
+  - [ ] When the user presses Enter on an empty code block, then the block turns into text.
+  - [ ] When the user presses Shift+Enter in a code block, then a line break is inserted.
+
+--- Custom Blocks ---
+Custom Blocks are: Callout, toggle, divider, and subpage are custom blocks.
+
+Callout:
+- [x] A callout shows an icon, then the note text. A new callout uses 💡.
+- [x] When a callout wraps, on that block, a height equal to the lines it wraps to. One-line blocks keep the same gap. The height is not estimated from a character count.
+- [ ] ['IMPLEMENT'] Callout block keystroke behavior:
+  - [ ] When the user presses Enter in a callout, then the block continues as a new text block.
+  - [ ] When the user presses Shift+Enter in a callout, then a line break is inserted.
+  - [ ] Backspace to text: When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
+
+Toggle:
+- [ ] ['IMPLEMENT'] A toggle has a chevron and a title. Nested blocks sit under the title.
+  - [ ] The chevron shows or hides the nested blocks. A new toggle starts open.
+  - [ ] Toggle keyboard behavior:
+    - [ ] Enter:
+      - [ ] If the toggle-chevron is expanded and the caret is on the toggle, and if the user presses Enter -> navigate caret to the respective nested block.
+      - [ ] If the toggle-chevron is collapsed and the caret is on the toggle, and if the user presses Enter -> navigate care to next nested block.
+    - [ ] Backspace to text: When the caret is at the start of a toggle, and the user presses Backspace, then the block turns into text.
+
+
+Divider:
+- [ ] ['IMPLEMENT'] A divider is a horizontal line. It holds no text.
+
+Subpage:
+- [ ] ['IMPLEMENT'] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
+- [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row.
+- [x] Subpage link: Inside a block, a subpage hyperlink shows the note’s emoji, then the note’s title. The title is underlined. A note with no emoji shows the page icon. A note with no name shows **New note**.
 - [x] Delete a subpage: When the user deletes the subpage block, then the child note and its children are deleted, including from the sidebar. When the user presses ⌘Z, then the child comes back in the editor and in the sidebar. When the user presses ⌘⇧Z, then the child is deleted again.
-
-- [ ] ['STILL_OPEN'] Insert a line break:
-  - [ ] ['STILL_OPEN'] When the user presses Shift+Enter in a callout, then a line break is inserted.
-  - [ ] ['STILL_OPEN'] When the user presses Shift+Enter in a code block, then a line break is inserted.
-  - [ ] ['STILL_OPEN'] When the user presses Enter on an empty code block, then the block turns into text.
-- [ ] ['STILL_OPEN'] Backspace to text: When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
-- [ ] ['STILL_OPEN'] Split a block:
-  - [ ] ['STILL_OPEN'] When the user presses Enter in a block, then the new block below is highlighted.
-  - [ ] ['STILL_OPEN'] When the user presses Enter in a callout, then the block continues as a new text block.
-- [ ] ['STILL_OPEN'] Open the block menu: When the block menu is open and the user presses Delete or Backspace, then the block is deleted.
-
-- [ ] ['STILL_OPEN'] Open the selection menu: When text is highlighted, and the user right-clicks that text, then the selection menu opens. The menu currently follows the text selection.
-- [ ] ['STILL_OPEN'] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
-- [ ] ['STILL_OPEN'] Open a subpage: When the user clicks the subpage row, then the child opens inline.
-- [ ] ['STILL_OPEN'] Add to Chat: When a chat is already open beside the note, and the user chooses **Add to Chat** on a passage, then the passage is added as a chip in the prompt at the caret. The chip’s tooltip is the passage. The highlight stays in the note after the chat pane takes focus, until the user clicks the note or edits that passage. When the user presses ⌘Z or ⌘⇧Z, then edits undo and redo in the note’s own fields.
-- [ ] ['STILL_OPEN'] Paper card keys: When the caret is in a paper card and the user presses Enter, then the key stays inside that card’s text. The references table is unchanged by those keyboard rules.
-
-Special Blocks:
-- [x] Chat with paper: When the user chooses **Chat with paper** on a paper card, then a new chat opens for that paper.
-
-### Interactions between note tree and editor
-
-UX:
-- [x] Update the tree and the tab: When the user creates, renames, nests, reorders, favorites, duplicates, or deletes a note, then the tree and any open tab update together. The open note’s row is the active row.
 - [x] Open the same subpage: When the user opens a subpage from the tree, then it opens in the editor. When the user opens it from the subpage block, then it opens inline, with a control to open it in a tab.
 - [x] Undo deleting a subpage: When the user deletes a subpage block, then that note is removed from the tree. When the user presses ⌘Z, then it is restored in the editor and in the tree. When the user presses ⌘⇧Z, then it is removed again.
 - [x] Delete a nested note. Note B is a subpage of note A.
   - [x] When the user deletes B from the sidebar, then the subpage block for B is removed from A.
   - [x] When the user deletes the subpage block for B in A, then B is removed from the sidebar, and so is every note nested under B.
   - [x] When the user deletes A, from the sidebar or from anywhere else, then B is deleted too, and so is every note nested under B.
+- [x] Undo and redo of a deleted subpage apply when the caret is not in a text field.
+
+### Interactions between note editor and chat 
+
+- [ ] ['IMPLEMENT'] Add to Chat: When a chat is already open beside the note, and the user chooses **Add to Chat** on a passage, then the passage is added as a chip in the prompt at the caret. The chip’s tooltip is the passage. The highlight stays in the note after the chat pane takes focus, until the user clicks the note or edits that passage. When the user presses ⌘Z or ⌘⇧Z, then edits undo and redo in the note’s own fields.
+
+### Interactions between note tree and editor
+
+UX:
+- [x] Update the tree and the tab: When the user creates, renames, nests, reorders, favorites, duplicates, or deletes a note, then the tree and any open tab update together. The open note’s row is the active row.
 - [x] Drop a note or a chat: When the user drops a sidebar note or chat onto an open note, then a link chip is inserted. When the user drops a note onto a chat, then it attaches as a chip in that composer. Nothing is sent by the drop.
 - [x] Search with a note open: When the user searches, and a note is open, then the tree is filtered and that note stays in the editor.
 
@@ -340,13 +356,10 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 - [x] Front matter holds `title`, `icon`, `updated`, and `path`, and, when set, `cover`, `color`, `order`, and `project`. Block ids live in the editor session and are not written to the file.
 - [x] Choosing an icon writes it to front matter `icon`.
 - [x] Child pages live in a companion folder beside the parent (`notes/Parent.md` → `notes/Parent/Child.md`). Sibling order is `order` in front matter. A subpage created from the note tree and one created from a subpage block are the same child file. `/page` and Turn into → Subpage create that child `.md` in the parent companion folder.
-- [x] A `paperCard` serializes as a fenced `paper` block. YAML fields are title, authors, year, url or DOI-derived URL, abstract when available, and `sourceId`. The body is the relation text. The note round-trips with the card actions intact.
 - [x] A `referencesTable` serializes as a Markdown table in the note.
 - [x] A table parses from and saves as a GFM pipe table.
 - [x] Covers and note images are copied into `.daedalus/assets/`. An image pasted from the clipboard is stored there. The main process serves the bytes back to the editor.
 - [x] **Add to Chat** inserts a chip (`title:12-18`) at the caret in the prompt. The file card is what is sent.
-- [x] **Chat with paper** sends that paper’s metadata and abstract as the chat context. It does not send a PDF.
-- [x] **Save claim** appends a row to `notes/references.md`.
 - [x] The editor is the BlockNote library. The note canvas uses `@blocknote/core`, `@blocknote/react`, and `@blocknote/mantine` with a Polymatica adapter to the on-disk `NoteBlock` model.
 
 ### Note tree
@@ -369,4 +382,3 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 - [x] The save that runs when the user presses Enter in the title field does not remount the editor.
 - [x] When a save runs, or the same Markdown reloads, the caret does not move or drop.
 - [x] With the block menu open, Delete or Backspace deletes the block before the grip’s focus timeout has run.
-- [x] Undo and redo of a deleted subpage apply when the caret is not in a text field.

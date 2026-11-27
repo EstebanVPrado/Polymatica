@@ -206,19 +206,6 @@ function blockToMarkdown(b: NoteBlock, depth = 0): string {
       return '---'
     case 'referencesTable':
       return serializeReferencesToMarkdown(b.records ?? []).trimEnd()
-    case 'paperCard': {
-      const lines = [
-        `title: ${b.paperTitle || ''}`,
-        `authors: ${b.paperAuthors || ''}`,
-        `year: "${b.paperYear || ''}"`,
-        b.paperUrl ? `url: ${b.paperUrl}` : null,
-        b.sourceId ? `sourceId: ${b.sourceId}` : null,
-        b.paperAbstract ? `abstract: ${escapeYaml(b.paperAbstract)}` : null,
-        '---',
-        b.content,
-      ].filter((line): line is string => Boolean(line))
-      return '```paper\n' + lines.join('\n') + '\n```'
-    }
     case 'pageLink':
       return `[[${b.linkKind || 'note'}:${b.linkTargetId || ''}|${b.content}]]`
     case 'page':
@@ -262,11 +249,6 @@ function blockToMarkdown(b: NoteBlock, depth = 0): string {
   }
 }
 
-function escapeYaml(text: string): string {
-  if (text.includes('\n') || text.includes(':')) return JSON.stringify(text)
-  return text
-}
-
 /** True when two block lists are the same note, ignoring ids assigned by a fresh parse. */
 export function noteBlocksMatch(a: NoteBlock[] | undefined, b: NoteBlock[] | undefined): boolean {
   return canonicalNoteBlocks(a) === canonicalNoteBlocks(b)
@@ -292,12 +274,6 @@ function blockHasUserContent(block: NoteBlock): boolean {
     case 'page':
     case 'pageLink':
       return Boolean(block.linkTargetId)
-    case 'paperCard':
-      return Boolean(
-        visibleBlockText(block.paperTitle) ||
-          visibleBlockText(block.content) ||
-          visibleBlockText(block.paperAbstract)
-      )
     case 'referencesTable':
       return (block.records?.length ?? 0) > 0
     case 'table':
@@ -340,7 +316,7 @@ export function parseMarkdownToBlocks(md: string): NoteBlock[] {
 
   for (const part of parts) {
     if (part.kind === 'paper') {
-      blocks.push(parsePaperFence(part.text))
+      blocks.push(...paperFenceToBlocks(part.text))
       continue
     }
     if (part.kind === 'refs-table') {
@@ -393,7 +369,8 @@ function splitCustomFences(body: string): MdPart[] {
   return parts
 }
 
-function parsePaperFence(text: string): NoteBlock {
+/** Older notes stored a source as a ```paper fence. Read it as a heading and paragraphs. */
+function paperFenceToBlocks(text: string): NoteBlock[] {
   const split = text.split('\n---\n')
   const meta = split[0] || ''
   const content = split.slice(1).join('\n---\n').trim()
@@ -403,21 +380,30 @@ function parsePaperFence(text: string): NoteBlock {
     if (idx < 0) continue
     const key = line.slice(0, idx).trim()
     let val = line.slice(idx + 1).trim()
-    if (val.startsWith('"') && val.endsWith('"')) val = val.slice(1, -1)
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1)
+    }
     map[key] = val
   }
-  return {
-    id: nextBlockId(),
-    type: 'paperCard',
-    content,
-    paperTitle: map.title,
-    paperAuthors: map.authors,
-    paperYear: map.year,
-    paperUrl: map.url,
-    paperAbstract: map.abstract,
-    sourceId: map.sourceId,
-    sourceKind: 'web',
+  const blocks: NoteBlock[] = []
+  const title = map.title?.trim()
+  if (title) blocks.push({ id: nextBlockId(), type: 'h3', content: title })
+  const byline = [map.authors, map.year].map((part) => part?.trim()).filter(Boolean).join(' · ')
+  if (byline) blocks.push({ id: nextBlockId(), type: 'paragraph', content: byline })
+  const url = map.url?.trim()
+  if (url) blocks.push({ id: nextBlockId(), type: 'paragraph', content: url })
+  const abstract = map.abstract?.trim()
+  if (abstract && abstract !== content) {
+    blocks.push({ id: nextBlockId(), type: 'paragraph', content: abstract })
   }
+  if (content) blocks.push({ id: nextBlockId(), type: 'paragraph', content })
+  if (blocks.length === 0) {
+    blocks.push({ id: nextBlockId(), type: 'paragraph', content: text.trim() })
+  }
+  return blocks
 }
 
 function parseReferencesTable(md: string): ReferenceRecord[] {

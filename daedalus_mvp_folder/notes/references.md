@@ -6,7 +6,7 @@ updated: "Today"
 
 # References
 
-Saved claims from paper cards appear in the table below.
+Claims saved from literature reviews appear in the table below.
 
 | claim | paper_title | authors | year | url | doi | venue | quote | tags | lit_review_note_id | created_at |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

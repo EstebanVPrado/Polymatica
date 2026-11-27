@@ -26,7 +26,6 @@ import {
   REFS_FOLDER,
   WORKSTATION_LAUNCHER,
   NoteBlock,
-  ReferenceRecord,
   SourceChip,
   normalizeSidebarConfig,
   parseWorkspaceMetadata,
@@ -3340,75 +3339,6 @@ export function App() {
     }
   };
 
-  const handleSaveClaimFromPaper = async (noteFileId: string, block: NoteBlock) => {
-    if (!window.daedalus) return;
-    const defaultClaim = block.content.slice(0, 280);
-    const claim =
-      window.prompt('Save claim to References', defaultClaim) ?? defaultClaim;
-    if (!claim.trim()) return;
-    const row: ReferenceRecord = {
-      id: `ref-${Date.now()}`,
-      claim: claim.trim(),
-      paper_title: block.paperTitle || 'Untitled',
-      authors: block.paperAuthors || '',
-      year: block.paperYear || '',
-      url: block.paperUrl?.startsWith('http') ? block.paperUrl : '',
-      quote: block.paperAbstract,
-      tags: ['literature-review'],
-      lit_review_note_id: noteFileId,
-      created_at: new Date().toISOString().slice(0, 10),
-    };
-    const next = (await window.daedalus.saveClaim(row, noteFileId)) as WorkspaceFile[];
-    adoptDiskFilesRef.current(next);
-    const references = next.find((f) => f.name === 'references.md');
-    if (references) setLayout((prev) => openFileInLayout(prev, references.id));
-  };
-
-  const handleChatWithPaper = async (noteFileId: string, block: NoteBlock) => {
-    if (!window.daedalus) return;
-    const title = `Chat — ${(block.paperTitle || 'Paper').slice(0, 42)}.json`;
-    const project = activeLibraryProject();
-    const created = (await window.daedalus.createFile(
-      'chat',
-      title,
-      CHATS_FOLDER,
-      project
-    )) as WorkspaceFile;
-    const context = [
-      `Title: ${block.paperTitle}`,
-      `Authors: ${block.paperAuthors}`,
-      `Year: ${block.paperYear}`,
-      `URL: ${block.paperUrl}`,
-      `Abstract: ${block.paperAbstract || 'N/A'}`,
-    ].join('\n');
-    await window.daedalus.writeChat(created.id, {
-      schema: 'daedalus.chat.v1',
-      file: title,
-      selectedModel: availableModels[0]?.id || DEFAULT_MODEL_ID,
-      chatMode: 'agent',
-      messages: [
-        {
-          id: `sys-${Date.now()}`,
-          role: 'system',
-          content: context,
-          timestamp: 'Just now',
-        },
-        {
-          id: `u-${Date.now()}`,
-          role: 'user',
-          content: `Discuss how "${block.paperTitle}" relates to the literature note.`,
-          timestamp: 'Just now',
-          contextRefs: [noteFileId],
-        },
-      ],
-      ...(project ? { project } : {}),
-    });
-    const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
-    adoptDiskFilesRef.current(next);
-    const fresh = next.find((f) => f.id === created.id) ?? created;
-    setLayout((prev) => openFileInLayout(prev, fresh.id));
-  };
-
   const handleChangeModel = (chatFileId: string, modelId: string) => {
     if (chatFileId === HOME_CHAT_ID) {
       setHomeModelId(modelId);
@@ -3635,8 +3565,6 @@ export function App() {
           onUpdateBlocks={handleUpdateBlocks}
           onUpdateTitle={handleUpdateTitle}
           onUpdateIcon={handleUpdateIcon}
-          onChatWithPaper={handleChatWithPaper}
-          onSaveClaimFromPaper={handleSaveClaimFromPaper}
           onOpenLinkedFile={(targetId) => handleOpenFile(targetId)}
           onSendToChat={(text, options) => handleSendSelectionToChat(paneFile, text, options)}
           onAddNoteToChat={(payload) => handleAddNoteToChat(paneFile, payload)}

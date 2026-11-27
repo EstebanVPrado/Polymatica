@@ -786,13 +786,15 @@ export interface AccountWorkspace {
   guest?: boolean;
 }
 
-export const DEFAULT_SIDEBAR_MODULE_ORDER = ['notes', 'chat', 'files'] as const;
+export const DEFAULT_SIDEBAR_MODULE_ORDER = ['favorites', 'notes', 'chat', 'files'] as const;
 
 export type SidebarModuleId = (typeof DEFAULT_SIDEBAR_MODULE_ORDER)[number];
 
 /** Sidebar layout stored in `.daedalus/workspace.json`. */
 export interface SidebarConfig {
   moduleOrder: SidebarModuleId[];
+  /** Workspace-relative paths of favorite notes, chats, files, and folders. */
+  favorites?: string[];
 }
 
 export interface NotesUiConfig {
@@ -884,6 +886,14 @@ export function mergeModuleOrder(stored: SidebarModuleId[]): SidebarModuleId[] {
   return result;
 }
 
+function readFavoritePaths(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const paths = value
+    .filter((item): item is string => typeof item === 'string' && isSafeWorkspaceRelative(item))
+    .slice(0, 500);
+  return paths.filter((item, index) => paths.indexOf(item) === index);
+}
+
 export function defaultSidebarConfig(): SidebarConfig {
   return {
     moduleOrder: [...DEFAULT_SIDEBAR_MODULE_ORDER],
@@ -898,12 +908,45 @@ export function normalizeSidebarConfig(value: unknown): SidebarConfig {
     ? record.moduleOrder.filter(isSidebarModuleId)
     : [];
   const moduleOrder = mergeModuleOrder(parsed);
+  const favorites = readFavoritePaths(record.favorites);
   return {
     moduleOrder:
       moduleOrder.length === DEFAULT_SIDEBAR_MODULE_ORDER.length
         ? moduleOrder
         : [...DEFAULT_SIDEBAR_MODULE_ORDER],
+    ...(favorites !== undefined ? { favorites } : {}),
   };
+}
+
+/**
+ * Favorite paths for the sidebar module.
+ * Note paths already stored under `notes.favorites` stay favorite notes.
+ */
+export function sidebarFavoritePaths(
+  metadata: Pick<WorkspaceMetadata, 'sidebar' | 'notes'>
+): string[] {
+  const stored = metadata.sidebar?.favorites;
+  const legacy = metadata.notes?.favorites ?? [];
+  const paths = stored ? [...stored] : [];
+  for (const rel of legacy) {
+    if (!paths.includes(rel)) paths.push(rel);
+  }
+  return paths;
+}
+
+/** Rewrite a favorite path when a note, chat, file, or folder is renamed or moved. */
+export function rewriteFavoriteRel(rel: string, fromRel: string, toRel: string): string {
+  if (!fromRel || fromRel === toRel) return rel;
+  if (rel === fromRel) return toRel;
+  if (rel.startsWith(`${fromRel}/`)) return `${toRel}${rel.slice(fromRel.length)}`;
+  if (fromRel.toLowerCase().endsWith('.md')) {
+    const fromDir = fromRel.slice(0, -3);
+    const toDir = toRel.toLowerCase().endsWith('.md') ? toRel.slice(0, -3) : toRel;
+    if (rel === fromDir || rel.startsWith(`${fromDir}/`)) {
+      return `${toDir}${rel.slice(fromDir.length)}`;
+    }
+  }
+  return rel;
 }
 
 export function sidebarConfigOf(metadata: WorkspaceMetadata): SidebarConfig {

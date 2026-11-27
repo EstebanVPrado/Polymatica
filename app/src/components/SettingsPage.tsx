@@ -6,6 +6,12 @@ import {
   subscribeShowConversationCost,
   writeShowConversationCost,
 } from '@shared/conversationCost';
+import {
+  readNewNotePosition,
+  subscribeNewNotePosition,
+  writeNewNotePosition,
+  type NewNotePosition,
+} from '@shared/notePosition';
 import { AnchoredEmojiPicker } from './EmojiPicker';
 
 export interface WorkspaceSettings {
@@ -52,6 +58,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [revealedKeyId, setRevealedKeyId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState(workspaceName);
   const [showChatCost, setShowChatCost] = useState(readShowConversationCost);
+  const [notePosition, setNotePosition] = useState<NewNotePosition>(readNewNotePosition);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const emojiAnchorRef = useRef<HTMLButtonElement>(null);
   const nameDraftRef = useRef(nameDraft);
@@ -67,6 +74,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }, [workspaceName]);
 
   useEffect(() => subscribeShowConversationCost(setShowChatCost), []);
+  useEffect(() => subscribeNewNotePosition(setNotePosition), []);
 
   const commitName = () => {
     const trimmed = nameDraftRef.current.trim();
@@ -243,6 +251,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               }`}
                             />
                           </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-zinc-200 py-3">
+                        <div className="min-w-0 flex-1 basis-52">
+                          <div className="text-sm text-zinc-900">New note position</div>
+                          <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
+                            Where a new note is inserted among its siblings. Remembered on this machine.
+                          </p>
+                        </div>
+                        <div className="flex w-full items-center @2xl:w-96 @2xl:shrink-0">
+                          <div
+                            role="radiogroup"
+                            aria-label="New note position"
+                            className="inline-flex rounded-md border border-zinc-200 bg-zinc-50 p-0.5"
+                          >
+                            {(['top', 'bottom'] as const).map((value) => (
+                              <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={notePosition === value}
+                                onClick={() => writeNewNotePosition(value)}
+                                className={`cursor-pointer rounded px-2.5 py-1 text-xs ${
+                                  notePosition === value
+                                    ? 'bg-white font-medium text-zinc-900 shadow-sm'
+                                    : 'text-zinc-500 hover:text-zinc-800'
+                                }`}
+                              >
+                                {value === 'top' ? 'Top' : 'Bottom'}
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       </div>
                     </div>

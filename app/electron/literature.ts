@@ -84,7 +84,8 @@ export async function buildReviewNote(
   sources: LiteratureSource[],
   envPath: string,
   scopes: LiteratureScope[] = [],
-  project?: string
+  project?: string,
+  insertOrder?: (folder: string, name: string) => number
 ): Promise<{ relPath: string; title: string; blocks: NoteBlock[]; relationUsage?: ChatMessageUsage }> {
   const env = readEnvFile(envPath)
   const shortQ = question.length > 48 ? `${question.slice(0, 45)}…` : question
@@ -140,6 +141,7 @@ export async function buildReviewNote(
     updatedAt: 'Just now',
     localPath: abs,
     project: project?.trim() || undefined,
+    ...(insertOrder ? { order: insertOrder(NOTES_FOLDER, title) } : {}),
     blocks,
   }
   fs.mkdirSync(path.dirname(abs), { recursive: true })

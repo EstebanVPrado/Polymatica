@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useCreateBlockNote, useEditorChange } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import '@blocknote/mantine/style.css';
@@ -10,6 +10,7 @@ import {
   noteBlocksToPartialBlocks,
   partialBlocksToNoteBlocks,
 } from './noteBlockAdapter';
+import { VaultNotesProvider } from './PolymaticaLegacyBlock';
 import {
   polymaticaBlockNoteSchema,
   setPolymaticaLegacyActions,
@@ -25,7 +26,50 @@ export type NoteBlockNoteCanvasProps = {
   onCreateChildPage?: (parentFileId: string, title: string) => Promise<string | null>;
   vaultNotes?: WorkspaceFile[];
   parentFileId: string;
+  /** Set when Enter in the title should move the caret. The value is the block to prefer. */
+  caretBlockId?: string | null;
+  /** Increments on each Enter in the title so a repeated press places the caret again. */
+  caretRequest?: number;
+  /** The caret is in the body. The title can stop holding this request. */
+  onCaretPlaced?: () => void;
 };
+
+type CaretEditor = {
+  focus: () => void;
+  prosemirrorView: { dom: Element; focus: () => void; hasFocus: () => boolean } | null | undefined;
+  setTextCursorPosition: (blockId: string, placement?: 'start' | 'end') => void;
+  getTextCursorPosition: () => { block: { id: string } };
+  forEachBlock: (callback: (block: { id: string }) => boolean) => void;
+};
+
+/** Put a text caret at the start of `preferredId`, or the first block that can hold one. */
+function placeCaretAtBlockStart(editor: CaretEditor, preferredId: string | null): boolean {
+  const view = editor.prosemirrorView;
+  if (!view) return false;
+  const ids: string[] = [];
+  if (preferredId && preferredId !== 'body') ids.push(preferredId);
+  editor.forEachBlock((block) => {
+    ids.push(block.id);
+    return true;
+  });
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    try {
+      editor.setTextCursorPosition(id, 'start');
+      if (editor.getTextCursorPosition().block.id !== id) continue;
+    } catch {
+      continue;
+    }
+    editor.focus();
+    if (!view.hasFocus() && view.dom instanceof HTMLElement) {
+      view.dom.focus({ preventScroll: true });
+    }
+    return view.hasFocus();
+  }
+  return false;
+}
 
 async function resolveAssetUrl(url: string): Promise<string> {
   if (!url || url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:')) {
@@ -51,10 +95,17 @@ export function NoteBlockNoteCanvas({
   onCreateChildPage,
   vaultNotes,
   parentFileId,
+  caretBlockId = null,
+  caretRequest = 0,
+  onCaretPlaced,
 }: NoteBlockNoteCanvasProps) {
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
   const syncingRef = useRef(false);
+  const placedCaretRef = useRef<string | null>(null);
+  const preserveCaretOnceRef = useRef(false);
+  const onCaretPlacedRef = useRef(onCaretPlaced);
+  onCaretPlacedRef.current = onCaretPlaced;
 
   const initialContent = useMemo(() => noteBlocksToPartialBlocks(blocks), [fileId]);
 
@@ -93,13 +144,56 @@ export function NoteBlockNoteCanvas({
     [fileId]
   );
 
-  useEffect(() => {
+  const caretEditorRef = useRef(editor);
+  if (caretEditorRef.current !== editor) {
+    caretEditorRef.current = editor;
+    placedCaretRef.current = null;
+  }
+
+  useLayoutEffect(() => {
     const fromEditor = partialBlocksToNoteBlocks(editor.document as import('./noteBlockAdapter').BnPartialBlock[]);
-    if (noteBlocksMatch(blocks, fromEditor)) return;
-    syncingRef.current = true;
-    editor.replaceBlocks(editor.document, noteBlocksToPartialBlocks(blocks));
-    syncingRef.current = false;
-  }, [blocks, editor]);
+    const skipSync = preserveCaretOnceRef.current;
+    if (skipSync) preserveCaretOnceRef.current = false;
+    if (!skipSync && !noteBlocksMatch(blocks, fromEditor)) {
+      syncingRef.current = true;
+      editor.replaceBlocks(editor.document, noteBlocksToPartialBlocks(blocks));
+      syncingRef.current = false;
+    }
+    if (!caretBlockId) {
+      placedCaretRef.current = null;
+      return;
+    }
+    const request = String(caretRequest);
+    if (placedCaretRef.current === request) return;
+
+    let cancelled = false;
+    let frames = 0;
+    const attempt = (settle: boolean) => {
+      if (cancelled || placedCaretRef.current === request) return;
+      const focused = placeCaretAtBlockStart(editor, caretBlockId);
+      if (!settle) return;
+      if (!focused && frames < 10) return;
+      placedCaretRef.current = request;
+      preserveCaretOnceRef.current = true;
+      onCaretPlacedRef.current?.();
+    };
+    // Focusing during this layout pass loses to the title field, which still owns
+    // the Enter key. Place the caret now, then again after paint when it can stick.
+    attempt(false);
+    let raf = 0;
+    const tick = () => {
+      if (cancelled || placedCaretRef.current === request) return;
+      frames += 1;
+      attempt(true);
+      if (placedCaretRef.current === request || frames >= 10) return;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [blocks, editor, caretBlockId, caretRequest]);
 
   useEditorChange(() => {
     if (syncingRef.current) return;
@@ -116,7 +210,9 @@ export function NoteBlockNoteCanvas({
       data-polymatica-blocknote="true"
       className="polymatica-blocknote bn-mantine bn-default-colors note-blocknote-canvas"
     >
-      <BlockNoteView editor={editor} theme="light" sideMenu={true} formattingToolbar={true} slashMenu={true} />
+      <VaultNotesProvider notes={vaultNotes ?? []}>
+        <BlockNoteView editor={editor} theme="light" sideMenu={true} formattingToolbar={true} slashMenu={true} />
+      </VaultNotesProvider>
     </div>
   );
 }

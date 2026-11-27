@@ -1,7 +1,25 @@
 import React from 'react';
 import type { NoteBlock, WorkspaceFile } from '@shared/types';
+import { isGeneratedNoteTitle, noteDisplayTitle } from '@shared/notePages';
 import { ReferencesTable } from '../components/ReferencesTable';
 import { Minus, ChevronRight, FileText, ExternalLink } from 'lucide-react';
+
+const VaultNotesContext = React.createContext<WorkspaceFile[] | null>(null);
+
+/** Live notes for subpage links, so the emoji and title follow the note. */
+export function VaultNotesProvider({
+  notes,
+  children,
+}: {
+  notes: WorkspaceFile[];
+  children: React.ReactNode;
+}) {
+  return <VaultNotesContext.Provider value={notes}>{children}</VaultNotesContext.Provider>;
+}
+
+function useVaultNotes(fallback?: WorkspaceFile[]): WorkspaceFile[] {
+  return React.useContext(VaultNotesContext) ?? fallback ?? [];
+}
 
 export type LegacyBlockActions = {
   onChatWithPaper?: (block: NoteBlock) => void;
@@ -32,6 +50,7 @@ export function PolymaticaLegacyBlock({
   actions: LegacyBlockActions;
 }) {
   const block = parsePayload(payload);
+  const vaultNotes = useVaultNotes(actions.vaultNotes);
   if (!block) return null;
 
   const update = (patch: Partial<NoteBlock>) => {
@@ -97,17 +116,19 @@ export function PolymaticaLegacyBlock({
     case 'page':
     case 'pageLink': {
       const target = block.linkTargetId;
-      const title = block.content || 'Untitled';
+      const kind = block.type === 'pageLink' ? block.linkKind || 'note' : 'note';
+      const open = () => {
+        if (target) actions.onOpenLinkedFile?.(target, kind);
+      };
+      if (kind === 'note') {
+        return <SubpageLink block={block} notes={vaultNotes} onOpen={open} />;
+      }
+      const title = block.content || 'Open linked page';
       return (
         <button
           type="button"
           className="my-1 flex w-full items-center gap-2 rounded-md border border-zinc-200 px-3 py-2 text-left text-sm hover:bg-zinc-50"
-          onClick={() => {
-            if (target) {
-              const kind = block.type === 'pageLink' ? block.linkKind || 'note' : 'note';
-              actions.onOpenLinkedFile?.(target, kind);
-            }
-          }}
+          onClick={open}
         >
           <FileText className="h-4 w-4 text-zinc-500" />
           <span>{title}</span>
@@ -195,6 +216,67 @@ export function PolymaticaLegacyBlock({
         </LegacyHint>
       );
   }
+}
+
+function isImageIcon(icon: string): boolean {
+  return /^(https?:|data:image\/)/i.test(icon) || /\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(icon);
+}
+
+function subpageTitle(block: NoteBlock, note: WorkspaceFile | undefined): string {
+  if (note) return noteDisplayTitle(note);
+  const stored = block.content.trim();
+  if (
+    !stored ||
+    isGeneratedNoteTitle(stored) ||
+    stored === 'Untitled' ||
+    stored === 'Untitled subpage' ||
+    stored === 'Open linked page'
+  ) {
+    return 'New note';
+  }
+  return stored;
+}
+
+/** Emoji, or the page icon, then the underlined note title. */
+function SubpageLink({
+  block,
+  notes,
+  onOpen,
+}: {
+  block: NoteBlock;
+  notes: WorkspaceFile[];
+  onOpen: () => void;
+}) {
+  const note = block.linkTargetId
+    ? notes.find((item) => item.id === block.linkTargetId)
+    : undefined;
+  const icon = note?.icon.trim() ?? '';
+  const title = subpageTitle(block, note);
+  return (
+    <button
+      type="button"
+      data-subpage-link=""
+      onClick={onOpen}
+      className="inline-flex max-w-full items-center gap-1.5 rounded-sm text-left text-[16px] leading-[1.5] text-zinc-900 outline-none hover:bg-zinc-100 focus-visible:bg-zinc-100 cursor-pointer"
+    >
+      <SubpageGlyph icon={icon} />
+      <span className="min-w-0 truncate underline">{title}</span>
+    </button>
+  );
+}
+
+function SubpageGlyph({ icon }: { icon: string }) {
+  if (icon && isImageIcon(icon)) {
+    return <img src={icon} alt="" className="h-4 w-4 shrink-0 rounded-[3px] object-contain" />;
+  }
+  if (icon) {
+    return (
+      <span className="shrink-0 text-[16px] leading-none" aria-hidden>
+        {icon}
+      </span>
+    );
+  }
+  return <FileText className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />;
 }
 
 function LegacyBold({ children }: { children: React.ReactNode }) {

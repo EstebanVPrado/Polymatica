@@ -1,4 +1,4 @@
-This document is the specification documentation for the minimal viable product (MVP) of Polymatica AI.
+This document is the requirements specification documentation for the minimal viable product (MVP) of Polymatica AI.
 
 # 1. Product
 The MVP is a product with a small set of functional features, not a product with a lot of half baked features.
@@ -15,14 +15,16 @@ People like myself who do research. Academics, scientists, engineers, investigat
 
 ## 2.2 Main Screen
 
-### 2.2.1 Side Bar
+The main screen consists of two main components a Side Bar and a Canvas
+
+### 2.2.1 Side bar
 
 ### 2.2.2 Canvas
 
 # 3. Product Behavior
 
 ## 3.0 Side Bar
-The sidebar is compact and Notion-like. It holds search, the project switcher, three modules, and a footer. It does not show a logo or the product name.
+The sidebar is compact and Notion-like. It holds search, the project switcher, four modules, and a footer. It does not show a logo or the product name.
 
 General Behavior:
 - [x] Drag the right edge to resize the sidebar. Double-click that edge to reset the width. The open state and width are stored on the workspace session in `.daedalus/workspace.json`.
@@ -34,11 +36,19 @@ Project Switcher:
 - [x] The project switcher sits under the search field. Its behavior is in §3.1.
 
 Side Bar Modules:
-- [x] Three modules: Files, Notes, and Chat.
-- [x] Default order: (`notes`, `chat`, `files`).
-- [x] Drag a section title to reorder the modules. The order is saved under `sidebar.moduleOrder`. 
+- [x] Four modules: Favorites, Notes, Chat, and Files.
+- [x] Default order: (`favorites`, `notes`, `chat`, `files`). A saved order with no Favorites entry gains it in that place.
+- [x] Drag a section title to reorder the modules. The order is saved under `sidebar.moduleOrder`.
 - [x] Each module collapses with a chevron. The chevron keeps a pointer cursor. Which modules are collapsed is stored per workspace.
 - [x] Hovering a chat, note, folder, or file shows a `…` menu. The menu floats over the sidebar so the row below does not cover it.
+
+Favorites:
+- [x] **Favorites** is its own module, in the same style as Notes, Chat, and Files. It is not a heading inside Notes.
+- [x] It lists favorite notes, chats, files, and folders, in one list. A row shows the item’s icon, its label, and a filled star. When **All** is selected and the item belongs to a project, the project name is small type beside the label, as in §3.1.
+- [x] Drag the **Favorites** title to move it among the other modules. The order is saved under `sidebar.moduleOrder`.
+- [x] Clicking a row opens that note, chat, file, or folder.
+- [x] On the `…` menu of a chat, file, or folder, **Add to favorites** or **Remove from favorites** adds that item or takes it out. A note uses those same commands on its `…` menu and on its header star.
+- [x] With a project selected, Favorites lists the favorites in that project. **All** lists every favorite.
 
 Side Bar Footer:
 - [x] The footer has three buttons: a profile button, a send feedback button and a settings button. 
@@ -52,7 +62,7 @@ Side Bar Footer:
 A workspace holds many projects. A project groups the notes, chats, and files that belong to one line of work. Those items stay in the workspace library.
 
 Project Switcher:
-- [x] The switcher is the button under the search field and above Notes, Chat, and Files. It shows the active project. 
+- [x] The switcher is the button under the search field and above the modules. It shows the active project. 
 - [x] The button shows the selected project’s emoji and name. With no project selected it shows ∞ and **All**.
 - [x] Clicking the switcher opens the project menu.
 
@@ -117,9 +127,8 @@ Polymatica has a Note editor.
 ### Side Bar: note tree
 
 #### UI:
-- [x] UI: The note tree shows **Favorites**, then **Notes**, then one row per note. A row shows a chevron, an icon, a label, a project name, a star, `+`, and `…`.
-  - [x] **Favorites** is a heading and the pinned notes at the top of the module. A favorite row shows the icon, the label, the project name, and a filled star.
-  - [x] **Notes** is a heading, in the same style as **Favorites**, above the note rows.
+- [x] The note tree shows one row per note. It has no **Favorites** heading and no **Notes** heading under the module title.
+- [x] A row shows a chevron, an icon, a label, a project name, a star, `+`, and `…`.
   - [x] The chevron sits on a note that has children. It points right when the branch is collapsed and down when it is open. A note with no children leaves that gap empty. A child row is indented under its parent.
   - [x] The icon is the note’s emoji, or a page icon when the note has none.
   - [x] If the note has a name, the label is the note's name. If the note doesn't have a name, the label is "New note".
@@ -132,6 +141,7 @@ Polymatica has a Note editor.
 #### UX:
 - [x] Create a note: In the Notes module, `+` or ⌘N creates a note. The row appears immediately, before the note is saved.
 - [x] Create a subpage: On a note row, hover `+` creates a subpage under that note. The subpage appears at once, before it is saved.
+- [x] New note position: A new note, including a subpage, is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → General. See §3.5.
 - [x] Open a note:
   - [x] Open note by clicking a note row: opens the note editor for that row.
   - [x] In the `…` menu, **Open in new split pane**: opens the note in the split pane.
@@ -143,7 +153,7 @@ Polymatica has a Note editor.
 - [x] Reorder notes: Hold ⌥ (Alt) and drag a note row. The note reorders among its siblings.
 
 - [x] Attach a note to a chat: Drop a note row on a chat. The note attaches as a chip, and nothing is sent.
-  - [x] Drag a favorite: A favorite row uses the same drag as a note, so it can be dropped on a chat.
+  - [x] Drag a favorite: A favorite note row, including one in the Favorites module, uses the same drag as a note, so it can be dropped on a chat.
 - [x] Link a note: Drop a note row on an open note. The drop inserts a link to that note.
 
 - [x] Rename a note: In the rename field, Enter or leaving the field renames the note. A blank name is ignored. `/` and `\` are dropped.
@@ -155,19 +165,23 @@ Polymatica has a Note editor.
 ### Canvas: note editor
 
 #### UI:
+Breadcrumb bar:
+- [x] When a note is open, a bar spans the top of the canvas, above the note column. It stays put when the note scrolls. The breadcrumbs sit on the left. The favorite star and **Edited …** sit on the right.
+- [x] The bar’s background is white, the same as the canvas. Its bottom border is transparent.
+
 - [x] Header corner: When a note is open, at the top right, outside the column, the favorite star and the **Edited …** line together, with **Edited …** immediately to the left of the star.
 - [x] Favorite star: In the note header, a star. Hovering it says “Add to favorites” or “Remove from favorites”. The note header has no **Add to Chat** control.
-- [x] Breadcrumbs: When a note is open, above the title, inside the column, the note’s breadcrumbs.
+- [x] Breadcrumbs: When a note is open, on the left of the header bar with the favorite star, the note’s breadcrumb trail. Each ancestor shows its icon then its name, with `/` between ancestors. After the last ancestor, `/`, then the open note’s icon and title. An ancestor opens that note. The open note’s title follows the title field; with no real title yet, it reads **New note**. A note with no page above it shows only its own icon and title.
 
 Add icon or cover:
 - [x] Add icon button: When a note has no icon and the title is hovered, on top of the title, show an "Add icon" button.
 - [x] Add cover button: When a note has no cover and the title is hovered, on the title, show a "Add cover" button, beside the "Add icon" button.
 
-Title:
+Note Title and Body:
 - [x] Title field: When a note is open, at the top of the note column, a growing field at 40px, bold, with line height 1.2. A long title wraps inside the column.
-
-Note Body / Blocks:
+- [x] Heading and text size: When a note is open, in the body, a heading 1 is 30px, a heading 2 is 24px, and a heading 3 is 20px. Headings are semibold, with line height 1.3. Heading 1 has 1.08em above it, heading 2 has 1.1em, and heading 3 has 1em. A text block is 16px, regular, with line height 1.5.
 - [x] Note body: When a new note opens, under the title, one empty paragraph, with no heading and no starter sentence.
+- [x] Title and body alignment: When a note is open, the left edge of the title text lines up with the left edge of the body text. The `+` and the drag handle sit to the left of the body, and they do not push the body text to the right of the title.
 - [x] Block controls: When the user hovers a block, on that block, `+` and a drag handle.
 - [x] Active block: When the block holds the caret, on that block, a light gray background, with `+` and the handle visible.
 - [x] Block height: When a paragraph, callout, or code block wraps, on that block, a height equal to the lines it wraps to. One-line blocks keep the same gap. The height is not estimated from a character count.
@@ -177,9 +191,11 @@ Note Body / Blocks:
 
 - [x] Table: In the note column, a table whose cell text wraps inside the borders, whose row grows to fit, and whose columns take width from their content.
 - [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row.
+- [x] Subpage link: Inside a block, a subpage hyperlink shows the note’s emoji, then the note’s title. The title is underlined. A note with no emoji shows the page icon. A note with no name shows **New note**.
 
 #### UX:
-- [x] When a new note opens, the field is empty, its placeholder is **New note**, and it has no icon. The tab and the sidebar show **New note**.
+- [x] New note title: When a new note is created by any means, then the sidebar, the tab, and the breadcrumb show **New note**, the note has no icon, and the title field is empty with the placeholder **New note**.
+
 - [x] Clear back to a draft: When the note has no child pages, and the user clears the title and the body, then the note stays in the sidebar as an unsaved draft.
 
 Note Icon and Cover UX:
@@ -193,30 +209,61 @@ Note Icon and Cover UX:
 Note Title UX:
 - [x] Rename from the title: When the user presses Enter in the title field, or leaves the title field, then the note is renamed from the typed title.
   - [x] Same names: When the user gives a note the same name as another note, then the name is kept.
-- [x] Enter in the title: When the user presses Enter in the title field, then one empty paragraph is inserted at the top of the note and the caret is placed there. The title text stays. The save does not flash the block highlight or move the caret back to the title. Enter does not insert a line break in the title.
+- [x] Enter in the title: When the user presses Enter in the title field, the title text stays. The save does not flash the block highlight or move the caret back to the title. Enter does not insert a line break in the title.
+- [x] Enter moves the caret to the body: When the user presses Enter in the title field, the user caret is navigated to a new block in the first position of block list.
 
 Blocks / Note Editing UX:
-- [x] Move the block highlight: When the user presses Enter in a block, then the highlight moves to the new block, including while the pointer is still on the previous block. After the pointer moves, the block under the pointer is highlighted. When the caret leaves the note, then the highlight clears.
-- [x] Click below the note: When the note does not already end on an empty paragraph, and the user clicks the space below the note, then a paragraph is appended and the caret is placed in it. When the note already ends on an empty paragraph, and the user clicks that space, then the caret moves there.
-- [x] Use the slash menu: When the caret is at the start of a block, or after a space, and the user types `/`, then the slash menu opens. Typing inside a code block does not open the menu. When the menu is open, and the user types characters after the slash, then those characters filter it. When the user presses the arrow keys, then the highlight moves. When the user presses Enter or Tab, then the command is applied and the slash query is deleted. When the user presses Esc, then the menu closes and the typed text stays.
+
 - [x] Markdown shortcuts: When the user types `# `, `## `, `### `, `- `, `1. `, `[] `, `> `, or `` ``` `` at the start of a block, then the block converts.
-- [x] Nest a list: When the caret is in a list block, and the user presses Tab or Shift+Tab, then the block nests or unnests, up to five levels. When the user drags the grip, then the block reorders. When the user clicks the grip, then Turn into opens.
-- [x] Format text: When text in a text block is selected, and the user uses the selection toolbar or presses ⌘B, ⌘I, or ⌘K, then bold, italic, code, strike, and links work, beside Cut, Copy, and **Add to Chat**.
-- [x] Open the selection menu: When text is highlighted, and the user right-clicks that text, then the selection menu opens. The menu currently follows the text selection.
-- [x] Edit a table: When the user adds or removes a row or a column, then the table updates.
 - [x] Change image layout: When the user changes an image’s width, alignment, or size, then the image updates.
 - [x] Paste an image: When the user pastes an image from the clipboard, then the image is placed in the note.
-- [x] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
-- [x] Open a subpage: When the user clicks the subpage row, then the child opens inline.
 - [x] Delete a subpage: When the user deletes the subpage block, then the child note and its children are deleted, including from the sidebar. When the user presses ⌘Z, then the child comes back in the editor and in the sidebar. When the user presses ⌘⇧Z, then the child is deleted again.
-- [x] Split a block: When the user presses Enter in a block, then the block splits at the caret and the new block below is highlighted. A heading, paragraph, or callout continues as a new text block. A bullet or to-do continues as the same kind of item. When the user presses Enter on an empty bullet or to-do, then the block turns back into text.
-- [x] Insert a line break: When the user presses Shift+Enter in a paragraph, callout, or code block, then a line break is inserted. When the caret is inside a code block and the user presses Enter, then a newline is inserted. When the user presses Enter on an empty code block, then the block turns into text.
-- [x] Backspace to text: When the caret is at the start of a heading, list, or callout, and the user presses Backspace, then the block turns into text. When the user presses Backspace on an empty text block, then that block is removed. When the caret is at the start of a nested list item and the user presses Backspace, then the item unnests.
 - [x] Keep the caret stable: When the user is typing in a block, then the caret stays in that block.
-- [x] Open the block menu: When the user clicks a block’s grip, then the block menu opens. When that menu is open and the user presses Delete or Backspace, then the block is deleted.
-- [x] Add to Chat: When a chat is already open beside the note, and the user chooses **Add to Chat** on a passage, then the passage is added as a chip in the prompt at the caret. The chip’s tooltip is the passage. The highlight stays in the note after the chat pane takes focus, until the user clicks the note or edits that passage. When the user presses ⌘Z or ⌘⇧Z, then edits undo and redo in the note’s own fields.
-- [x] Paper card keys: When the caret is in a paper card and the user presses Enter, then the key stays inside that card’s text. The references table is unchanged by those keyboard rules.
 - [x] Chat with paper: When the user chooses **Chat with paper** on a paper card, then a new chat opens for that paper.
+
+- [ ] ['PARTLY_OPEN'] Use the slash menu:
+  - [x] When the user types `/` at the start of a block, or after a space, then the slash menu opens.
+  - [x] Typing inside a code block does not open the menu.
+  - [x] When the menu is open, and the user types characters after the slash, then those characters filter it.
+  - [x] When the user presses the arrow keys, then the highlight moves.
+  - [x] When the user presses Enter, then the command is applied and the slash query is deleted.
+  - [x] When the user presses Esc, then the menu closes and the typed text stays.
+  - [ ] ['STILL_OPEN'] The menu stays closed when `/` is typed in the middle of a word.
+  - [ ] ['STILL_OPEN'] When the user presses Tab, then the command is applied and the slash query is deleted.
+  - [ ] ['STILL_OPEN'] The menu offers callout, toggle, divider, subpage, bookmark, and columns.
+- [ ] ['PARTLY_OPEN'] Nest a list:
+  - [x] When the caret is in a list block, and the user presses Tab or Shift+Tab, then the block nests or unnests.
+  - [x] When the user drags the grip, then the block reorders.
+  - [ ] ['STILL_OPEN'] Nesting stops at five levels.
+  - [ ] ['STILL_OPEN'] When the user clicks the grip, then Turn into opens.
+- [ ] ['PARTLY_OPEN'] Insert a line break:
+  - [x] When the user presses Shift+Enter in a paragraph, then a line break is inserted.
+  - [x] When the caret is inside a code block and the user presses Enter, then a newline is inserted.
+  - [ ] ['STILL_OPEN'] When the user presses Shift+Enter in a callout, then a line break is inserted.
+  - [ ] ['STILL_OPEN'] When the user presses Shift+Enter in a code block, then a line break is inserted.
+  - [ ] ['STILL_OPEN'] When the user presses Enter on an empty code block, then the block turns into text.
+- [ ] ['PARTLY_OPEN'] Backspace to text:
+  - [x] When the caret is at the start of a heading or a list, and the user presses Backspace, then the block turns into text.
+  - [x] When the user presses Backspace on an empty text block, then that block is removed.
+  - [ ] ['STILL_OPEN'] When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
+  - [ ] ['STILL_OPEN'] When the caret is at the start of a nested list item and the user presses Backspace, then the item unnests.
+- [ ] ['PARTLY_OPEN'] Split a block:
+  - [x] When the user presses Enter in a heading or a paragraph, then the block splits at the caret and continues as a new text block.
+  - [x] When the user presses Enter in a bullet or a to-do, then the block continues as the same kind of item.
+  - [x] When the user presses Enter on an empty bullet or to-do, then the block turns back into text.
+  - [ ] ['STILL_OPEN'] When the user presses Enter in a block, then the new block below is highlighted.
+  - [ ] ['STILL_OPEN'] When the user presses Enter in a callout, then the block continues as a new text block.
+- [ ] ['PARTLY_OPEN'] Open the block menu:
+  - [x] When the user clicks a block’s grip, then the block menu opens.
+  - [ ] ['STILL_OPEN'] When that menu is open and the user presses Delete or Backspace, then the block is deleted.
+
+- [ ] ['STILL_OPEN'] Format text: When text in a text block is selected, and the user uses the selection toolbar or presses ⌘B, ⌘I, or ⌘K, then bold, italic, code, strike, and links work, beside Cut, Copy, and **Add to Chat**.
+- [ ] ['STILL_OPEN'] Open the selection menu: When text is highlighted, and the user right-clicks that text, then the selection menu opens. The menu currently follows the text selection.
+- [ ] ['STILL_OPEN'] Edit a table: When the user adds or removes a row or a column, then the table updates.
+- [ ] ['STILL_OPEN'] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
+- [ ] ['STILL_OPEN'] Open a subpage: When the user clicks the subpage row, then the child opens inline.
+- [ ] ['STILL_OPEN'] Add to Chat: When a chat is already open beside the note, and the user chooses **Add to Chat** on a passage, then the passage is added as a chip in the prompt at the caret. The chip’s tooltip is the passage. The highlight stays in the note after the chat pane takes focus, until the user clicks the note or edits that passage. When the user presses ⌘Z or ⌘⇧Z, then edits undo and redo in the note’s own fields.
+- [ ] ['STILL_OPEN'] Paper card keys: When the caret is in a paper card and the user presses Enter, then the key stays inside that card’s text. The references table is unchanged by those keyboard rules.
 
 ### Interactions between note tree and editor
 
@@ -224,6 +271,10 @@ UX:
 - [x] Update the tree and the tab: When the user creates, renames, nests, reorders, favorites, duplicates, or deletes a note, then the tree and any open tab update together. The open note’s row is the active row.
 - [x] Open the same subpage: When the user opens a subpage from the tree, then it opens in the editor. When the user opens it from the subpage block, then it opens inline, with a control to open it in a tab.
 - [x] Undo deleting a subpage: When the user deletes a subpage block, then that note is removed from the tree. When the user presses ⌘Z, then it is restored in the editor and in the tree. When the user presses ⌘⇧Z, then it is removed again.
+- [x] Delete a nested note. Note B is a subpage of note A.
+  - [x] When the user deletes B from the sidebar, then the subpage block for B is removed from A.
+  - [x] When the user deletes the subpage block for B in A, then B is removed from the sidebar, and so is every note nested under B.
+  - [x] When the user deletes A, from the sidebar or from anywhere else, then B is deleted too, and so is every note nested under B.
 - [x] Drop a note or a chat: When the user drops a sidebar note or chat onto an open note, then a link chip is inserted. When the user drops a note onto a chat, then it attaches as a chip in that composer. Nothing is sent by the drop.
 - [x] Search with a note open: When the user searches, and a note is open, then the tree is filtered and that note stays in the editor.
 
@@ -244,6 +295,7 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 - [x] **Name** is the name on the sidebar profile button. Enter, leaving the field, or closing the dialog writes the trimmed name onto the active workspace in `.daedalus/workspace.json`. A blank name is ignored and the field returns to the stored name. The first letter is stored as the initial.
 - [x] **Icon** shows the workspace emoji, or that initial when there is no emoji. The button opens the emoji picker. A choice is written at once. **Remove** clears the emoji. **Random** picks one and leaves the picker open. Escape, or a click outside the picker, closes the picker and leaves the dialog open.
 - [x] **Show chat cost** is off until it is turned on. The choice is `polymatica.showConversationCost` in `localStorage` on this machine, not in the workspace. On, a thread that has billing data shows **This chat** with the estimated price and token total, and each assistant reply shows its model, token count, and price. The price is estimated from token counts and published list prices. The time under a reply stays either way.
+- [x] **New note position** is a choice of **Top** or **Bottom**. **Top** is the default. **Top** inserts a new note at the top of its siblings. **Bottom** inserts it at the bottom. The choice is `polymatica.newNotePosition` in `localStorage` on this machine. Missing, or anything other than `bottom`, is **Top**. See §3.2.
 
 ### Models
 
@@ -254,11 +306,11 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 
 ## 3.6 Search
 
-The field at the top of the sidebar filters Notes, Chat, and Files in place. Typing narrows those three lists. The project switcher, the open canvas, and Settings stay as they are.
+The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in place. Typing narrows those four lists. The project switcher, the open canvas, and Settings stay as they are.
 
 ### Field
 
-- [x] ⌘K focuses the field from anywhere in the app. Clicking the field does the same. The query stays until it is cleared. An empty field shows Notes, Chat, and Files as they are, including which rows are collapsed.
+- [x] ⌘K focuses the field from anywhere in the app. Clicking the field does the same. The query stays until it is cleared. An empty field shows the modules as they are, including which rows are collapsed.
 
 ### What it matches
 
@@ -269,7 +321,7 @@ The field at the top of the sidebar filters Notes, Chat, and Files in place. Typ
 ### Notes
 
 - [x] A matching note stays in its place in the tree. A parent stays, and that branch opens, when a child title matches.
-- [x] A note that does not match, and has no matching child, is hidden. Favorites are hidden while a query is set. The open note stays in the editor.
+- [x] A note that does not match, and has no matching child, is hidden. The open note stays in the editor.
 - [x] With nothing to show, Notes says **No notes found**.
 
 ### Chat
@@ -282,6 +334,11 @@ The field at the top of the sidebar filters Notes, Chat, and Files in place. Typ
 - [x] Files lists the files and folders whose name matches. A folder stays when something inside it matches. A folder that does not match, and has nothing inside it that matches, is hidden.
 - [x] A folder opens when its own name does not match and something inside it does.
 - [x] With nothing to show, Files says **No files found**
+
+### Favorites
+
+- [x] Favorites lists the favorite notes, chats, files, and folders whose name matches. One that does not match is hidden.
+- [x] With nothing to show, Favorites says **No favorites found**.
 
 ### Opening a result
 
@@ -316,12 +373,13 @@ The field at the top of the sidebar filters Notes, Chat, and Files in place. Typ
 - [x] When the file still has a generated `New note` name, clearing the title leaves that file name as it is.
 - [x] A subpage is stored when it has a real title or body.
 - [x] Expanded paths are stored under `notes.expanded`.
-- [x] Favorites are stored under `notes.favorites`.
+- [x] Favorites are notes, chats, files, and folders, stored under `sidebar.favorites`. A note path already stored under `notes.favorites` stays a favorite note.
 - [x] Dropping a note row on an open note inserts a `pageLink`.
 - [x] Renaming a note renames the file. The body is not rewritten. The companion folder moves with the file.
 - [x] Notes may share a title. Front matter `title` is the name shown in the sidebar, the tab, and the editor, and it is stored as typed. The file path is unique in that folder. When `{name}.md` is already there, the file is `{name} 2.md`, then `{name} 3.md`. Front matter `path` is that file. The companion folder uses the file name. A link to the note uses the path.
 - [x] Duplicating a note copies it in the same folder as `{name} copy.md`, then `{name} copy 2.md`. The copy keeps the body, icon, blocks, and companion folder. Front matter `title` and `path` match the new file.
 - [x] Deleting a note removes the `.md` file and its companion folder.
+- [x] Deleting a nested note removes its subpage block from the parent file. Deleting a note deletes every note nested under it.
 
 ### Editor
 

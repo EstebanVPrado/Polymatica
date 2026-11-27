@@ -207,6 +207,67 @@
   outline: none;
 }
 
+/* BlockNote indents every block by 54px so the + and drag handle fit beside the text.
+   The note title sits on the column edge, so that gutter pushes the body to the right.
+   Drop the inset: the body text shares the title's left edge, and the handles hang in the column's left padding. */
+.note-blocknote-canvas .bn-editor {
+  padding-inline: 0;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* Heading and text sizes from the Notion page, measured against the 40px title.
+   Cap heights land on 30 / 24 / 20 / 16. Headings use the same line height (1.3)
+   and the space above each line (1.08em, 1.1em, 1em). Text stays 16px at 1.5.
+   --level / --prev-level keep BlockNote's size transition when a block changes type. */
+.note-blocknote-canvas [data-content-type="heading"] {
+  --level: 1.875em;
+  margin-top: 1.08em;
+  margin-bottom: 1px;
+}
+
+.note-blocknote-canvas [data-content-type="heading"][data-level="2"] {
+  --level: 1.5em;
+  margin-top: 1.1em;
+}
+
+.note-blocknote-canvas [data-content-type="heading"][data-level="3"] {
+  --level: 1.25em;
+  margin-top: 1em;
+}
+
+.note-blocknote-canvas [data-prev-level="1"] {
+  --prev-level: 1.875em;
+}
+
+.note-blocknote-canvas [data-prev-level="2"] {
+  --prev-level: 1.5em;
+}
+
+.note-blocknote-canvas [data-prev-level="3"] {
+  --prev-level: 1.25em;
+}
+
+.note-blocknote-canvas .bn-block-outer[data-prev-type="heading"] > .bn-block > .bn-block-content,
+.note-blocknote-canvas .bn-block-outer:not([data-prev-type]) > .bn-block > .bn-block-content[data-content-type="heading"] {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.note-blocknote-canvas .bn-block-content[data-content-type="heading"] :is(h1, h2, h3) {
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.note-blocknote-canvas .bn-block-outer:not([data-prev-type="heading"]) > .bn-block > .bn-block-content[data-content-type="paragraph"] {
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
 .composer-input[data-empty]::before {
   content: attr(data-placeholder);
   color: #71717a;

@@ -1,3 +1,4 @@
+import { noteSiblingRank } from './notePosition'
 import {
   DAEDALUS_FOLDER,
   NOTES_FOLDER,
@@ -95,10 +96,36 @@ export type NoteTreeNode = {
   depth: number
 };
 
-function siblingKey(file: WorkspaceFile): string {
-  const order = file.order
-  const label = noteDisplayTitle(file).toLowerCase()
-  return `${typeof order === 'number' ? String(order).padStart(8, '0') : '99999999'}:${label}`
+function compareNoteSiblings(a: WorkspaceFile, b: WorkspaceFile): number {
+  const rank = noteSiblingRank(a.order) - noteSiblingRank(b.order)
+  if (rank !== 0) return rank
+  return noteDisplayTitle(a).toLowerCase().localeCompare(noteDisplayTitle(b).toLowerCase())
+}
+
+/** Parent path used by the note tree, or '' when the note is a root. */
+function noteParentKey(rel: string, byRel: ReadonlyMap<string, WorkspaceFile>): string {
+  const parent = parentNoteRel(rel)
+  if (parent && byRel.has(parent)) return parent
+  return ''
+}
+
+function sidebarNotes(notes: WorkspaceFile[]): WorkspaceFile[] {
+  return notes.filter(
+    (file) => file.type === 'note' && isSidebarNotePath(file.folder, file.name, new Set())
+  )
+}
+
+/** Notes that share a parent with the note at `folder`/`name`, excluding that note. */
+export function noteSiblings(notes: WorkspaceFile[], folder: string, name: string): WorkspaceFile[] {
+  const rel = relativePathOf({ folder, name })
+  const eligible = sidebarNotes(notes)
+  const byRel = new Map(eligible.map((file) => [noteRelPath(file), file]))
+  const parentKey = noteParentKey(rel, byRel)
+  return eligible.filter((file) => {
+    const fileRel = noteRelPath(file)
+    if (fileRel === rel) return false
+    return noteParentKey(fileRel, byRel) === parentKey
+  })
 }
 
 /** Build a forest of note pages (roots only in the returned array). */
@@ -112,21 +139,15 @@ export function buildNoteForest(
 
   for (const file of eligible) {
     const rel = noteRelPath(file)
-    const parent = parentNoteRel(rel)
-    if (parent && byRel.has(parent)) {
-      const list = childrenOf.get(parent) ?? []
-      list.push(file)
-      childrenOf.set(parent, list)
-      continue
-    }
-    const list = childrenOf.get('') ?? []
+    const key = noteParentKey(rel, byRel)
+    const list = childrenOf.get(key) ?? []
     list.push(file)
-    childrenOf.set('', list)
+    childrenOf.set(key, list)
   }
 
   const build = (file: WorkspaceFile, depth: number): NoteTreeNode => {
     const rel = noteRelPath(file)
-    const kids = [...(childrenOf.get(rel) ?? [])].sort((a, b) => siblingKey(a).localeCompare(siblingKey(b)))
+    const kids = [...(childrenOf.get(rel) ?? [])].sort(compareNoteSiblings)
     return {
       file,
       depth,
@@ -134,7 +155,7 @@ export function buildNoteForest(
     }
   }
 
-  const roots = [...(childrenOf.get('') ?? [])].sort((a, b) => siblingKey(a).localeCompare(siblingKey(b)))
+  const roots = [...(childrenOf.get('') ?? [])].sort(compareNoteSiblings)
   return roots.map((file) => build(file, 0))
 }
 

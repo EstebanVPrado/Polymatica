@@ -904,6 +904,32 @@ function singleLineTitle(value: string): string {
   return value.replace(/\r?\n+/g, ' ');
 }
 
+function isImageIcon(icon: string): boolean {
+  return /^(https?:|data:image\/)/i.test(icon) || /\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(icon);
+}
+
+/** Icon beside a breadcrumb name: the note emoji, an image icon, or a page glyph. */
+function BreadcrumbIcon({ icon }: { icon?: string }) {
+  const value = icon?.trim() ?? '';
+  if (value && isImageIcon(value)) {
+    return (
+      <img
+        src={value}
+        alt=""
+        className="h-4 w-auto max-w-4 shrink-0 rounded-[3px] object-contain"
+      />
+    );
+  }
+  if (value) {
+    return (
+      <span className="shrink-0 text-[16px] leading-none" aria-hidden>
+        {value}
+      </span>
+    );
+  }
+  return <FileText className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />;
+}
+
 export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   file,
   onUpdateBlocks,
@@ -976,28 +1002,38 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const [textMenu, setTextMenu] = useState<TextSelectionMenuState | null>(null);
   const [pinnedChat, setPinnedChat] = useState<PinnedChatSelection | null>(null);
   const [recentIcons, setRecentIcons] = useState<string[]>([]);
-  const [titleFileId, setTitleFileId] = useState(file.id);
   const [titleSourceKey, setTitleSourceKey] = useState(
     () => `${file.id}\0${file.name}\0${file.title ?? ''}`
   );
   const [titleDraft, setTitleDraft] = useState(() => noteEditorTitle(file));
   const incomingTitle = noteEditorTitle(file);
   const titleKey = `${file.id}\0${file.name}\0${file.title ?? ''}`;
+  const titleDraftRef = useRef(titleDraft);
+  // The editor stays mounted when the open note changes, including a new blank
+  // note. Take that note's own title. An untitled note is empty, so the field
+  // shows the "New note" placeholder instead of the previous note's title.
   if (titleSourceKey !== titleKey) {
-    const keepTypedTitle =
-      titleFileId !== file.id &&
-      !file.title?.trim() &&
-      isGeneratedNoteTitle(file.name.replace(/\.md$/i, '')) &&
-      titleDraft.trim().length > 0 &&
-      incomingTitle === '';
-    setTitleFileId(file.id);
     setTitleSourceKey(titleKey);
-    if (!keepTypedTitle) setTitleDraft(incomingTitle);
+    if (titleDraft !== incomingTitle) setTitleDraft(incomingTitle);
+    titleDraftRef.current = incomingTitle;
+  } else {
+    titleDraftRef.current = titleDraft;
   }
   const iconAnchorRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const titleEnterBlockRef = useRef<string | null>(null);
   const titleEnterOriginRef = useRef<string | null>(null);
+  const bodyCaretArmedRef = useRef(false);
+  const titleEnterSeenFileRef = useRef(file.id);
+  if (titleEnterSeenFileRef.current !== file.id) {
+    titleEnterSeenFileRef.current = file.id;
+    if (!titleEnterFocusId) {
+      titleEnterBlockRef.current = null;
+      titleEnterOriginRef.current = null;
+      bodyCaretArmedRef.current = false;
+    }
+  }
+  const [bodyCaretRequest, setBodyCaretRequest] = useState(0);
   const onAutoFocusTitleRef = useRef(onAutoFocusTitle);
   onAutoFocusTitleRef.current = onAutoFocusTitle;
   const menuAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -1024,8 +1060,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   textMenuStateRef.current = textMenu;
   const pinnedChatRef = useRef<PinnedChatSelection | null>(null);
   pinnedChatRef.current = pinnedChat;
-  const titleDraftRef = useRef(titleDraft);
-  titleDraftRef.current = titleDraft;
   addWholeNoteRef.current = () => {
     const send = onAddNoteToChatRef.current;
     if (!send) return;
@@ -2094,7 +2128,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   };
 
   useLayoutEffect(() => {
-    if (!autoFocusTitle || titleEnterBlockRef.current || titleEnterFocusId) return;
+    if (!autoFocusTitle || titleEnterBlockRef.current || titleEnterFocusId || bodyCaretArmedRef.current) return;
     const focusedId = focusedBlockIdRef.current;
     const focusedEl = focusedId ? inputRefs.current[focusedId] : null;
     if (focusedEl && document.activeElement === focusedEl) return;
@@ -2106,26 +2140,30 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     onAutoFocusTitleRef.current?.();
   }, [autoFocusTitle, file.id, titleEnterFocusId]);
 
+  const releaseTitleEnterCaret = () => {
+    const waitingForRename =
+      titleEnterOriginRef.current != null && titleEnterOriginRef.current === file.id;
+    if (waitingForRename) return;
+    titleEnterBlockRef.current = null;
+    titleEnterOriginRef.current = null;
+    bodyCaretArmedRef.current = false;
+    onTitleEnterFocusConsumed?.();
+  };
+
   useLayoutEffect(() => {
     const blockId = titleEnterFocusId || titleEnterBlockRef.current;
     if (!blockId || !blocksRef.current.some((block) => block.id === blockId)) return;
     const el = inputRefs.current[blockId];
-    // The node is missing until this commit. After that, a rename must not focus it again.
-    if (el && document.activeElement !== el) {
-      el.focus({ preventScroll: true });
-      try {
-        el.setSelectionRange(0, 0);
-      } catch {
-        // The field can reject a selection before its value is committed.
-      }
+    // The body is the BlockNote canvas, which has no input for this id.
+    // Leave the request in place so the canvas can place the caret.
+    if (!el || document.activeElement === el) return;
+    el.focus({ preventScroll: true });
+    try {
+      el.setSelectionRange(0, 0);
+    } catch {
+      // The field can reject a selection before its value is committed.
     }
-    const waitingForRename =
-      titleEnterOriginRef.current != null && titleEnterOriginRef.current === file.id;
-    if (!waitingForRename) {
-      titleEnterBlockRef.current = null;
-      titleEnterOriginRef.current = null;
-      onTitleEnterFocusConsumed?.();
-    }
+    releaseTitleEnterCaret();
   }, [titleEnterFocusId, file.id]);
 
   useEffect(() => {
@@ -2448,6 +2486,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       content: '',
     };
     titleEnterBlockRef.current = block.id;
+    bodyCaretArmedRef.current = true;
     const trimmedTitle = titleDraft.replace(/[\\/]/g, '').trim();
     const storedTitle = noteEditorTitle(file);
     const unchanged = trimmedTitle === storedTitle || (!trimmedTitle && !storedTitle);
@@ -2455,10 +2494,12 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     const willRename = !unchanged && nextName !== file.name;
     titleEnterOriginRef.current = willRename ? file.id : null;
     onTitleEnterFocus?.(file.id, block.id);
+    onAutoFocusTitleRef.current?.();
     commitBlocks([block, ...blocksRef.current], 'BlockNote insertBlock at start');
-    // Highlight now. The layout effect places the caret once, before paint.
-    // focusBlock's timeout would focus this node again after the rename.
-    rememberFocusedBlock(block.id, true);
+    setBodyCaretRequest((request) => request + 1);
+    // Leave the title so the rename runs, the same as leaving the field.
+    // The body takes the caret on the next frame.
+    event.currentTarget.blur();
   };
   const menuBlock =
     flattenBlocks(blocks).find((block) => block.id === (turnIntoBlockId ?? focusedBlockId)) ?? null;
@@ -3156,6 +3197,9 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       : 'pointer-events-none opacity-0 group-hover/title:pointer-events-auto group-hover/title:opacity-100'
   }`;
   const showAddCover = !embedded && !file.cover && !!onUpdateCover;
+  const typedTitle = titleDraft.replace(/\s+/g, ' ').trim();
+  const breadcrumbCurrentTitle =
+    typedTitle && !isGeneratedNoteTitle(typedTitle) ? typedTitle : noteDisplayTitle(file);
 
   return (
     <div
@@ -3163,24 +3207,61 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       data-note-editor="true"
       className="relative flex flex-col h-full bg-white text-zinc-900 select-text"
     >
-      {!embedded && (onToggleFavorite || file.updatedAt) && (
-        <div className="relative z-20 flex shrink-0 items-center justify-end gap-1.5 border-b border-zinc-200 px-3 py-1.5">
-          {file.updatedAt ? (
-            <span className="min-w-0 truncate text-[11px] text-zinc-400">Edited {file.updatedAt}</span>
-          ) : null}
-          {onToggleFavorite && (
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              className="inline-flex shrink-0 items-center rounded-md p-1 text-zinc-400 hover:bg-zinc-100 cursor-pointer"
+      {!embedded && (
+        <div className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b border-transparent px-3 py-1.5">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 flex-1 items-center text-sm leading-5 text-zinc-700"
+          >
+            {breadcrumbNotes.map((crumb, index) => (
+              <React.Fragment key={crumb.id}>
+                {index > 0 ? (
+                  <span className="mx-1.5 shrink-0 select-none text-zinc-300" aria-hidden>
+                    /
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => onOpenBreadcrumb?.(crumb.id)}
+                  title={noteDisplayTitle(crumb)}
+                  className="inline-flex min-w-0 max-w-[min(100%,14rem)] items-center gap-1.5 rounded-md py-0.5 hover:bg-zinc-100 cursor-pointer"
+                >
+                  <BreadcrumbIcon icon={crumb.icon} />
+                  <span className="truncate">{noteDisplayTitle(crumb)}</span>
+                </button>
+              </React.Fragment>
+            ))}
+            {breadcrumbNotes.length > 0 ? (
+              <span className="mx-1.5 shrink-0 select-none text-zinc-300" aria-hidden>
+                /
+              </span>
+            ) : null}
+            <span
+              className="inline-flex min-w-0 items-center gap-1.5 truncate font-normal text-zinc-900"
+              aria-current="page"
             >
-              <Star
-                className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-zinc-400'}`}
-              />
-            </button>
-          )}
+              <BreadcrumbIcon icon={file.icon} />
+              <span className="truncate">{breadcrumbCurrentTitle}</span>
+            </span>
+          </nav>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {file.updatedAt ? (
+              <span className="min-w-0 truncate text-[11px] text-zinc-400">Edited {file.updatedAt}</span>
+            ) : null}
+            {onToggleFavorite ? (
+              <button
+                type="button"
+                onClick={onToggleFavorite}
+                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                className="inline-flex shrink-0 items-center rounded-md p-1 text-zinc-400 hover:bg-zinc-100 cursor-pointer"
+              >
+                <Star
+                  className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-zinc-400'}`}
+                />
+              </button>
+            ) : null}
+          </div>
         </div>
       )}
       {/* Editor Body */}
@@ -3211,22 +3292,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         <div className="mx-auto w-full min-w-0 max-w-2xl px-8 pt-7">
               {!embedded && file.cover && (
                 <NoteCoverBanner cover={file.cover} onUpdateCover={onUpdateCover} />
-              )}
-              {!embedded && breadcrumbNotes.length > 0 && (
-                <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                  {breadcrumbNotes.map((crumb, index) => (
-                    <React.Fragment key={crumb.id}>
-                      {index > 0 && <span>/</span>}
-                      <button
-                        type="button"
-                        onClick={() => onOpenBreadcrumb?.(crumb.id)}
-                        className="hover:text-zinc-800 cursor-pointer"
-                      >
-                        {noteDisplayTitle(crumb)}
-                      </button>
-                    </React.Fragment>
-                  ))}
-                </div>
               )}
               {/* Document Header */}
               <div ref={iconAnchorRef} className="group/title relative mb-8">
@@ -3302,7 +3367,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                       setTitleDraft(singleLineTitle(e.target.value));
                       if (pinnedChatRef.current?.fieldKey === 'title') setPinnedChat(null);
                     }}
-                    onBlur={() => commitTitle(titleDraft)}
+                    onBlur={() => commitTitle(titleDraftRef.current)}
                     onKeyDown={handleTitleKeyDown}
                     className="block w-full min-w-0 resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent text-[40px] font-bold leading-[1.2] tracking-tight text-zinc-900 focus:outline-none placeholder:text-zinc-300"
                     placeholder="New note"
@@ -3314,6 +3379,9 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 fileId={file.id}
                 parentFileId={file.id}
                 blocks={blocks}
+                caretBlockId={titleEnterFocusId || titleEnterBlockRef.current}
+                caretRequest={bodyCaretRequest}
+                onCaretPlaced={releaseTitleEnterCaret}
                 onUpdateBlocks={onUpdateBlocks}
                 onChatWithPaper={
                   onChatWithPaper ? (block) => onChatWithPaper(file.id, block) : undefined

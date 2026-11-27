@@ -20,6 +20,7 @@ import type { ChatMessage, ChatQuote, LLMProviderConfig, ReferenceRecord, Worksp
 import { DAEDALUS_FOLDER, NOTES_FOLDER, parseWorkstationState, withClaimOnReferencesNote, createReferencesNote } from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
 import { parseMarkdownToBlocks } from '../shared/markdown'
+import type { NewNotePosition } from '../shared/notePosition'
 
 const isDev = !app.isPackaged && Boolean(process.env.ELECTRON_START_URL)
 const MODE_SWITCH_ACCELERATOR = 'CommandOrControl+Tab'
@@ -624,8 +625,11 @@ function registerIpc() {
           fieldLabel?: string
           subfieldLabel?: string
         }[]
+        newNotePosition?: NewNotePosition
       }
     ) => {
+      const newNotePosition: NewNotePosition =
+        payload.newNotePosition === 'bottom' ? 'bottom' : 'top'
       const chatAbs = projectStore.resolve(payload.chatId)
       const bundle = JSON.parse(fs.readFileSync(chatAbs, 'utf8')) as Record<string, unknown>
       const messages = (bundle.messages as ChatMessage[]) ?? []
@@ -681,7 +685,8 @@ function registerIpc() {
             sources,
             envPath(),
             scopes,
-            projectStore.noteProjectFromChat(chatProject)
+            projectStore.noteProjectFromChat(chatProject),
+            (folder, name) => projectStore.orderForNewNote(folder, name, newNotePosition)
           )
           const files = projectStore.listFiles()
           const noteFile = files.find((f) => f.name === title)
@@ -785,7 +790,7 @@ function registerIpc() {
         readPdfText: async (fileId) => readPdfFile(projectStore.resolve(fileId)),
         readPdfBytes: async (fileId) => fs.readFileSync(projectStore.resolve(fileId)),
         createNote: ({ title, markdown, project }) => {
-          const note = projectStore.createNoteDocument(title, markdown, project)
+          const note = projectStore.createNoteDocument(title, markdown, project, newNotePosition)
           return { id: note.id, name: note.name.replace(/\.md$/i, '') }
         },
         push: ({ chatId, chunk, done, error }) => {

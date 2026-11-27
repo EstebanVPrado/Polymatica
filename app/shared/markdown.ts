@@ -22,7 +22,7 @@ export function parseNoteFrontMatter(md: string): Partial<NoteFrontMatter> {
   const body = match[1]
   const read = (key: string) => body.match(new RegExp(`^${key}:\\s*"?([^"\\n]*)"`, 'm'))?.[1]
   const readNum = (key: string) => {
-    const raw = body.match(new RegExp(`^${key}:\\s*(\\d+)`, 'm'))?.[1]
+    const raw = body.match(new RegExp(`^${key}:\\s*(-?\\d+)`, 'm'))?.[1]
     return raw ? Number(raw) : undefined
   }
   const readQuoted = (key: string) => {

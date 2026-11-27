@@ -73,6 +73,7 @@ const MODULE_META: Record<
   SidebarModule,
   { label: string; icon: React.FC<{ className?: string }> }
 > = {
+  favorites: { label: 'Favorites', icon: Star },
   files: { label: 'Files', icon: Folder },
   notes: { label: 'Notes', icon: FileText },
   chat: { label: 'Chat', icon: MessageSquare },
@@ -93,7 +94,7 @@ export function readLegacySidebarModuleOrder(): SidebarModule[] {
 }
 
 export function defaultCollapsedModules(): Record<SidebarModule, boolean> {
-  return { files: false, notes: false, chat: false };
+  return { favorites: false, files: false, notes: false, chat: false };
 }
 
 /** Previous installs kept section collapse in localStorage. Used until the workspace stores its own. */
@@ -106,6 +107,7 @@ export function readLegacyCollapsedModules(): Record<SidebarModule, boolean> {
     if (!parsed || typeof parsed !== 'object') return fallback;
     const record = parsed as Partial<Record<SidebarModule, boolean>>;
     return {
+      favorites: Boolean(record.favorites),
       files: Boolean(record.files),
       notes: Boolean(record.notes),
       chat: Boolean(record.chat),
@@ -412,9 +414,9 @@ interface FileSidebarProps {
   ) => void | Promise<{ id: string; name: string } | null | void>;
   onImport?: (kind: 'file' | 'folder', parent?: string) => void;
   onLogout?: () => void;
-  notesFavorites?: string[];
+  favorites?: string[];
   notesExpanded?: string[];
-  onToggleNoteFavorite?: (rel: string) => void;
+  onToggleFavorite?: (rel: string) => void;
   onToggleNoteExpanded?: (rel: string) => void;
   onNestNote?: (childId: string, parentId: string | null) => void;
   onNoteReorder?: (childId: string, order: number) => void;
@@ -1285,9 +1287,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   onCreatePlainFile,
   onImport,
   onLogout,
-  notesFavorites = [],
+  favorites = [],
   notesExpanded = [],
-  onToggleNoteFavorite,
+  onToggleFavorite,
   onToggleNoteExpanded,
   onNestNote,
   onNoteReorder,
@@ -1613,6 +1615,66 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         return a.name.localeCompare(b.name);
       });
 
+  const favoriteLabel = (file: WorkspaceFile) => {
+    if (file.type === 'note') return noteDisplayTitle(file);
+    if (file.type === 'chat') return sidebarChatLabel(file);
+    return file.name;
+  };
+
+  const favoriteProjectName = (file: WorkspaceFile) => {
+    if (activeProject !== null || !file.project) return undefined;
+    if (file.type === 'file' || file.type === 'folder') {
+      const parent = files.find((item) => projectPathOf(item) === file.folder);
+      if (parent?.project === file.project) return undefined;
+    }
+    return projectList.find((project) => project.folder === file.project)?.name;
+  };
+
+  const favoriteMatchesProject = (file: WorkspaceFile) => {
+    if (activeProject === null) return true;
+    if (file.type === 'note') return file.project === activeProject;
+    return matchesProjectFilter(file, activeProject, files);
+  };
+
+  const favoriteQuery = searchQuery.trim().toLowerCase();
+  const favoriteSeen = new Set<string>();
+  const favoriteItems = favorites.flatMap((rel) => {
+    if (favoriteSeen.has(rel)) return [];
+    const file = files.find((item) => !isDraftFileId(item.id) && projectPathOf(item) === rel);
+    if (!file) return [];
+    const eligible =
+      (file.type === 'note' && isSidebarNote(file, projectFolders)) ||
+      (file.type === 'chat' && isSidebarChat(file, projectFolders)) ||
+      isProjectEntry(file);
+    if (!eligible || !favoriteMatchesProject(file)) return [];
+    if (favoriteQuery && !favoriteLabel(file).toLowerCase().includes(favoriteQuery)) return [];
+    favoriteSeen.add(rel);
+    return [file];
+  });
+
+  const isFavorited = (file: WorkspaceFile) => favorites.includes(projectPathOf(file));
+
+  const renderFavoriteMenuItem = (file: WorkspaceFile, close: () => void) => {
+    if (!onToggleFavorite) return null;
+    if (file.type !== 'note' && file.type !== 'chat' && file.type !== 'file' && file.type !== 'folder') {
+      return null;
+    }
+    const rel = projectPathOf(file);
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onToggleFavorite(rel);
+          close();
+        }}
+        className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+      >
+        <Star className="w-3 h-3 text-amber-500" />
+        <span>{isFavorited(file) ? 'Remove from favorites' : 'Add to favorites'}</span>
+      </button>
+    );
+  };
+
   const handleAddFolder = (parent = FILES_FOLDER) => {
     if (!onCreateFolder) return;
     const name = nextNewFolderName(files, parent);
@@ -1821,7 +1883,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     const children = isFolder ? entriesIn(pathKey) : [];
 
     return (
-      <div key={entry.id}>
+      <div key={entry.id} data-folder-path={isFolder ? pathKey : undefined}>
         <div
           data-chat-drag-row={isFolder ? undefined : ''}
           role={isFolder ? undefined : 'button'}
@@ -1942,6 +2004,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                   <span>Rename</span>
                 </button>
               )}
+              {renderFavoriteMenuItem(entry, () => setOpenMenuId(null))}
               <ProjectTagActions
                 file={entry}
                 projects={projectList}
@@ -2231,6 +2294,116 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
           }`}
           title="More actions"
+        >
+          <MoreVertical className="w-3 h-3" />
+        </button>
+      </div>
+    );
+  };
+
+  const favoriteGlyph = (file: WorkspaceFile) => {
+    if (file.type === 'chat') {
+      return <MessageSquare className="w-3 h-3 text-indigo-600 shrink-0" />;
+    }
+    if (file.type === 'folder') {
+      return <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />;
+    }
+    if (file.icon) {
+      return (
+        <span className="shrink-0 w-4 text-center text-[15px] leading-none">{file.icon}</span>
+      );
+    }
+    if (file.type !== 'note' && isPdfFile(file)) {
+      return <PdfFileIcon className="w-3 h-3 text-rose-600 shrink-0" />;
+    }
+    return (
+      <FileText
+        className={`${file.type === 'note' ? 'w-3.5 h-3.5' : 'w-3 h-3'} text-zinc-400 shrink-0`}
+      />
+    );
+  };
+
+  const renderFavoriteRow = (file: WorkspaceFile) => {
+    const menuId = `module:${file.id}`;
+    const isActive = file.id === activeFileId;
+    const isMenuOpen = openMenuId === menuId;
+    const isFolder = file.type === 'folder';
+    const label = favoriteLabel(file);
+    const taggedName = favoriteProjectName(file);
+    const drag = isFolder
+      ? {}
+      : itemDragProps({
+          id: file.id,
+          kind: dragKindForFile(file),
+          name: label,
+          icon: file.icon || undefined,
+        });
+
+    return (
+      <div
+        key={file.id}
+        data-favorite-row={file.id}
+        data-chat-drag-row={isFolder ? undefined : ''}
+        className={`group relative flex items-center justify-between h-7 pl-2 pr-1 rounded-md text-[13px] transition ${
+          draggingItemId === file.id ? 'opacity-40' : ''
+        } ${
+          isActive || isMenuOpen
+            ? 'bg-zinc-200/80 text-zinc-900 font-medium'
+            : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
+        }`}
+      >
+        <button
+          type="button"
+          {...drag}
+          onClick={() => {
+            if (isFolder) {
+              const rel = projectPathOf(file);
+              expandModule('files');
+              ensureFolderExpanded(rel);
+              window.setTimeout(() => {
+                document
+                  .querySelector(`[data-folder-path="${CSS.escape(rel)}"]`)
+                  ?.scrollIntoView({ block: 'nearest' });
+              }, 50);
+              return;
+            }
+            onOpenFile(file.id);
+          }}
+          className={`flex items-center gap-1.5 min-w-0 flex-1 text-left ${
+            isFolder ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+          }`}
+        >
+          {favoriteGlyph(file)}
+          <span className="truncate">{label}</span>
+          {taggedName && (
+            <span
+              className="shrink-0 max-w-[72px] truncate text-[10px] font-normal text-zinc-400"
+              title={taggedName}
+            >
+              {taggedName}
+            </span>
+          )}
+        </button>
+        <Star className="w-3 h-3 shrink-0 fill-amber-400 text-amber-400" />
+        <button
+          type="button"
+          data-row-menu
+          aria-label="More actions"
+          title="More actions"
+          onClick={(event) => {
+            event.stopPropagation();
+            if (isMenuOpen) {
+              closeRowMenu();
+              return;
+            }
+            setMenuAnchor(event.currentTarget);
+            setOpenMenuId(menuId);
+          }}
+          className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
+            isMenuOpen
+              ? 'opacity-100 bg-zinc-300/80 text-zinc-900'
+              : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
+          }`}
         >
           <MoreVertical className="w-3 h-3" />
         </button>
@@ -2683,7 +2856,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
-        ) : (
+        ) : moduleId === 'notes' || moduleId === 'chat' ? (
           <span className="relative shrink-0 group/tip">
             <button
               type="button"
@@ -2703,7 +2876,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               {moduleId === 'notes' ? 'New note (⌘N)' : 'New chat (⌘⇧N)'}
             </span>
           </span>
-        )}
+        ) : null}
       </div>
     );
   };
@@ -2939,13 +3112,24 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                   )}
                 </div>
               )}
+              {!collapsedModules[moduleId] && moduleId === 'favorites' && (
+                <div className="mt-0.5 space-y-px pb-1">
+                  {favoriteItems.length > 0 ? (
+                    favoriteItems.map((file) => renderFavoriteRow(file))
+                  ) : (
+                    <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
+                      No favorites found
+                    </div>
+                  )}
+                </div>
+              )}
               {!collapsedModules[moduleId] && moduleId === 'notes' && (
                 <div className="mt-0.5 space-y-px pb-1">
                   {noteFiles.length > 0 ? (
                     <NotesTree
                       notes={noteFiles}
                       projectFolders={projectFolders}
-                      favorites={new Set(notesFavorites)}
+                      favorites={new Set(favorites)}
                       expandedPaths={new Set(notesExpanded)}
                       activeFileId={activeFileId}
                       searchQuery={searchQuery}
@@ -3041,24 +3225,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               <span>Duplicate</span>
             </button>
           )}
-          {moduleMenuFile.type === 'note' && onToggleNoteFavorite && (
-            <button
-              type="button"
-              onClick={() => {
-                onToggleNoteFavorite(noteRelPath(moduleMenuFile));
-                closeRowMenu();
-              }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-            >
-              <Star className="w-3 h-3 text-amber-500" />
-              <span>
-                {notesFavorites.includes(noteRelPath(moduleMenuFile))
-                  ? 'Remove from favorites'
-                  : 'Add to favorites'}
-              </span>
-            </button>
-          )}
-          {moduleMenuFile.type === 'note' && onCopyNotePath && (
+          {renderFavoriteMenuItem(moduleMenuFile, closeRowMenu)}
+          {(moduleMenuFile.type === 'note' ||
+            moduleMenuFile.type === 'file' ||
+            moduleMenuFile.type === 'folder') &&
+            onCopyNotePath && (
             <button
               type="button"
               onClick={() => {

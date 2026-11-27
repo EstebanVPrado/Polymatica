@@ -30,7 +30,9 @@ import {
   SourceChip,
   normalizeSidebarConfig,
   parseWorkspaceMetadata,
+  rewriteFavoriteRel,
   serializeWorkspaceMetadata,
+  sidebarFavoritePaths,
   type WorkspaceMetadata,
   workspaceStoresSidebarOrder,
   PROJECT_MARKER,
@@ -60,13 +62,17 @@ import {
   noteBreadcrumbs,
   noteDisplayTitle,
   noteRelPath,
+  noteSiblings,
   noteStem,
+  parentNoteRel,
 } from '@shared/notePages';
+import { orderForNewSibling, readNewNotePosition } from '@shared/notePosition';
 import {
   FileSidebar,
   defaultCollapsedModules,
   readLegacyCollapsedModules,
   readLegacySidebarModuleOrder,
+  type SidebarModule,
 } from './components/FileSidebar';
 import { ProjectHome } from './components/ProjectHome';
 import { BlockNoteEditor } from './components/BlockNoteEditor';
@@ -222,6 +228,17 @@ function makeDraftNote(
   };
 }
 
+/** Puts a new note at the top or bottom of its siblings. */
+function placeCreatedNote(draft: WorkspaceFile, library: WorkspaceFile[]): WorkspaceFile {
+  return {
+    ...draft,
+    order: orderForNewSibling(
+      noteSiblings(library, draft.folder, draft.name),
+      readNewNotePosition()
+    ),
+  };
+}
+
 function makeDraftChat(
   library: WorkspaceFile[],
   project: string | null,
@@ -340,6 +357,64 @@ function noteTreeIds(library: WorkspaceFile[], rootId: string): string[] {
     if (noteRelPath(file).startsWith(prefix)) ids.push(file.id);
   }
   return ids;
+}
+
+/** Drop subpage cards that point at notes which are being deleted. */
+function stripSubpageBlocks(
+  blocks: NoteBlock[] | undefined,
+  drop: ReadonlySet<string>
+): NoteBlock[] | undefined {
+  if (!blocks || drop.size === 0) return blocks;
+  let changed = false;
+  const next: NoteBlock[] = [];
+  for (const block of blocks) {
+    if (block.type === 'page' && block.linkTargetId && drop.has(block.linkTargetId)) {
+      changed = true;
+      continue;
+    }
+    const children = stripSubpageBlocks(block.children, drop);
+    if (children !== block.children) {
+      changed = true;
+      next.push({ ...block, children });
+    } else {
+      next.push(block);
+    }
+  }
+  return changed ? next : blocks;
+}
+
+function notesWithoutSubpageCards(
+  files: WorkspaceFile[],
+  drop: ReadonlySet<string>,
+  onChanged?: (id: string) => void
+): WorkspaceFile[] {
+  if (drop.size === 0) return files;
+  return files.map((file) => {
+    if (file.type !== 'note' || !file.blocks || drop.has(file.id)) return file;
+    const blocks = stripSubpageBlocks(file.blocks, drop);
+    if (blocks === file.blocks) return file;
+    onChanged?.(file.id);
+    return { ...file, blocks, updatedAt: 'Just now' };
+  });
+}
+
+/** Real notes in a delete set whose parent note is not also being deleted. */
+function realNoteDeleteRoots(library: WorkspaceFile[], doomed: ReadonlySet<string>): string[] {
+  const notes = library.filter(
+    (file) => doomed.has(file.id) && file.type === 'note' && !isDraftFileId(file.id)
+  );
+  const rels = new Set(notes.map((file) => noteRelPath(file)));
+  const roots = notes
+    .filter((file) => {
+      const parent = parentNoteRel(noteRelPath(file));
+      return !parent || !rels.has(parent);
+    })
+    .map((file) => file.id);
+  for (const id of doomed) {
+    if (isDraftFileId(id) || roots.includes(id) || notes.some((file) => file.id === id)) continue;
+    roots.push(id);
+  }
+  return roots;
 }
 
 function draftIdsReferencedBy(library: WorkspaceFile[]): Set<string> {
@@ -844,7 +919,7 @@ function noteBesideChat(
   return active?.type === 'note' ? active.id : undefined;
 }
 
-type SidebarModuleFlags = Record<'files' | 'notes' | 'chat', boolean>;
+type SidebarModuleFlags = Record<SidebarModule, boolean>;
 
 function defaultExpandedFolders(): Record<string, boolean> {
   return {
@@ -873,6 +948,7 @@ function collapsedFromSession(
 ): SidebarModuleFlags {
   const base = saved ? defaultCollapsedModules() : readLegacyCollapsedModules();
   return {
+    favorites: saved?.favorites ?? base.favorites,
     files: saved?.files ?? base.files,
     notes: saved?.notes ?? base.notes,
     chat: saved?.chat ?? base.chat,
@@ -1140,6 +1216,27 @@ export function App() {
     } catch {
       return null;
     }
+  };
+  const rewriteFavorites = (fromRel: string, toRel: string) => {
+    if (!fromRel || fromRel === toRel) return;
+    const meta = readWorkspaceMetadata();
+    if (!meta) return;
+    const map = (rel: string) => rewriteFavoriteRel(rel, fromRel, toRel);
+    const current = sidebarFavoritePaths(meta);
+    const next = current.map(map);
+    const legacy = meta.notes?.favorites ?? [];
+    const noteFavorites = legacy.map(map);
+    const same =
+      next.length === current.length &&
+      next.every((rel, index) => rel === current[index]) &&
+      noteFavorites.length === legacy.length &&
+      noteFavorites.every((rel, index) => rel === legacy[index]);
+    if (same) return;
+    commitWorkspaceMetadata({
+      ...meta,
+      sidebar: normalizeSidebarConfig({ ...meta.sidebar, favorites: next }),
+      notes: { ...meta.notes, favorites: noteFavorites },
+    });
   };
   const updateProjectsConfig = useCallback((patch: Partial<ProjectsUiConfig>) => {
     const current = readWorkspaceMetadata();
@@ -1719,7 +1816,7 @@ export function App() {
     const project = projectFolder === undefined ? activeLibraryProject() : projectFolder;
     const draft =
       type === 'note'
-        ? makeDraftNote(filesRef.current, folder, project)
+        ? placeCreatedNote(makeDraftNote(filesRef.current, folder, project), filesRef.current)
         : makeDraftChat(filesRef.current, project, 'agent');
     openDraftFile(draft, pane);
   };
@@ -1736,7 +1833,10 @@ export function App() {
 
   const handleLauncherNote = async (pane: PaneKey, launcherId: string) => {
     if (!window.daedalus) return;
-    const draft = makeDraftNote(filesRef.current, NOTES_FOLDER, activeLibraryProject());
+    const draft = placeCreatedNote(
+      makeDraftNote(filesRef.current, NOTES_FOLDER, activeLibraryProject()),
+      filesRef.current
+    );
     openDraftFile(draft, pane, launcherId);
   };
 
@@ -2232,6 +2332,25 @@ export function App() {
     }
   };
 
+  /** The note, every note nested under it, and the draft id it was promoted from. */
+  const collectDeletedNoteIds = (library: WorkspaceFile[], rootIds: string[]): Set<string> => {
+    const ids = new Set<string>();
+    const pending = [...rootIds];
+    while (pending.length > 0) {
+      const id = pending.pop();
+      if (!id || ids.has(id)) continue;
+      ids.add(id);
+      for (const treeId of noteTreeIds(library, id)) {
+        if (!ids.has(treeId)) pending.push(treeId);
+      }
+      const real = draftRealId.current.get(id);
+      if (real && !ids.has(real)) pending.push(real);
+      const draft = draftIdForReal(id);
+      if (draft && !ids.has(draft)) pending.push(draft);
+    }
+    return ids;
+  };
+
   /** A removed subpage block deletes that child note, including from the sidebar. */
   const forgetRemovedSubpages = async (parentId: string, linkedIds: string[]) => {
     if (!window.daedalus || linkedIds.length === 0) return;
@@ -2262,6 +2381,13 @@ export function App() {
     for (const id of linkedIds) {
       const real = draftRealId.current.get(id);
       if (real && doomed.has(real)) doomed.add(id);
+    }
+    for (const root of roots) {
+      const saved = subpageTrashRef.current.get(root.file.id);
+      if (!saved) continue;
+      for (const id of doomed) {
+        if (saved.some((file) => file.id === id)) subpageTrashRef.current.set(id, saved);
+      }
     }
 
     commitFiles((prev) => prev.filter((file) => !doomed.has(file.id)));
@@ -2300,11 +2426,14 @@ export function App() {
     if (latest && dropped.size > 0) {
       const disk = latest;
       commitFiles((prev) =>
-        mergeDiskFiles(
-          prev,
-          disk,
-          (fileId) => fileId === parentId || editPending(fileId)
-        ).filter((file) => !dropped.has(file.id))
+        notesWithoutSubpageCards(
+          mergeDiskFiles(
+            prev,
+            disk,
+            (fileId) => fileId === parentId || editPending(fileId)
+          ).filter((file) => !dropped.has(file.id) && !doomed.has(file.id)),
+          doomed
+        )
       );
     }
     for (const id of undone) await materializeSubpage(id);
@@ -2317,10 +2446,27 @@ export function App() {
     if (!existing || existing.type !== 'note') return;
     const removed = removedSubpageIds(existing.blocks, blocks);
     const returned = returnedSubpageIds(existing.blocks, blocks);
-    const updated = { ...existing, blocks, updatedAt: 'Just now' };
+    const doomed = removed.length > 0 ? collectDeletedNoteIds(filesRef.current, removed) : new Set<string>();
+    const nextBlocks = stripSubpageBlocks(blocks, doomed) ?? blocks;
+    const updated = { ...existing, blocks: nextBlocks, updatedAt: 'Just now' };
+    const changedOthers: string[] = [];
     commitFiles((prev) =>
-      prev.map((file) => (file.id === resolved ? { ...file, blocks, updatedAt: 'Just now' } : file))
+      notesWithoutSubpageCards(
+        prev.map((file) => (file.id === resolved ? { ...file, blocks: nextBlocks, updatedAt: 'Just now' } : file)),
+        doomed,
+        (id) => {
+          if (id !== resolved) changedOthers.push(id);
+        }
+      )
     );
+    const persistStrippedNotes = () => {
+      for (const id of changedOthers) {
+        const note = filesRef.current.find((file) => file.id === id);
+        if (!note || note.type !== 'note') continue;
+        if (isDraftFileId(note.id) && !noteIsWorthStoring(note)) continue;
+        void persistNote(id, note);
+      }
+    };
     const restoreReturned = () => {
       for (const id of returned) {
         if (subpageTrashRef.current.has(id)) void materializeSubpage(id);
@@ -2329,17 +2475,20 @@ export function App() {
     const worth = noteIsWorthStoring(updated);
     const syncedOntoBlank = _reason === 'sync subpages' && !noteIsWorthStoring(existing);
     if (isDraftFileId(resolved) && (!worth || syncedOntoBlank)) {
+      persistStrippedNotes();
       if (removed.length > 0) void forgetRemovedSubpages(resolved, removed);
       restoreReturned();
       return;
     }
     if (!worth && draftIdForReal(resolved)) {
+      persistStrippedNotes();
       void demotePromotedNote(resolved);
       if (removed.length > 0) void forgetRemovedSubpages(resolved, removed);
       restoreReturned();
       return;
     }
     if (!(isDraftFileId(resolved) && !worth)) void persistNote(resolved, updated);
+    persistStrippedNotes();
     if (removed.length > 0) void forgetRemovedSubpages(resolved, removed);
     restoreReturned();
   };
@@ -2431,6 +2580,8 @@ export function App() {
               )
             : next;
         adoptDiskFilesRef.current(carried);
+        const toRel = renamed?.name ? relativePathOf(renamed) : `${existing.folder}/${unique}`;
+        rewriteFavorites(relativePathOf(existing), toRel);
       } catch (error) {
         commitFiles((prev) =>
           prev.map((file) => (file.id === fileId ? { ...file, title: existing.title } : file))
@@ -2472,6 +2623,7 @@ export function App() {
       }
       const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
       adoptDiskFilesRef.current(next);
+      if (renamed?.name) rewriteFavorites(relativePathOf(existing), relativePathOf(renamed));
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not rename that file');
     }
@@ -2560,6 +2712,7 @@ export function App() {
       if (moved?.id) retargetOpenFile(fileId, moved.id);
       const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
       adoptDiskFilesRef.current(next);
+      if (moved?.name) rewriteFavorites(relativePathOf(existing), relativePathOf(moved));
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not move that file');
     }
@@ -2655,18 +2808,28 @@ export function App() {
     void persistNote(resolved, updated);
   };
 
-  const handleToggleNoteFavorite = useCallback(
+  const handleToggleFavorite = useCallback(
     (rel: string) => {
-      const matches = filesRef.current.filter((file) => noteRelPath(file) === rel);
+      const matches = filesRef.current.filter((file) => relativePathOf(file) === rel);
       if (matches.length > 0 && matches.every((file) => isDraftFileId(file.id))) return;
       const workspace = filesRef.current.find((f) => f.type === 'workspace');
       const meta = parseWorkspaceMetadata(workspace?.textContent);
-      const favorites = new Set(meta.notes?.favorites ?? []);
+      const favorites = new Set(sidebarFavoritePaths(meta));
       if (favorites.has(rel)) favorites.delete(rel);
       else favorites.add(rel);
+      const next = [...favorites];
+      const legacyNotes = new Set(meta.notes?.favorites ?? []);
+      const noteFavorites = next.filter((path) => {
+        const file = filesRef.current.find(
+          (item) => !isDraftFileId(item.id) && relativePathOf(item) === path
+        );
+        if (file) return file.type === 'note';
+        return legacyNotes.has(path);
+      });
       commitWorkspaceMetadata({
         ...meta,
-        notes: { ...meta.notes, favorites: [...favorites] },
+        sidebar: normalizeSidebarConfig({ ...meta.sidebar, favorites: next }),
+        notes: { ...meta.notes, favorites: noteFavorites },
       });
     },
     [commitWorkspaceMetadata]
@@ -2740,11 +2903,15 @@ export function App() {
         moved: WorkspaceFile;
         files: WorkspaceFile[];
       };
+      const fromRel = relativePathOf(
+        filesRef.current.find((file) => file.id === childId) ?? { folder: '', name: '' }
+      );
       const files = result.files;
       if (result.moved?.id && result.moved.id !== childId) {
         retargetOpenFile(childId, result.moved.id);
       }
       adoptDiskFilesRef.current(files);
+      if (result.moved?.name) rewriteFavorites(fromRel, relativePathOf(result.moved));
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not move that note');
     }
@@ -2765,7 +2932,10 @@ export function App() {
     if (!parent) return;
     ensureNoteExpanded(noteRelPath(parent));
     const project = directNoteProject(parent) ?? activeLibraryProject();
-    const draft = makeDraftNote(filesRef.current, companionFolderForParent(parent), project);
+    const draft = placeCreatedNote(
+      makeDraftNote(filesRef.current, companionFolderForParent(parent), project),
+      filesRef.current
+    );
     openDraftFile(draft);
   };
 
@@ -2774,7 +2944,10 @@ export function App() {
     if (!parent) return null;
     const folder = companionFolderForParent(parent);
     const project = directNoteProject(parent) ?? activeLibraryProject();
-    const draft = makeDraftNote(filesRef.current, folder, project, `${title}.md`);
+    const draft = placeCreatedNote(
+      makeDraftNote(filesRef.current, folder, project, `${title}.md`),
+      filesRef.current
+    );
     commitFiles((prev) => [...prev, draft]);
     ensureNoteExpanded(noteRelPath(parent));
     revealDraftInSidebar(draft);
@@ -2860,10 +3033,78 @@ export function App() {
     }
   };
 
+  /** Delete a note, every note nested under it, and the subpage cards that open them. */
+  const deleteNoteTree = async (target: WorkspaceFile) => {
+    const library = filesRef.current;
+    const doomed = collectDeletedNoteIds(library, [target.id]);
+    rememberSubpageTrash(target.id, target, library);
+    const saved = subpageTrashRef.current.get(target.id);
+    if (saved) {
+      for (const id of doomed) subpageTrashRef.current.set(id, saved);
+    }
+    for (const id of doomed) {
+      if (isDraftFileId(id)) retiredDrafts.current.add(id);
+    }
+    const changed: string[] = [];
+    commitFiles((prev) =>
+      notesWithoutSubpageCards(
+        prev.filter((file) => !doomed.has(file.id)),
+        doomed,
+        (id) => changed.push(id)
+      )
+    );
+    closeTabs(doomed);
+    const holds = changed.map((id) => rememberNoteWrite(id));
+    const toSave = new Set(changed);
+    try {
+      const roots = realNoteDeleteRoots(library, doomed);
+      if (roots.length > 0 && window.daedalus) {
+        let listed: WorkspaceFile[] | null = null;
+        for (const id of roots) {
+          try {
+            listed = (await window.daedalus.deleteFile(id)) as WorkspaceFile[];
+          } catch {
+            try {
+              listed = (await window.daedalus.listFiles()) as WorkspaceFile[];
+            } catch {
+              listed = null;
+            }
+          }
+        }
+        if (listed) {
+          const disk = listed;
+          commitFiles((prev) =>
+            notesWithoutSubpageCards(
+              mergeDiskFiles(
+                prev,
+                disk,
+                (fileId) => editPending(fileId) || toSave.has(fileId)
+              ).filter((file) => !doomed.has(file.id) && !retiredDrafts.current.has(file.id)),
+              doomed,
+              (id) => toSave.add(id)
+            )
+          );
+        }
+      }
+      for (const id of toSave) {
+        const note = filesRef.current.find((file) => file.id === id);
+        if (!note || note.type !== 'note') continue;
+        if (isDraftFileId(note.id) && !noteIsWorthStoring(note)) continue;
+        await persistNote(id, note);
+      }
+    } finally {
+      for (const release of holds) release();
+    }
+  };
+
   const handleDeleteFile = async (fileId: string) => {
     if (!window.daedalus) return;
-    const target = files.find((file) => file.id === fileId);
+    const target = filesRef.current.find((file) => file.id === fileId);
     if (!target) return;
+    if (target.type === 'note') {
+      await deleteNoteTree(target);
+      return;
+    }
     if (isDraftFileId(fileId)) {
       const doomed = noteTreeIds(filesRef.current, fileId).filter((id) => isDraftFileId(id));
       if (!doomed.includes(fileId)) doomed.push(fileId);
@@ -2997,6 +3238,7 @@ export function App() {
       contextNoteIds,
       attachments,
       quotes,
+      newNotePosition: readNewNotePosition(),
       literatureAction: 'message',
       rewindBeforeMessageId,
       literatureScopes:
@@ -3089,6 +3331,7 @@ export function App() {
       mode: 'literature',
       userText: chat?.literature?.researchQuestion || '',
       modelId,
+      newNotePosition: readNewNotePosition(),
       literatureAction: 'approve',
     })) as { files?: WorkspaceFile[]; noteId?: string };
     if (result.files) adoptDiskFilesRef.current(result.files);
@@ -3408,8 +3651,8 @@ export function App() {
           onTitleEnterFocusConsumed={() => setTitleEnterFocus(null)}
           breadcrumbNotes={noteBreadcrumbs(paneFile, allNotes)}
           onOpenBreadcrumb={(id) => handleOpenFile(id)}
-          isFavorite={(noteWorkspaceMeta.notes?.favorites ?? []).includes(noteRelPath(paneFile))}
-          onToggleFavorite={() => handleToggleNoteFavorite(noteRelPath(paneFile))}
+          isFavorite={sidebarFavoritePaths(noteWorkspaceMeta).includes(noteRelPath(paneFile))}
+          onToggleFavorite={() => handleToggleFavorite(noteRelPath(paneFile))}
           onUpdateCover={(cover) => handleUpdateNoteMeta(paneFile.id, { cover })}
           onCreateChildPage={handleCreateChildPage}
           vaultNotes={allNotes}
@@ -4164,9 +4407,9 @@ export function App() {
             onCommitMetadata={commitWorkspaceMetadata}
             onUpdateSidebar={updateSidebarConfig}
             onLogout={handleLogout}
-            notesFavorites={workspaceMeta.notes?.favorites ?? []}
+            favorites={sidebarFavoritePaths(workspaceMeta)}
             notesExpanded={workspaceMeta.notes?.expanded ?? []}
-            onToggleNoteFavorite={handleToggleNoteFavorite}
+            onToggleFavorite={handleToggleFavorite}
             onToggleNoteExpanded={handleToggleNoteExpanded}
             onNestNote={handleNestNote}
             onNoteReorder={handleNoteReorder}

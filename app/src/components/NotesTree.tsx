@@ -86,14 +86,6 @@ export function NotesTree({
     onOpenFile(id);
   };
 
-  const favoriteNotes = useMemo(
-    () =>
-      notes
-        .filter((file) => favorites.has(noteRelPath(file)))
-        .sort((a, b) => noteDisplayTitle(a).localeCompare(noteDisplayTitle(b))),
-    [notes, favorites]
-  );
-
   const filterForest = (nodes: NoteTreeNode[]): NoteTreeNode[] => {
     if (!searchQuery) return nodes;
     const q = searchQuery.toLowerCase();
@@ -337,48 +329,11 @@ export function NotesTree({
 
   return (
     <>
-      {favoriteNotes.length > 0 && !searchQuery && (
-        <div className="mb-1 px-1">
-          <div className="px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
-            Favorites
-          </div>
-          <div className="space-y-px">
-            {favoriteNotes.map((file) => (
-              <button
-                key={`fav-${file.id}`}
-                type="button"
-                data-chat-drag-row
-                {...itemDragProps({
-                  id: file.id,
-                  kind: 'note',
-                  name: noteDisplayTitle(file),
-                  icon: file.icon || undefined,
-                })}
-                onClick={() => openRow(file.id)}
-                className="flex w-full items-center gap-1.5 h-7 px-2 rounded-md text-[13px] text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 text-left cursor-grab active:cursor-grabbing"
-              >
-                {file.icon ? (
-                  <span className="shrink-0 w-4 text-center text-[15px] leading-none">{file.icon}</span>
-                ) : (
-                  <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                )}
-                <span className="truncate">{noteDisplayTitle(file)}</span>
-                {projectTag(file)}
-                <span className="min-w-0 flex-1" />
-                <Star className="w-3 h-3 shrink-0 fill-amber-400 text-amber-400" />
-              </button>
-            ))}
-          </div>
-        </div>
+      {visibleForest.length > 0 ? (
+        <div className="space-y-px">{visibleForest.map((node) => renderRow(node))}</div>
+      ) : (
+        <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">No notes found</div>
       )}
-      {visibleForest.length > 0 && (
-        <div className="px-1">
-          <div className="px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
-            Notes
-          </div>
-        </div>
-      )}
-      <div className="space-y-px">{visibleForest.map((node) => renderRow(node))}</div>
     </>
   );
 }

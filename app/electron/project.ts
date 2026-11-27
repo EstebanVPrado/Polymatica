@@ -29,7 +29,8 @@ import {
   serializeBlocksToMarkdown,
 } from '../shared/markdown'
 import { parseProjectMarker, serializeChatToJson } from '../shared/types'
-import { companionDirRel, parentNoteRel } from '../shared/notePages'
+import { companionDirRel, noteSiblings, parentNoteRel } from '../shared/notePages'
+import { orderForNewSibling, type NewNotePosition } from '../shared/notePosition'
 import { ensureProjectScaffold } from './seed'
 
 export { fileIdForRelative }
@@ -1307,8 +1308,18 @@ export class ProjectStore {
     return this.fileEntry(rel, abs, Date.now())
   }
 
+  /** Order that inserts a new note at the top or bottom of its siblings. */
+  orderForNewNote(folder: string, name: string, position: NewNotePosition = 'top'): number {
+    return orderForNewSibling(noteSiblings(this.listFiles(), folder, name), position)
+  }
+
   /** Write a note the chat composed. The title becomes the filename. */
-  createNoteDocument(title: string, markdown: string, project?: string): WorkspaceFile {
+  createNoteDocument(
+    title: string,
+    markdown: string,
+    project?: string,
+    position: NewNotePosition = 'top'
+  ): WorkspaceFile {
     if (!this.projectRoot) throw new Error('No project open')
     const blocks = noteBlocksFromMarkdown(markdown)
     if (blocks.length === 0) throw new Error('The note was empty.')
@@ -1329,6 +1340,7 @@ export class ProjectStore {
       updatedAt: 'Just now',
       localPath: abs,
       project: this.projectForCreatedNote(project),
+      order: this.orderForNewNote(NOTES_FOLDER, fileName, position),
       blocks,
     }
     this.expectOwnWrite(abs)

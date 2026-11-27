@@ -52,7 +52,13 @@ import {
   PlusCircle,
   MinusCircle,
 } from 'lucide-react';
-import { companionDirRel, noteBreadcrumbs, noteRelPath } from '@shared/notePages';
+import {
+  companionDirRel,
+  isGeneratedNoteTitle,
+  noteDisplayTitle,
+  noteEditorTitle,
+  noteRelPath,
+} from '@shared/notePages';
 import { RichTextField, RichTextFieldHandle, getRichSelectionOffsets } from './RichTextField';
 import {
   fieldSelection,
@@ -67,6 +73,7 @@ import { BlockType, ChatSelectionRef, NoteBlock, ReferenceRecord, WorkspaceFile 
 import { ReferencesTable } from './ReferencesTable';
 import { EmojiPicker } from './EmojiPicker';
 import { modShortcut, rangeAnchor, SelectionToolbar } from './SelectionToolbar';
+import { NoteBlockNoteCanvas } from '../noteEditor/NoteBlockNoteCanvas';
 
 interface BlockNoteEditorProps {
   file: WorkspaceFile;
@@ -824,17 +831,12 @@ async function readClipboard() {
   }
 }
 
-/** Fresh notes keep a generated filename so the title field can stay empty. */
-function isPlaceholderNoteName(name: string): boolean {
-  return /^New note( \d+)?$/.test(name.replace(/\.md$/, ''));
-}
-
-function visibleNoteTitle(draft: string, fileName: string): string {
+function visibleNoteTitle(draft: string, file: { name: string; title?: string }): string {
   const typed = draft.replace(/\s+/g, ' ').trim();
-  if (typed) return typed;
-  const fromFile = fileName.replace(/\.md$/i, '').trim();
-  if (fromFile && !isPlaceholderNoteName(fromFile)) return fromFile;
-  return 'Untitled';
+  if (typed && !isGeneratedNoteTitle(typed)) return typed;
+  const shown = noteDisplayTitle(file);
+  if (shown !== 'New note') return shown;
+  return typed || 'Untitled';
 }
 
 function selectionRef(
@@ -859,13 +861,15 @@ function editorHost(target: EventTarget | null): Element | null {
   return null;
 }
 
+function inBlockNoteCanvas(target: EventTarget | null): boolean {
+  if (target instanceof Element) return Boolean(target.closest('[data-polymatica-blocknote]'));
+  if (target instanceof Node)
+    return Boolean(target.parentElement?.closest('[data-polymatica-blocknote]'));
+  return false;
+}
+
 /** The note whose block edits Command-Z should undo when focus is not in a text field. */
 let noteHistoryOwner = '';
-
-function titleFromFileName(name: string): string {
-  const base = name.replace(/\.md$/, '');
-  return isPlaceholderNoteName(base) ? '' : base;
-}
 
 /** Keep the text the user is typing when a save only resolves a subpage link. */
 function withResolvedLinks(current: NoteBlock[], incoming: NoteBlock[]): NoteBlock[] {
@@ -954,7 +958,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       ...missing.map((child) => ({
         id: createBlockId(),
         type: 'page' as const,
-        content: child.name.replace(/\.md$/i, ''),
+        content: noteDisplayTitle(child),
         linkTargetId: child.id,
       })),
     ];
@@ -973,18 +977,22 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const [pinnedChat, setPinnedChat] = useState<PinnedChatSelection | null>(null);
   const [recentIcons, setRecentIcons] = useState<string[]>([]);
   const [titleFileId, setTitleFileId] = useState(file.id);
-  const [titleSourceName, setTitleSourceName] = useState(file.name);
-  const [titleDraft, setTitleDraft] = useState(() => titleFromFileName(file.name));
-  if (titleFileId !== file.id || titleSourceName !== file.name) {
-    const nextTitle = titleFromFileName(file.name);
+  const [titleSourceKey, setTitleSourceKey] = useState(
+    () => `${file.id}\0${file.name}\0${file.title ?? ''}`
+  );
+  const [titleDraft, setTitleDraft] = useState(() => noteEditorTitle(file));
+  const incomingTitle = noteEditorTitle(file);
+  const titleKey = `${file.id}\0${file.name}\0${file.title ?? ''}`;
+  if (titleSourceKey !== titleKey) {
     const keepTypedTitle =
       titleFileId !== file.id &&
-      isPlaceholderNoteName(file.name.replace(/\.md$/i, '')) &&
+      !file.title?.trim() &&
+      isGeneratedNoteTitle(file.name.replace(/\.md$/i, '')) &&
       titleDraft.trim().length > 0 &&
-      nextTitle === '';
+      incomingTitle === '';
     setTitleFileId(file.id);
-    setTitleSourceName(file.name);
-    if (!keepTypedTitle) setTitleDraft(nextTitle);
+    setTitleSourceKey(titleKey);
+    if (!keepTypedTitle) setTitleDraft(incomingTitle);
   }
   const iconAnchorRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -1021,7 +1029,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   addWholeNoteRef.current = () => {
     const send = onAddNoteToChatRef.current;
     if (!send) return;
-    const title = visibleNoteTitle(titleDraftRef.current, file.name);
+    const title = visibleNoteTitle(titleDraftRef.current, file);
     send({ text: noteChatDocument(blocksRef.current, title), title });
   };
   const undoStack = useRef<EditorSnapshot[]>([]);
@@ -1335,6 +1343,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   };
 
   historyApi.current.beforeInput = (event) => {
+    if (inBlockNoteCanvas(event.target)) return;
     const target = event.target;
     if (!isEditableField(target) || !isOurField(target)) return;
     if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
@@ -1404,6 +1413,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   };
 
   historyApi.current.keyDown = (event) => {
+    if (inBlockNoteCanvas(event.target)) return;
     if (event.isComposing || event.altKey) return;
     if (!(event.metaKey || event.ctrlKey)) return;
     const target = event.target;
@@ -1426,7 +1436,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
           blocksRef.current,
           fieldKeyOf(target),
           text,
-          visibleNoteTitle(titleDraftRef.current, file.name)
+          visibleNoteTitle(titleDraftRef.current, file)
         ),
         { newChat: true }
       );
@@ -1544,7 +1554,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         blocksRef.current,
         fieldKeyOf(target),
         menu.text,
-        visibleNoteTitle(titleDraftRef.current, file.name)
+        visibleNoteTitle(titleDraftRef.current, file)
       )
     );
   };
@@ -2277,6 +2287,30 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       selectingRef.current = false;
       requestAnimationFrame(showFromField);
     };
+    const onContextMenu = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || !root.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-selection-toolbar]')) return;
+      const active = document.activeElement;
+      const field: EditableField | null =
+        isEditableField(target) && ownsField(target)
+          ? (target as EditableField)
+          : isEditableField(active) && ownsField(active)
+            ? (active as EditableField)
+            : null;
+      if (!field) return;
+      const next =
+        field instanceof HTMLDivElement
+          ? richFieldMenuAnchor(field)
+          : field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+            ? fieldMenuAnchor(field)
+            : null;
+      if (!next) return;
+      event.preventDefault();
+      menuTargetRef.current = field;
+      menuRichRef.current = field instanceof HTMLDivElement ? richForTarget(field) : null;
+      setTextMenu(next);
+    };
     const onSelectionChange = () => {
       if (selectingRef.current) return;
       showFromField();
@@ -2302,6 +2336,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     document.addEventListener('keydown', onGlobalKey, true);
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('pointerup', onPointerUp, true);
+    root.addEventListener('contextmenu', onContextMenu, true);
     document.addEventListener('selectionchange', onSelectionChange);
     window.addEventListener('keydown', onEscape);
     window.addEventListener('resize', onScroll);
@@ -2313,6 +2348,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       window.removeEventListener('pointerdown', onPointerDown, true);
       if (noteHistoryOwner === historyFileIdRef.current) noteHistoryOwner = '';
       window.removeEventListener('pointerup', onPointerUp, true);
+      root.removeEventListener('contextmenu', onContextMenu, true);
       document.removeEventListener('selectionchange', onSelectionChange);
       window.removeEventListener('keydown', onEscape);
       window.removeEventListener('resize', onScroll);
@@ -2392,10 +2428,12 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   };
 
   const commitTitle = (value: string) => {
-    const trimmed = value.trim();
-    if (!trimmed && isPlaceholderNoteName(file.name)) return;
-    const next = `${trimmed || 'New note'}.md`;
-    if (next !== file.name) onUpdateTitle(file.id, next);
+    const trimmed = value.replace(/[\\/]/g, '').trim();
+    const stored = noteEditorTitle(file);
+    // A generated "New note" file keeps its name when the title field is cleared.
+    if (!trimmed && !stored) return;
+    if (trimmed === stored) return;
+    onUpdateTitle(file.id, `${trimmed || 'New note'}.md`);
   };
 
   const handleTitleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -2410,9 +2448,11 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       content: '',
     };
     titleEnterBlockRef.current = block.id;
-    const trimmedTitle = titleDraft.trim();
+    const trimmedTitle = titleDraft.replace(/[\\/]/g, '').trim();
+    const storedTitle = noteEditorTitle(file);
+    const unchanged = trimmedTitle === storedTitle || (!trimmedTitle && !storedTitle);
     const nextName = `${trimmedTitle || 'New note'}.md`;
-    const willRename = !(!trimmedTitle && isPlaceholderNoteName(file.name)) && nextName !== file.name;
+    const willRename = !unchanged && nextName !== file.name;
     titleEnterOriginRef.current = willRename ? file.id : null;
     onTitleEnterFocus?.(file.id, block.id);
     commitBlocks([block, ...blocksRef.current], 'BlockNote insertBlock at start');
@@ -2469,6 +2509,15 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     'aria-controls': menu?.blockId === block.id ? 'block-slash-menu' : undefined,
     'aria-autocomplete': 'list' as const,
   });
+
+  const linkedLabel = (block: NoteBlock) => {
+    if (block.linkKind === 'chat') return block.content || 'Open linked page';
+    const linked = block.linkTargetId
+      ? vaultNotes.find((note) => note.id === block.linkTargetId)
+      : undefined;
+    if (linked) return noteDisplayTitle(linked);
+    return block.content || (block.type === 'page' ? 'Untitled subpage' : 'Open linked page');
+  };
 
   function renderBlockList(list: NoteBlock[]) {
     return list.map((block) => {
@@ -2707,7 +2756,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                                 className="inline-flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-indigo-700 hover:bg-indigo-50 cursor-pointer"
                               >
                                 <FileText className="h-4 w-4 shrink-0" />
-                                <span className="truncate text-left">{block.content || 'Untitled subpage'}</span>
+                                <span className="truncate text-left">{linkedLabel(block)}</span>
                               </button>
                               <button
                                 type="button"
@@ -3055,7 +3104,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                             ) : (
                               <FileText className="h-3.5 w-3.5" />
                             )}
-                            {block.content || 'Open linked page'}
+                            {linkedLabel(block)}
                           </button>
                         )}
 
@@ -3101,6 +3150,13 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     });
   }
 
+  const titleHoverAction = `inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer ${
+    iconPickerOpen
+      ? 'pointer-events-auto opacity-100'
+      : 'pointer-events-none opacity-0 group-hover/title:pointer-events-auto group-hover/title:opacity-100'
+  }`;
+  const showAddCover = !embedded && !file.cover && !!onUpdateCover;
+
   return (
     <div
       ref={editorRootRef}
@@ -3108,25 +3164,23 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       className="relative flex flex-col h-full bg-white text-zinc-900 select-text"
     >
       {!embedded && (onToggleFavorite || file.updatedAt) && (
-        <div className="relative z-20 flex shrink-0 items-center gap-1.5 border-b border-zinc-200 px-3 py-1.5">
+        <div className="relative z-20 flex shrink-0 items-center justify-end gap-1.5 border-b border-zinc-200 px-3 py-1.5">
           {file.updatedAt ? (
             <span className="min-w-0 truncate text-[11px] text-zinc-400">Edited {file.updatedAt}</span>
           ) : null}
-          <div className="ml-auto flex items-center gap-1.5">
-            {onToggleFavorite && (
-              <button
-                type="button"
-                onClick={onToggleFavorite}
-                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                className="inline-flex items-center rounded-md p-1 text-zinc-400 hover:bg-zinc-100 cursor-pointer"
-              >
-                <Star
-                  className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-zinc-400'}`}
-                />
-              </button>
-            )}
-          </div>
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              className="inline-flex shrink-0 items-center rounded-md p-1 text-zinc-400 hover:bg-zinc-100 cursor-pointer"
+            >
+              <Star
+                className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-zinc-400'}`}
+              />
+            </button>
+          )}
         </div>
       )}
       {/* Editor Body */}
@@ -3156,49 +3210,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         <div className="flex w-full flex-1 flex-col">
         <div className="mx-auto w-full min-w-0 max-w-2xl px-8 pt-7">
               {!embedded && file.cover && (
-                <div
-                  className="relative -mx-8 mb-6 h-44 w-[calc(100%+4rem)] overflow-hidden rounded-xl bg-cover bg-center"
-                  style={{
-                    backgroundImage: file.cover.startsWith('gradient:')
-                      ? file.cover.replace(/^gradient:/, '')
-                      : `url("${file.cover}")`,
-                  }}
-                >
-                  {onUpdateCover && (
-                    <button
-                      type="button"
-                      onClick={() => onUpdateCover('')}
-                      className="absolute right-3 top-3 rounded-md bg-black/40 px-2 py-1 text-xs text-white hover:bg-black/55 cursor-pointer"
-                    >
-                      Remove cover
-                    </button>
-                  )}
-                </div>
-              )}
-              {!embedded && !file.cover && onUpdateCover && (
-                <div className="group/cover relative mb-4">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const preset = 'gradient:linear-gradient(135deg,#e0e7ff,#fce7f3)';
-                      onUpdateCover(preset);
-                    }}
-                    className="opacity-0 group-hover/cover:opacity-100 rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 cursor-pointer"
-                  >
-                    Add cover
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!window.daedalus) return;
-                      const rel = (await window.daedalus.copyAsset()) as string | null;
-                      if (rel) onUpdateCover(rel);
-                    }}
-                    className="ml-2 opacity-0 group-hover/cover:opacity-100 rounded-md px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 cursor-pointer"
-                  >
-                    Upload image
-                  </button>
-                </div>
+                <NoteCoverBanner cover={file.cover} onUpdateCover={onUpdateCover} />
               )}
               {!embedded && breadcrumbNotes.length > 0 && (
                 <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
@@ -3210,7 +3222,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                         onClick={() => onOpenBreadcrumb?.(crumb.id)}
                         className="hover:text-zinc-800 cursor-pointer"
                       >
-                        {crumb.name.replace(/\.md$/i, '')}
+                        {noteDisplayTitle(crumb)}
                       </button>
                     </React.Fragment>
                   ))}
@@ -3219,6 +3231,35 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
               {/* Document Header */}
               <div ref={iconAnchorRef} className="group/title relative mb-8">
                 <div className="relative">
+                  {(!file.icon || showAddCover) && (
+                    <div className={`flex flex-wrap items-center gap-1 ${file.icon ? 'mb-1' : 'mb-2'}`}>
+                      {!file.icon && (
+                        <button
+                          type="button"
+                          onClick={() => setIconPickerOpen(true)}
+                          aria-label="Add icon"
+                          aria-expanded={iconPickerOpen}
+                          className={titleHoverAction}
+                        >
+                          <Smile className="h-4 w-4" />
+                          Add icon
+                        </button>
+                      )}
+                      {showAddCover && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateCover?.('gradient:linear-gradient(135deg,#e0e7ff,#fce7f3)');
+                          }}
+                          aria-label="Add cover"
+                          className={titleHoverAction}
+                        >
+                          <ImageIcon className="h-4 w-4" />
+                          Add cover
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {file.icon ? (
                     <button
                       type="button"
@@ -3232,22 +3273,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                     >
                       {file.icon}
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setIconPickerOpen(true)}
-                      aria-label="Add icon"
-                      aria-expanded={iconPickerOpen}
-                      className={`mb-2 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer ${
-                        iconPickerOpen
-                          ? 'pointer-events-auto opacity-100'
-                          : 'pointer-events-none opacity-0 group-hover/title:pointer-events-auto group-hover/title:opacity-100'
-                      }`}
-                    >
-                      <Smile className="h-4 w-4" />
-                      Add icon
-                    </button>
-                  )}
+                  ) : null}
                   {iconPickerOpen && (
                     <EmojiPicker
                       current={file.icon}
@@ -3284,39 +3310,25 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 </NoteField>
               </div>
 
-              {/* Blocks List */}
-              <div className="space-y-1.5">
-                {renderBlockList(blocks)}
-                {menu && menuBlock && (
-                  <SlashMenu
-                    anchorRef={menuAnchorRef}
-                    menuRef={menuRef}
-                    entries={menuEntries}
-                    highlighted={highlighted}
-                    title={
-                      menu.fromButton
-                        ? menu.options.length
-                          ? 'Turn into'
-                          : 'Block'
-                        : menu.query
-                          ? 'Commands'
-                          : 'Basic blocks'
-                    }
-                    onHighlight={setSlashIndex}
-                    onSelect={(index) => activateMenuEntry(menuBlock, menu, index)}
-                  />
-                )}
-              </div>
+              <NoteBlockNoteCanvas
+                fileId={file.id}
+                parentFileId={file.id}
+                blocks={blocks}
+                onUpdateBlocks={onUpdateBlocks}
+                onChatWithPaper={
+                  onChatWithPaper ? (block) => onChatWithPaper(file.id, block) : undefined
+                }
+                onSaveClaimFromPaper={
+                  onSaveClaimFromPaper
+                    ? (block) => onSaveClaimFromPaper(file.id, block)
+                    : undefined
+                }
+                onOpenLinkedFile={onOpenLinkedFile}
+                onCreateChildPage={onCreateChildPage}
+                vaultNotes={vaultNotes}
+              />
         </div>
-        <div
-          className="min-h-[30vh] flex-1 cursor-text"
-          aria-hidden="true"
-          onMouseDown={(event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            focusOrCreateTrailingBlock();
-          }}
-        />
+        <div className="min-h-[12vh] flex-1" aria-hidden="true" />
         </div>
       </div>
       {textMenu && (
@@ -3418,6 +3430,78 @@ function NoteImageBlock({
           }}
         />
       </div>
+    </div>
+  );
+}
+
+function NoteCoverBanner({
+  cover,
+  onUpdateCover,
+}: {
+  cover: string;
+  onUpdateCover?: (cover: string) => void;
+}) {
+  const isGradient = cover.startsWith('gradient:');
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (isGradient) {
+      setImageUrl(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      if (!window.daedalus?.readAsset) return;
+      try {
+        const bytes = (await window.daedalus.readAsset(cover)) as Uint8Array;
+        const blob = new Blob([bytes]);
+        const url = URL.createObjectURL(blob);
+        if (!cancelled) setImageUrl(url);
+      } catch {
+        if (!cancelled) setImageUrl(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [cover, isGradient]);
+  useEffect(
+    () => () => {
+      if (imageUrl && imageUrl.startsWith('blob:')) URL.revokeObjectURL(imageUrl);
+    },
+    [imageUrl]
+  );
+  const backgroundImage = isGradient
+    ? cover.replace(/^gradient:/, '')
+    : imageUrl
+      ? `url("${imageUrl}")`
+      : undefined;
+  return (
+    <div
+      className="relative -mx-8 mb-6 h-44 w-[calc(100%+4rem)] overflow-hidden rounded-xl bg-cover bg-center bg-zinc-100"
+      style={backgroundImage ? { backgroundImage } : undefined}
+    >
+      {onUpdateCover && (
+        <div className="absolute right-3 top-3 flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => onUpdateCover('')}
+            className="rounded-md bg-black/40 px-2 py-1 text-xs text-white hover:bg-black/55 cursor-pointer"
+          >
+            Remove
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!window.daedalus) return;
+              const rel = (await window.daedalus.copyAsset()) as string | null;
+              if (rel) onUpdateCover(rel);
+            }}
+            className="rounded-md bg-black/40 px-2 py-1 text-xs text-white hover:bg-black/55 cursor-pointer"
+          >
+            Upload Image
+          </button>
+        </div>
+      )}
     </div>
   );
 }

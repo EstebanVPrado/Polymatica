@@ -27,6 +27,7 @@ import {
   type WorkspaceFile,
 } from '@shared/types';
 import type { ModelOption } from '@shared/models';
+import { noteDisplayTitle } from '@shared/notePages';
 import { LiteratureFieldPicker } from './LiteratureFieldPicker';
 
 const CHAT_MODE_OPTIONS: {
@@ -311,7 +312,7 @@ export function matchesComposerSource(
 }
 
 function sourceLabel(file: WorkspaceFile, kind: 'note' | 'file'): string {
-  if (kind === 'note') return file.name.replace(/\.md$/i, '');
+  if (kind === 'note') return noteDisplayTitle(file);
   return file.name;
 }
 

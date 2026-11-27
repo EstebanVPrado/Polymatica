@@ -39,7 +39,6 @@ import {
   idsAfterFolderRename,
   relativePathOf,
   userProjects,
-  effectiveNoteProject,
   projectsUiConfigOf,
   type ProjectsUiConfig,
   isUserProjectTab,
@@ -55,7 +54,14 @@ import {
 } from '@shared/types';
 import { DEFAULT_MODEL_ID, modelsForConfiguredProviders, type ModelOption } from '@shared/models';
 import { noteBlocksMatch, noteChatDocument, noteHasUserContent, serializeBlocksToMarkdown } from '@shared/markdown';
-import { companionFolderForParent, noteBreadcrumbs, noteRelPath } from '@shared/notePages';
+import {
+  companionFolderForParent,
+  isGeneratedNoteTitle,
+  noteBreadcrumbs,
+  noteDisplayTitle,
+  noteRelPath,
+  noteStem,
+} from '@shared/notePages';
 import {
   FileSidebar,
   defaultCollapsedModules,
@@ -166,9 +172,23 @@ function isPlaceholderNoteName(name: string): boolean {
 }
 
 function noteIsWorthStoring(file: WorkspaceFile): boolean {
+  const titled = file.title?.trim();
+  if (titled && !isPlaceholderNoteName(titled)) return true;
   const stem = file.name.replace(/\.md$/i, '').trim();
   if (stem && !isPlaceholderNoteName(stem)) return true;
   return noteHasUserContent(file.blocks);
+}
+
+/** The typed title is already what the row shows, and the file name does not need to change. */
+function noteTitleUnchanged(file: WorkspaceFile, display: string): boolean {
+  const shown = isGeneratedNoteTitle(display) ? 'New note' : display;
+  if (noteDisplayTitle(file) !== shown) return false;
+  const stored = file.title?.replace(/[\\/]/g, '').trim();
+  if (stored === display) return true;
+  const stem = noteStem(file.name).trim();
+  if (!stored && stem === display) return true;
+  if (!stored && isGeneratedNoteTitle(display) && isGeneratedNoteTitle(stem)) return true;
+  return false;
 }
 
 let draftSerial = 0;
@@ -397,6 +417,21 @@ function focusedEditor(layout: WorkspaceLayout): EditorPane {
 }
 
 /** Opens the active editor in a new group on the right. Stops at two panes. */
+/** Open a note as its own tab in the right pane. The left pane stays as it is. */
+function openNoteInSplitLayout(layout: WorkspaceLayout, fileId: string): WorkspaceLayout {
+  if (!layout.split) {
+    if (layout.main.tabs.length === 0) {
+      return { ...layout, main: paneWithFile(layout.main, fileId), focused: 'main' };
+    }
+    return {
+      ...layout,
+      split: { tabs: [fileId], activeTabId: fileId },
+      focused: 'split',
+    };
+  }
+  return { ...layout, split: paneWithFile(layout.split, fileId), focused: 'split' };
+}
+
 function splitEditorLayout(layout: WorkspaceLayout): WorkspaceLayout {
   if (layout.split) return layout;
   const activeId = layout.main.activeTabId;
@@ -787,6 +822,7 @@ function mergeDiskFiles(
       blocks: local.blocks,
       icon: pending ? local.icon : file.icon,
       cover: pending ? local.cover : file.cover,
+      title: pending ? local.title ?? file.title : file.title,
     };
   });
   const stored = new Set(merged.map((file) => file.id));
@@ -1675,11 +1711,12 @@ export function App() {
   const handleCreateFile = async (
     type: 'note' | 'chat',
     targetFolder?: string,
-    pane?: PaneKey
+    pane?: PaneKey,
+    projectFolder?: string | null
   ) => {
     if (!window.daedalus) return;
     const folder = targetFolder ?? (type === 'note' ? NOTES_FOLDER : CHATS_FOLDER);
-    const project = activeLibraryProject();
+    const project = projectFolder === undefined ? activeLibraryProject() : projectFolder;
     const draft =
       type === 'note'
         ? makeDraftNote(filesRef.current, folder, project)
@@ -1945,7 +1982,7 @@ export function App() {
         let stored = created;
         if (latest.name !== nameAtStart && latest.name !== created.name) {
           try {
-            stored = (await api.renameFile(created.id, latest.name)) as WorkspaceFile;
+            stored = (await api.renameFile(created.id, latest.name, latest.title)) as WorkspaceFile;
             createdFile = stored;
           } catch {
             stored = created;
@@ -1958,6 +1995,7 @@ export function App() {
           cover: latest.cover,
           color: latest.color,
           order: latest.order,
+          title: latest.title?.trim() ? latest.title : stored.title,
           project: latest.project ?? stored.project,
         };
         const ack = rememberNoteWrite(saved.id);
@@ -1975,12 +2013,18 @@ export function App() {
           draftPromote.current.delete(draftId);
           return draftId;
         }
-        if (after.blocks !== saved.blocks || after.name !== saved.name || after.icon !== saved.icon) {
+        if (
+          after.blocks !== saved.blocks ||
+          after.name !== saved.name ||
+          after.icon !== saved.icon ||
+          after.title !== saved.title
+        ) {
           const ackAgain = rememberNoteWrite(saved.id);
           try {
             await api.writeNote(saved.id, {
               ...saved,
               name: after.name,
+              title: after.title?.trim() ? after.title : saved.title,
               blocks: withoutUnstoredDraftLinks(after.blocks ?? []),
               icon: after.icon,
               cover: after.cover,
@@ -1996,6 +2040,7 @@ export function App() {
           ...saved,
           blocks: after.blocks ?? saved.blocks,
           name: after.name,
+          title: after.title?.trim() ? after.title : saved.title,
           icon: after.icon,
           cover: after.cover,
           color: after.color,
@@ -2306,33 +2351,93 @@ export function App() {
     const existing =
       filesRef.current.find((file) => file.id === fileId) ?? files.find((file) => file.id === fileId);
     if (!existing) return;
-    if (isDraftFileId(fileId) && existing.type === 'note') {
-      const unique = uniqueSiblingName(filesRef.current, existing.folder, newName, fileId);
-      if (unique === existing.name) return;
-      const renamed = { ...existing, name: unique };
-      const oldFolder = companionFolderForParent(existing);
-      const newFolder = companionFolderForParent(renamed);
-      commitFiles((prev) =>
-        prev.map((file) => {
-          if (file.id === fileId) return { ...file, name: unique };
-          if (oldFolder !== newFolder && isDraftFileId(file.id) && file.folder === oldFolder) {
-            return { ...file, folder: newFolder };
-          }
-          return file;
-        })
-      );
-      if (noteIsWorthStoring(renamed)) void persistNote(fileId, renamed);
-      return;
-    }
-    if (existing.type === 'note' && draftIdForReal(fileId)) {
-      const unique = uniqueSiblingName(filesRef.current, existing.folder, newName, fileId);
-      if (unique === existing.name) return;
-      const renamed = { ...existing, name: unique };
-      if (!noteIsWorthStoring(renamed) && !noteHasChildNotes(filesRef.current, existing)) {
-        commitFiles((prev) => prev.map((file) => (file.id === fileId ? renamed : file)));
+    if (existing.type === 'note') {
+      const display = newName.replace(/\.md$/i, '').replace(/[\\/]/g, '').trim();
+      if (!display || display === '.' || display === '..') return;
+      if (noteTitleUnchanged(existing, display)) return;
+      const unique = uniqueSiblingName(filesRef.current, existing.folder, `${display}.md`, fileId);
+      const renamedNote: WorkspaceFile = { ...existing, name: unique, title: display };
+      if (
+        !isDraftFileId(fileId) &&
+        draftIdForReal(fileId) &&
+        !noteIsWorthStoring(renamedNote) &&
+        !noteHasChildNotes(filesRef.current, existing)
+      ) {
+        commitFiles((prev) => prev.map((file) => (file.id === fileId ? renamedNote : file)));
         void demotePromotedNote(fileId);
         return;
       }
+      if (isDraftFileId(fileId)) {
+        const oldFolder = companionFolderForParent(existing);
+        const newFolder = companionFolderForParent(renamedNote);
+        commitFiles((prev) =>
+          prev.map((file) => {
+            if (file.id === fileId) return renamedNote;
+            if (oldFolder !== newFolder && isDraftFileId(file.id) && file.folder === oldFolder) {
+              return { ...file, folder: newFolder };
+            }
+            return file;
+          })
+        );
+        if (noteIsWorthStoring(renamedNote)) void persistNote(fileId, renamedNote);
+        return;
+      }
+      commitFiles((prev) =>
+        prev.map((file) => (file.id === fileId ? { ...file, title: display } : file))
+      );
+      if (unique === existing.name) {
+        const current = filesRef.current.find((file) => file.id === fileId) ?? renamedNote;
+        void persistNote(fileId, { ...current, title: display });
+        return;
+      }
+      try {
+        const pending =
+          (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0);
+        if (pending) {
+          const latest = filesRef.current.find((file) => file.id === fileId) ?? renamedNote;
+          await window.daedalus.writeNote(fileId, { ...latest, name: unique, title: display });
+        }
+        const renamed = (await window.daedalus.renameFile(fileId, unique, display)) as WorkspaceFile;
+        const carriedBlocks =
+          filesRef.current.find((file) => file.id === fileId)?.blocks ?? existing.blocks;
+        if (renamed?.id && renamed.id !== fileId) {
+          setFiles((prev) => {
+            const next = prev.map((file) =>
+              file.id === fileId
+                ? { ...renamed, blocks: carriedBlocks, icon: file.icon, title: display }
+                : file
+            );
+            filesRef.current = next;
+            return next;
+          });
+          retargetOpenFile(fileId, renamed.id);
+        }
+        const oldFolder = companionFolderForParent(existing);
+        const newFolder = companionFolderForParent({ ...existing, name: unique });
+        if (oldFolder !== newFolder) {
+          commitFiles((prev) =>
+            prev.map((file) =>
+              isDraftFileId(file.id) && file.folder === oldFolder ? { ...file, folder: newFolder } : file
+            )
+          );
+        }
+        const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+        const carried =
+          renamed?.id
+            ? next.map((file) =>
+                file.id === renamed.id
+                  ? { ...file, blocks: carriedBlocks ?? file.blocks, title: file.title?.trim() ? file.title : display }
+                  : file
+              )
+            : next;
+        adoptDiskFilesRef.current(carried);
+      } catch (error) {
+        commitFiles((prev) =>
+          prev.map((file) => (file.id === fileId ? { ...file, title: existing.title } : file))
+        );
+        window.alert(error instanceof Error ? error.message : 'Could not rename that file');
+      }
+      return;
     }
     if (isDraftFileId(fileId) && existing.type === 'chat') {
       const unique = uniqueSiblingName(filesRef.current, existing.folder, newName, fileId);
@@ -2358,53 +2463,15 @@ export function App() {
     const unique = uniqueSiblingName(files, existing.folder, newName, fileId);
     if (unique === existing.name) return;
     try {
-      const editPending =
-        (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0);
-      if (existing.type === 'note' && editPending) {
-        const latest = filesRef.current.find((file) => file.id === fileId) ?? existing;
-        await window.daedalus.writeNote(fileId, { ...latest, name: unique });
-      }
       const renamed = (await window.daedalus.renameFile(fileId, unique)) as WorkspaceFile;
-      const carriedBlocks =
-        existing.type === 'note'
-          ? (filesRef.current.find((file) => file.id === fileId)?.blocks ?? existing.blocks)
-          : undefined;
       if (existing.type === 'folder') {
         const pairs = idsAfterFolderRename(files, relativePathOf(existing), relativePathOf(renamed));
         for (const [fromId, toId] of pairs) retargetOpenFile(fromId, toId);
       } else if (renamed?.id) {
-        // Swap the id in the same update as the open tab. A gap lets the pane
-        // fall back to another file and remount the note.
-        if (carriedBlocks && renamed.id !== fileId) {
-          setFiles((prev) => {
-            const next = prev.map((file) =>
-              file.id === fileId ? { ...renamed, blocks: carriedBlocks, icon: file.icon } : file
-            );
-            filesRef.current = next;
-            return next;
-          });
-        }
         retargetOpenFile(fileId, renamed.id);
       }
-      if (existing.type === 'note' && renamed) {
-        const oldFolder = companionFolderForParent(existing);
-        const newFolder = companionFolderForParent(renamed);
-        if (oldFolder !== newFolder) {
-          commitFiles((prev) =>
-            prev.map((file) =>
-              isDraftFileId(file.id) && file.folder === oldFolder ? { ...file, folder: newFolder } : file
-            )
-          );
-        }
-      }
       const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
-      const carried =
-        carriedBlocks && renamed?.id
-          ? next.map((file) =>
-              file.id === renamed.id ? { ...file, blocks: carriedBlocks } : file
-            )
-          : next;
-      adoptDiskFilesRef.current(carried);
+      adoptDiskFilesRef.current(next);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not rename that file');
     }
@@ -2504,14 +2571,22 @@ export function App() {
     if (!existing || (existing.type !== 'note' && existing.type !== 'chat')) return;
     if (isDraftFileId(fileId)) {
       const ext = existing.type === 'chat' ? '.json' : '.md';
-      const stem = existing.name.toLowerCase().endsWith(ext)
-        ? existing.name.slice(0, -ext.length)
-        : existing.name;
+      const stem =
+        existing.type === 'note'
+          ? noteDisplayTitle(existing)
+          : existing.name.toLowerCase().endsWith(ext)
+            ? existing.name.slice(0, -ext.length)
+            : existing.name;
       const name = uniqueSiblingName(filesRef.current, existing.folder, `${stem} copy${ext}`);
+      const drafted =
+        existing.type === 'note'
+          ? makeDraftNote(filesRef.current, existing.folder, existing.project ?? null, name)
+          : null;
       const copy: WorkspaceFile =
         existing.type === 'note'
           ? {
-              ...makeDraftNote(filesRef.current, existing.folder, existing.project ?? null, name),
+              ...drafted!,
+              title: noteStem(drafted!.name),
               blocks: cloneNoteBlocks(existing.blocks ?? []),
               icon: existing.icon,
               cover: existing.cover,
@@ -2532,9 +2607,12 @@ export function App() {
       return;
     }
     const ext = existing.type === 'chat' ? '.json' : '.md';
-    const stem = existing.name.toLowerCase().endsWith(ext)
-      ? existing.name.slice(0, -ext.length)
-      : existing.name;
+    const stem =
+      existing.type === 'note'
+        ? noteDisplayTitle(existing)
+        : existing.name.toLowerCase().endsWith(ext)
+          ? existing.name.slice(0, -ext.length)
+          : existing.name;
     const desired = uniqueSiblingName(files, existing.folder, `${stem} copy${ext}`);
     duplicateFlight.current = true;
     try {
@@ -2609,8 +2687,12 @@ export function App() {
     [commitWorkspaceMetadata]
   );
 
-  const projectOnNote = (note: WorkspaceFile, library: WorkspaceFile[] = filesRef.current) => {
-    const project = effectiveNoteProject(note, library);
+  /** Project stored on the note itself, not inherited from a page above. */
+  const directNoteProject = (
+    note: WorkspaceFile,
+    library: WorkspaceFile[] = filesRef.current
+  ): string | null => {
+    const project = note.project?.trim();
     if (!project) return null;
     return userProjects(library).some((item) => item.folder === project) ? project : null;
   };
@@ -2649,7 +2731,7 @@ export function App() {
       }
       const parent = filesRef.current.find((file) => file.id === parentId);
       if (!parent) return;
-      placeDraftNote(childId, companionFolderForParent(parent), projectOnNote(parent));
+      placeDraftNote(childId, companionFolderForParent(parent));
       ensureNoteExpanded(noteRelPath(parent));
       return;
     }
@@ -2658,16 +2740,7 @@ export function App() {
         moved: WorkspaceFile;
         files: WorkspaceFile[];
       };
-      let files = result.files;
-      if (parentId && result.moved?.id) {
-        const library = files.length > 0 ? files : filesRef.current;
-        const parent = library.find((file) => file.id === parentId);
-        const project = parent ? projectOnNote(parent, library) : null;
-        if (project && result.moved.project !== project) {
-          await window.daedalus.setFileProject(result.moved.id, project);
-          files = (await window.daedalus.listFiles()) as WorkspaceFile[];
-        }
-      }
+      const files = result.files;
       if (result.moved?.id && result.moved.id !== childId) {
         retargetOpenFile(childId, result.moved.id);
       }
@@ -2691,7 +2764,7 @@ export function App() {
     const parent = filesRef.current.find((f) => f.id === parentId);
     if (!parent) return;
     ensureNoteExpanded(noteRelPath(parent));
-    const project = projectOnNote(parent) ?? activeLibraryProject();
+    const project = directNoteProject(parent) ?? activeLibraryProject();
     const draft = makeDraftNote(filesRef.current, companionFolderForParent(parent), project);
     openDraftFile(draft);
   };
@@ -2700,7 +2773,7 @@ export function App() {
     const parent = filesRef.current.find((f) => f.id === parentFileId);
     if (!parent) return null;
     const folder = companionFolderForParent(parent);
-    const project = projectOnNote(parent) ?? activeLibraryProject();
+    const project = directNoteProject(parent) ?? activeLibraryProject();
     const draft = makeDraftNote(filesRef.current, folder, project, `${title}.md`);
     commitFiles((prev) => [...prev, draft]);
     ensureNoteExpanded(noteRelPath(parent));
@@ -2715,8 +2788,7 @@ export function App() {
 
   const handleOpenNoteInSplit = (fileId: string) => {
     setLayout((prev) => {
-      const split = splitEditorLayout(prev);
-      const next = openFileInLayout(split, fileId, 'split');
+      const next = openNoteInSplitLayout(prev, fileId);
       layoutRef.current = next;
       return next;
     });
@@ -3627,7 +3699,9 @@ export function App() {
                     ? 'New Tab'
                     : projectTab
                       ? projectTab.name
-                      : tabFile!.name.replace(/\.(md|json)$/, '')}
+                      : tabFile!.type === 'note'
+                        ? noteDisplayTitle(tabFile!)
+                        : tabFile!.name.replace(/\.(md|json)$/, '')}
                 </span>
               </div>
               {canClose && (
@@ -3719,8 +3793,8 @@ export function App() {
         project={project}
         files={files}
         onOpenFile={handleOpenFile}
-        onCreateNote={() => void handleCreateFile('note')}
-        onCreateChat={() => void handleCreateFile('chat')}
+        onCreateNote={() => void handleCreateFile('note', undefined, undefined, folder)}
+        onCreateChat={() => void handleCreateFile('chat', undefined, undefined, folder)}
         onImportFile={() => void handleImport('file', FILES_FOLDER, folder)}
         onImportFolder={() => void handleImport('folder', FILES_FOLDER, folder)}
         onRename={(name) => {

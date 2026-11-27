@@ -73,8 +73,8 @@ const api = {
     ipcRenderer.invoke(IPC.fileReadBytes, fileId),
   revealFile: (fileId: string): Promise<void> => ipcRenderer.invoke(IPC.fileReveal, fileId),
   deleteFile: (fileId: string) => ipcRenderer.invoke(IPC.fileDelete, fileId),
-  renameFile: (fileId: string, newName: string) =>
-    ipcRenderer.invoke(IPC.fileRename, fileId, newName),
+  renameFile: (fileId: string, newName: string, displayTitle?: string) =>
+    ipcRenderer.invoke(IPC.fileRename, fileId, newName, displayTitle),
   duplicateFile: (fileId: string, newName: string) =>
     ipcRenderer.invoke(IPC.fileDuplicate, fileId, newName),
   nestNote: (fileId: string, parentFileId: string | null) =>

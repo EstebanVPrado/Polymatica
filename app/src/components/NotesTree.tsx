@@ -9,8 +9,8 @@ import {
 import {
   buildNoteForest,
   companionDirRel,
+  noteDisplayTitle,
   noteRelPath,
-  noteStem,
   type NoteTreeNode,
 } from '@shared/notePages';
 
@@ -74,12 +74,23 @@ export function NotesTree({
     | null
   >(null);
   const draggingRef = useRef<string | null>(null);
+  const suppressOpenRef = useRef(false);
+  const lastOpenRef = useRef<{ id: string; at: number } | null>(null);
+
+  const openRow = (id: string) => {
+    if (suppressOpenRef.current) return;
+    const now = Date.now();
+    const last = lastOpenRef.current;
+    if (last && last.id === id && now - last.at < 400) return;
+    lastOpenRef.current = { id, at: now };
+    onOpenFile(id);
+  };
 
   const favoriteNotes = useMemo(
     () =>
       notes
         .filter((file) => favorites.has(noteRelPath(file)))
-        .sort((a, b) => noteStem(a.name).localeCompare(noteStem(b.name))),
+        .sort((a, b) => noteDisplayTitle(a).localeCompare(noteDisplayTitle(b))),
     [notes, favorites]
   );
 
@@ -87,7 +98,7 @@ export function NotesTree({
     if (!searchQuery) return nodes;
     const q = searchQuery.toLowerCase();
     const walk = (node: NoteTreeNode): NoteTreeNode | null => {
-      const name = noteStem(node.file.name).toLowerCase();
+      const name = noteDisplayTitle(node.file).toLowerCase();
       const kids = node.children.map(walk).filter((n): n is NoteTreeNode => n !== null);
       if (name.includes(q) || kids.length > 0) return { ...node, children: kids };
       return null;
@@ -124,6 +135,7 @@ export function NotesTree({
     const row = event.currentTarget.closest('[data-note-tree-row]') ?? event.currentTarget;
     event.dataTransfer.setDragImage(row, 12, 14);
     draggingRef.current = item.id;
+    suppressOpenRef.current = true;
     setTreeDraggingId(item.id);
   };
 
@@ -131,6 +143,9 @@ export function NotesTree({
     draggingRef.current = null;
     setTreeDraggingId(null);
     setDropTarget(null);
+    window.setTimeout(() => {
+      suppressOpenRef.current = false;
+    }, 50);
   };
 
   const resolveDrop = async (event: React.DragEvent) => {
@@ -163,7 +178,7 @@ export function NotesTree({
     const menuId = `module:${file.id}`;
     const isActive = file.id === activeFileId;
     const isMenuOpen = openMenuId === menuId;
-    const label = noteStem(file.name);
+    const label = noteDisplayTitle(file);
     const hasKids = node.children.length > 0;
     const expanded =
       expandedPaths.has(rel) || expandedPaths.has(companionDirRel(rel)) || Boolean(searchQuery);
@@ -213,11 +228,24 @@ export function NotesTree({
           onDrop={(event) => {
             void resolveDrop(event);
           }}
+          onClick={(event) => {
+            if (renaming) return;
+            const target = event.target as HTMLElement;
+            if (target.closest('[data-note-ignore-open]')) return;
+            openRow(file.id);
+          }}
+          onPointerUp={(event) => {
+            if (renaming || event.button !== 0) return;
+            const target = event.target as HTMLElement;
+            if (target.closest('[data-note-ignore-open]')) return;
+            openRow(file.id);
+          }}
         >
           <div className="flex items-center min-w-0 flex-1 gap-0.5">
             {hasKids ? (
               <button
                 type="button"
+                data-note-ignore-open
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleExpanded(rel);
@@ -252,7 +280,10 @@ export function NotesTree({
                   })
                 }
                 onDragEnd={onTreeDragEnd}
-                onClick={() => onOpenFile(file.id)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openRow(file.id);
+                }}
                 className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-grab active:cursor-grabbing"
               >
                 {glyph}
@@ -263,6 +294,7 @@ export function NotesTree({
             )}
             <button
               type="button"
+              data-note-ignore-open
               title="New subpage"
               onClick={(e) => {
                 e.stopPropagation();
@@ -276,6 +308,7 @@ export function NotesTree({
           <button
             type="button"
             data-row-menu
+            data-note-ignore-open
             onClick={(e) => {
               e.stopPropagation();
               openRowMenu(menuId, e.currentTarget);
@@ -318,10 +351,10 @@ export function NotesTree({
                 {...itemDragProps({
                   id: file.id,
                   kind: 'note',
-                  name: noteStem(file.name),
+                  name: noteDisplayTitle(file),
                   icon: file.icon || undefined,
                 })}
-                onClick={() => onOpenFile(file.id)}
+                onClick={() => openRow(file.id)}
                 className="flex w-full items-center gap-1.5 h-7 px-2 rounded-md text-[13px] text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 text-left cursor-grab active:cursor-grabbing"
               >
                 {file.icon ? (
@@ -329,12 +362,19 @@ export function NotesTree({
                 ) : (
                   <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 )}
-                <span className="truncate">{noteStem(file.name)}</span>
+                <span className="truncate">{noteDisplayTitle(file)}</span>
                 {projectTag(file)}
                 <span className="min-w-0 flex-1" />
                 <Star className="w-3 h-3 shrink-0 fill-amber-400 text-amber-400" />
               </button>
             ))}
+          </div>
+        </div>
+      )}
+      {visibleForest.length > 0 && (
+        <div className="px-1">
+          <div className="px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+            Notes
           </div>
         </div>
       )}

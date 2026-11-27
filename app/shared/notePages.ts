@@ -14,6 +14,40 @@ export function noteStem(name: string): string {
   return name.replace(/\.md$/i, '')
 }
 
+/** A generated filename. The note has no name of its own yet. */
+const GENERATED_NOTE_NAME = /^New note(?: \d+)?$/
+
+export function isGeneratedNoteTitle(value: string): boolean {
+  return GENERATED_NOTE_NAME.test(value.trim())
+}
+
+/** Sidebar label: the note's name, or "New note" when it has none. */
+export function noteTreeLabel(fileName: string): string {
+  const stem = noteStem(fileName)
+  const trimmed = stem.trim()
+  if (!trimmed || isGeneratedNoteTitle(trimmed)) return 'New note'
+  return stem
+}
+
+/**
+ * Name shown in the sidebar, the tab, and the editor.
+ * Front matter `title` wins. A generated "New note" title stays "New note".
+ */
+export function noteDisplayTitle(file: { name: string; title?: string }): string {
+  const titled = file.title?.trim() ?? ''
+  if (titled && !isGeneratedNoteTitle(titled)) return titled
+  return noteTreeLabel(file.name)
+}
+
+/** Title field text. Empty while the note still has only a generated name. */
+export function noteEditorTitle(file: { name: string; title?: string }): string {
+  const titled = file.title?.trim() ?? ''
+  if (titled && !isGeneratedNoteTitle(titled)) return titled
+  const stem = noteStem(file.name).trim()
+  if (stem && !isGeneratedNoteTitle(stem)) return stem
+  return ''
+}
+
 /** Companion folder for child pages: `notes/Research.md` → `notes/Research`. */
 export function companionDirRel(noteRel: string): string {
   if (!noteRel.toLowerCase().endsWith('.md')) return ''
@@ -63,7 +97,7 @@ export type NoteTreeNode = {
 
 function siblingKey(file: WorkspaceFile): string {
   const order = file.order
-  const label = noteStem(file.name).toLowerCase()
+  const label = noteDisplayTitle(file).toLowerCase()
   return `${typeof order === 'number' ? String(order).padStart(8, '0') : '99999999'}:${label}`
 }
 

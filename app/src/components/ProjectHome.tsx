@@ -8,7 +8,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { UserProject, WorkspaceFile } from '@shared/types';
-import { effectiveFileProject, FILES_FOLDER, sidebarChatLabel } from '@shared/types';
+import { noteDisplayTitle } from '@shared/notePages';
+import {
+  FILES_FOLDER,
+  libraryFileMatchesProject,
+  relativePathOf,
+  sidebarChatLabel,
+} from '@shared/types';
 
 export const ProjectHome: React.FC<{
   projectFolder: string;
@@ -40,18 +46,18 @@ export const ProjectHome: React.FC<{
   const notes = files.filter(
     (file) =>
       file.type === 'note' &&
-      effectiveFileProject(file, files) === projectFolder &&
+      file.project === projectFolder &&
       !file.name.startsWith('.')
   );
   const chats = files.filter(
-    (file) => file.type === 'chat' && effectiveFileProject(file, files) === projectFolder
+    (file) => file.type === 'chat' && file.project === projectFolder
   );
   const projectFiles = files.filter((file) => {
     if (file.type !== 'file' && file.type !== 'folder') return false;
     if (!file.name || file.name.startsWith('.')) return false;
-    const rel = file.folder ? `${file.folder}/${file.name}` : file.name;
+    const rel = relativePathOf(file);
     if (!rel.startsWith(`${FILES_FOLDER}/`)) return false;
-    return file.project === projectFolder;
+    return libraryFileMatchesProject(file, projectFolder, files);
   });
 
   const [editingName, setEditingName] = useState(false);
@@ -176,7 +182,7 @@ export const ProjectHome: React.FC<{
                     <FileText className="w-4 h-4 text-zinc-400" />
                   )
                 }
-                label={file.name.replace(/\.md$/i, '')}
+                label={noteDisplayTitle(file)}
                 onClick={() => onOpenFile(file.id)}
               />
             ))

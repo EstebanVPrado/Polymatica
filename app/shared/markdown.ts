@@ -44,8 +44,14 @@ export function parseNoteFrontMatter(md: string): Partial<NoteFrontMatter> {
   }
 }
 
+function noteFrontTitle(file: WorkspaceFile): string {
+  const typed = file.title?.replace(/[\\/]/g, '').trim()
+  if (typed) return typed
+  return file.name.replace(/\.md$/i, '')
+}
+
 function buildFrontMatter(file: WorkspaceFile): string {
-  const title = file.name.replace(/\.md$/i, '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  const title = noteFrontTitle(file).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   const path = (file.localPath || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   const lines = [
     `title: "${title}"`,

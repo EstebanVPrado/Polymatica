@@ -360,6 +360,8 @@ export interface ChatMessage {
 export interface WorkspaceFile {
   id: string;
   name: string; // e.g., "Product Roadmap.md" or "Brainstorm Session.chat.json"
+  /** Note title as typed. The sidebar, tab, and editor show this. The file name stays unique. */
+  title?: string;
   folder: string; // e.g., "notes", "chats", "refs", ".daedalus", or a custom folder path
   type: 'note' | 'chat' | 'env' | 'workspace' | 'file' | 'folder';
   extension: string;
@@ -663,6 +665,47 @@ function parentNoteRelFromPath(childRel: string): string | null {
   return `${dir}.md`;
 }
 
+function companionDirFromNoteRel(noteRel: string): string {
+  const normalized = noteRel.replace(/\\/g, '/');
+  if (!normalized.toLowerCase().endsWith('.md')) return '';
+  return normalized.slice(0, -3);
+}
+
+/** Notes module filter: own project, or an ancestor when a descendant in that project needs a path. */
+export function noteMatchesProjectFilter(
+  file: WorkspaceFile,
+  activeProject: string,
+  notes: WorkspaceFile[]
+): boolean {
+  if (file.type !== 'note') return false;
+  if (file.project === activeProject) return true;
+  const anchor = companionDirFromNoteRel(relativePathOf(file));
+  if (!anchor) return false;
+  const prefix = `${anchor}/`;
+  return notes.some(
+    (note) =>
+      note.type === 'note' &&
+      note.project === activeProject &&
+      relativePathOf(note).startsWith(prefix)
+  );
+}
+
+/** Files library row in a project: own tag, or folder that contains a tagged descendant. */
+export function libraryFileMatchesProject(
+  file: WorkspaceFile,
+  activeProject: string,
+  files: WorkspaceFile[]
+): boolean {
+  if (file.project === activeProject) return true;
+  if (file.type !== 'folder') return false;
+  const prefix = relativePathOf(file);
+  return files.some((child) => {
+    if (child.project !== activeProject) return false;
+    const childRel = relativePathOf(child);
+    return childRel.startsWith(`${prefix}/`);
+  });
+}
+
 export function effectiveFileProject(
   file: WorkspaceFile,
   notes: WorkspaceFile[]
@@ -678,7 +721,9 @@ export function matchesProjectFilter(
   notes: WorkspaceFile[]
 ): boolean {
   if (activeProject === null) return true;
-  return effectiveFileProject(file, notes) === activeProject;
+  if (file.type === 'note') return noteMatchesProjectFilter(file, activeProject, notes);
+  if (file.type === 'chat') return file.project === activeProject;
+  return file.project === activeProject;
 }
 
 /** Label used for a chat in the sidebar and in chat history. */
@@ -741,7 +786,7 @@ export interface AccountWorkspace {
   guest?: boolean;
 }
 
-export const DEFAULT_SIDEBAR_MODULE_ORDER = ['files', 'notes', 'chat'] as const;
+export const DEFAULT_SIDEBAR_MODULE_ORDER = ['notes', 'chat', 'files'] as const;
 
 export type SidebarModuleId = (typeof DEFAULT_SIDEBAR_MODULE_ORDER)[number];
 

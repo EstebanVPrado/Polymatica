@@ -1,0 +1,212 @@
+import React from 'react';
+import type { NoteBlock, WorkspaceFile } from '@shared/types';
+import { ReferencesTable } from '../components/ReferencesTable';
+import { Minus, ChevronRight, FileText, ExternalLink } from 'lucide-react';
+
+export type LegacyBlockActions = {
+  onChatWithPaper?: (block: NoteBlock) => void;
+  onSaveClaimFromPaper?: (block: NoteBlock) => void;
+  onOpenLinkedFile?: (targetId: string, kind: 'note' | 'chat' | 'file') => void;
+  onCreateChildPage?: (title: string) => Promise<string | null>;
+  vaultNotes?: WorkspaceFile[];
+  onPayloadChange?: (blockId: string, next: NoteBlock) => void;
+};
+
+function parsePayload(payload: string): NoteBlock | null {
+  try {
+    const parsed = JSON.parse(payload) as NoteBlock;
+    if (parsed?.type) return parsed;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function PolymaticaLegacyBlock({
+  blockId,
+  payload,
+  actions,
+}: {
+  blockId: string;
+  payload: string;
+  actions: LegacyBlockActions;
+}) {
+  const block = parsePayload(payload);
+  if (!block) return null;
+
+  const update = (patch: Partial<NoteBlock>) => {
+    actions.onPayloadChange?.(blockId, { ...block, ...patch });
+  };
+
+  switch (block.type) {
+    case 'divider':
+      return <hr className="my-4 border-zinc-200" />;
+    case 'callout':
+      return (
+        <div className="my-2 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-zinc-800">
+          <span>{block.calloutIcon || '💡'}</span>
+          <div
+            className="min-w-0 flex-1 outline-none"
+            contentEditable
+            suppressContentEditableWarning
+            onBlur={(e) => update({ content: e.currentTarget.textContent || '' })}
+          >
+            {block.content}
+          </div>
+        </div>
+      );
+    case 'toggle':
+      return (
+        <div className="my-2">
+          <button
+            type="button"
+            className="flex items-center gap-1 text-sm font-medium text-zinc-800"
+            onClick={() => update({ toggleOpen: !block.toggleOpen })}
+          >
+            <ChevronRight
+              className={`h-4 w-4 transition ${block.toggleOpen ? 'rotate-90' : ''}`}
+            />
+            {block.content || 'Toggle'}
+          </button>
+          {block.toggleOpen && block.children?.length ? (
+            <div className="ml-5 mt-1 space-y-1 border-l border-zinc-200 pl-3">
+              {block.children.map((child) => (
+                <PolymaticaLegacyBlock
+                  key={child.id}
+                  blockId={child.id}
+                  payload={JSON.stringify(child)}
+                  actions={actions}
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      );
+    case 'bookmark':
+      return (
+        <a
+          href={block.content}
+          target="_blank"
+          rel="noreferrer"
+          className="my-2 flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50"
+        >
+          <ExternalLink className="h-4 w-4 shrink-0" />
+          <span className="truncate">{block.content || 'Bookmark'}</span>
+        </a>
+      );
+    case 'page':
+    case 'pageLink': {
+      const target = block.linkTargetId;
+      const title = block.content || 'Untitled';
+      return (
+        <button
+          type="button"
+          className="my-1 flex w-full items-center gap-2 rounded-md border border-zinc-200 px-3 py-2 text-left text-sm hover:bg-zinc-50"
+          onClick={() => {
+            if (target) {
+              const kind = block.type === 'pageLink' ? block.linkKind || 'note' : 'note';
+              actions.onOpenLinkedFile?.(target, kind);
+            }
+          }}
+        >
+          <FileText className="h-4 w-4 text-zinc-500" />
+          <span>{title}</span>
+        </button>
+      );
+    }
+    case 'paperCard':
+      return (
+        <div className="my-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
+          <LegacyBold>{block.paperTitle || 'Paper'}</LegacyBold>
+          {block.paperAuthors ? (
+            <p className="mt-1 text-zinc-500">{block.paperAuthors}</p>
+          ) : null}
+          {block.paperAbstract ? (
+            <p className="mt-2 text-zinc-600 line-clamp-4">{block.paperAbstract}</p>
+          ) : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {actions.onChatWithPaper ? (
+              <button
+                type="button"
+                className="rounded-md bg-zinc-900 px-2 py-1 text-xs text-white"
+                onClick={() => actions.onChatWithPaper?.(block)}
+              >
+                Chat with paper
+              </button>
+            ) : null}
+            {actions.onSaveClaimFromPaper ? (
+              <button
+                type="button"
+                className="rounded-md border border-zinc-300 px-2 py-1 text-xs"
+                onClick={() => actions.onSaveClaimFromPaper?.(block)}
+              >
+                Save claim
+              </button>
+            ) : null}
+          </div>
+          <div
+            className="mt-2 outline-none text-zinc-700"
+            contentEditable
+            suppressContentEditableWarning
+            onBlur={(e) => update({ content: e.currentTarget.textContent || '' })}
+          >
+            {block.content}
+          </div>
+        </div>
+      );
+    case 'referencesTable':
+      return (
+        <div className="my-3">
+          <ReferencesTable
+            records={block.records ?? []}
+            onChange={(records, _detail) => update({ records })}
+          />
+        </div>
+      );
+    case 'columnList':
+    case 'column':
+      return (
+        <div className="my-2 rounded border border-dashed border-zinc-300 p-2 text-xs text-zinc-500">
+          Columns ({block.type})
+        </div>
+      );
+    case 'table':
+      return (
+        <div className="my-2 overflow-x-auto">
+          <table className="w-full border-collapse text-sm">
+            <tbody>
+              {(block.tableCells ?? []).map((row, ri) => (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td key={ci} className="border border-zinc-200 px-2 py-1">
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    default:
+      return (
+        <LegacyHint className="my-1 text-xs text-zinc-500">
+          <Minus className="inline h-3 w-3" /> {block.type}
+        </LegacyHint>
+      );
+  }
+}
+
+function LegacyBold({ children }: { children: React.ReactNode }) {
+  return <p className="font-semibold text-zinc-900">{children}</p>;
+}
+
+function LegacyHint({
+  className,
+  children,
+}: {
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return <div className={className}>{children}</div>;
+}

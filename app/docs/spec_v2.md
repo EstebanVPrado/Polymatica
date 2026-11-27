@@ -1,7 +1,6 @@
 This document is the specification documentation for the minimal viable product (MVP) of Polymatica AI.
 
 # 1. Product
-
 The MVP is a product with a small set of functional features, not a product with a lot of half baked features.
 
 What?
@@ -23,7 +22,6 @@ People like myself who do research. Academics, scientists, engineers, investigat
 # 3. Product Behavior
 
 ## 3.0 Side Bar
-
 The sidebar is compact and Notion-like. It holds search, the project switcher, three modules, and a footer. It does not show a logo or the product name.
 
 General Behavior:
@@ -37,7 +35,7 @@ Project Switcher:
 
 Side Bar Modules:
 - [x] Three modules: Files, Notes, and Chat.
-- [ ] Default order: (`notes`, `chat`, `files`).
+- [x] Default order: (`notes`, `chat`, `files`).
 - [x] Drag a section title to reorder the modules. The order is saved under `sidebar.moduleOrder`. 
 - [x] Each module collapses with a chevron. The chevron keeps a pointer cursor. Which modules are collapsed is stored per workspace.
 - [x] Hovering a chat, note, folder, or file shows a `…` menu. The menu floats over the sidebar so the row below does not cover it.
@@ -51,10 +49,9 @@ Side Bar Footer:
 - [x] Settings is the gear in the footer (⌘,). It is a dialog over the app. Its behavior is in §3.5.
 
 ## 3.1 Projects
-
 A workspace holds many projects. A project groups the notes, chats, and files that belong to one line of work. Those items stay in the workspace library.
 
-Switcher:
+Project Switcher:
 - [x] The switcher is the button under the search field and above Notes, Chat, and Files. It shows the active project. 
 - [x] The button shows the selected project’s emoji and name. With no project selected it shows ∞ and **All**.
 - [x] Clicking the switcher opens the project menu.
@@ -72,110 +69,163 @@ Project Menu:
 
 
 ### Membership
-
 A project is a property of each note, chat, file, and folder. An item has one project, or none. Creating the item sets it. After that, only **Add to project** and **Remove from project** change it. Nesting a note does not, and neither does the folder a file sits in.
 
 - [x] A new note or chat from the sidebar, a shortcut, New Tab, or the first send on home joins the project selected in the switcher. With **All** selected, it belongs to none.
 - [x] A new file, new folder, added file, added folder, or added PDF does the same.
 - [x] With **All** selected, a note written from a chat that belongs to a project joins that chat’s project. Saving again, changing the chat’s mode, editing the note, or duplicating the note or the chat keeps the membership it already has.
-- [ ] A note written from a chat takes that chat’s project when the switcher is a different project. That covers Add to Chat, Chat with paper, and notes the model writes, including literature review notes.
+- [x] A note written from a chat takes that chat’s project when the switcher is a different project. That covers Add to Chat, Chat with paper, and notes the model writes, including literature review notes.
 - [x] A new subpage under a note that stores a project joins that project.
 - [x] A new subpage under a note that belongs to none, including through any page above it, follows the switcher.
-- [ ] A project stored only on a page above the parent does not count. The subpage follows the switcher in that case.
-- [ ] A new file or folder inside a folder copies the project stored on that folder. When the folder has none, the new item follows the switcher. A project on a folder above that one does not count.
+- [x] A project stored only on a page above the parent does not count. The subpage follows the switcher in that case.
+- [x] A new file or folder inside a folder copies the project stored on that folder. When the folder has none, the new item follows the switcher. A project on a folder above that one does not count.
 - [x] Moving a note out from under another note leaves the project it already has.
-- [ ] Dragging a note onto another note leaves the project it already has.
+- [x] Dragging a note onto another note leaves the project it already has.
 - [x] **Add to project**, on the `…` menu of a note, chat, file, or folder, lists the projects. The project the item already belongs to is checked and cannot be chosen again. With no projects, the menu says **No projects yet**. **Remove from project** appears when the item belongs to one.
 - [x] **Remove from project** clears the project on a chat, a file, or a folder. A file inside a folder does not take that folder’s project after it is removed.
-- [ ] **Remove from project** on a note clears that note’s project. The note does not take a project from a page above it.
+- [x] **Remove from project** on a note clears that note’s project. The note does not take a project from a page above it.
 
 ### What each view shows
-
 - [x] With a project selected, Chat lists the chats in that project.
-- [ ] With a project selected, Notes, in the sidebar and on the project home, lists the notes whose own project is that one. A child page is not included only because a parent belongs. A parent note stays in the list when a note inside it belongs and the parent does not, so that note can be reached.
+- [x] With a project selected, Notes, in the sidebar and on the project home, lists the notes whose own project is that one. A child page is not included only because a parent belongs. A parent note stays in the list when a note inside it belongs and the parent does not, so that note can be reached.
 - [x] With a project selected, Files keeps a folder in the list when something inside it belongs to the project.
-- [ ] A file or folder is listed for its own project, in the sidebar and on the project home. It is not listed only because a folder above it belongs. The project home keeps a folder in the list when something inside it belongs, the same way Files does.
+- [x] A file or folder is listed for its own project, in the sidebar and on the project home. It is not listed only because a folder above it belongs. The project home keeps a folder in the list when something inside it belongs, the same way Files does.
 - [x] In **All**,
   - [x] A chat that belongs to a project shows that project’s name in small type beside its title.
   - [x] A note that belongs to a project shows that project’s name in small type beside its title.
-  - [ ] The name on a note is the project stored on that note. A project on a page above it is not shown.
+  - [x] The name on a note is the project stored on that note. A project on a page above it is not shown.
   - [x] A file or folder does the same. One inside a folder that already belongs to that same project shows no extra label.
 
 ### Project home
-
 The home is a tab titled with the project name.
+- [x] UI page description: The page shows the emoji, the name, the description, three lists, and a delete button. 
 
-- [x] The page shows the emoji, the name, and the description. 
-  - [x] Click the emoji to change it. Clearing it removes the emoji and the folder icon returns. 
-  - [x] Click the name to rename it. Enter saves. Escape cancels. A blank name is ignored. 
-  - [x] Click the description to edit it. Enter saves. Escape cancels. Leaving the field saves. A blank description is cleared. With none, the line reads **Add a short description…**.
-- [x] Three lists follow: notes, chats, and files in the project. An empty list says so. Clicking a note, chat, or file opens it.
-- [ ] **New note** and **New chat** join this project.
-- [x] **Add file** and **Add folder** import into the library and add the import to this project.
+Behavior:
+- [x] Click the emoji to change it. Clearing it removes the emoji and the folder icon returns. 
+- [x] Click the name to rename it. Enter saves. Escape cancels. A blank name is ignored. 
+- [x] Click the description to edit it. Enter saves. Escape cancels. Leaving the field saves. A blank description is cleared. With none, the line reads **Add a short description…**.
 - [x] **Delete project** asks `Delete “{name}”? Notes, chats, and files stay in your library. Only the project is removed.` Confirming drops the membership on every note, chat, and file that belonged to it, closes the home tab, and, when that project was selected, returns the switcher to **All**. The notes, chats, and files remain.
 
+Lists:
+- [x] Three lists follow: notes, chats, and files in the project. An empty list says so. Clicking a note, chat, or file opens it.
+- [x] **New note** and **New chat** join this project.
+- [x] **Add file** and **Add folder** import into the library and add the import to this project.
+
 ## 3.2 Notes
-
-### Note model
-
-- [x] A note is a `.md` file under `notes/`, or a legacy `.md` file at the workspace root. Labels omit `.md`.
-- [x] Ordinary prose serializes as Markdown: headings, paragraphs, lists, to-dos, callouts, quotes, toggles, code fences, dividers, tables, images, bookmarks, columns, subpages, and link chips.
-- [x] Front matter holds `title`, `icon`, `updated`, and `path`, and, when set, `cover`, `color`, `order`, and `project`. Block ids live in the editor session and are not written to the file.
-- [x] Child pages live in a companion folder beside the parent (`notes/Parent.md` → `notes/Parent/Child.md`). Sibling order is `order` in front matter.
-- [x] A `paperCard` serializes as a fenced `paper` block. YAML fields are title, authors, year, url or DOI-derived URL, abstract when available, and `sourceId`. The body is the relation text. The note round-trips with the card actions intact.
-- [x] A `referencesTable` serializes as a Markdown table in the note.
-- [x] Covers and note images are copied into `.daedalus/assets/`. The main process serves the bytes back to the editor.
-- [ ] The editor is the BlockNote library. The canvas is a custom block editor. `@blocknote/core` is installed and unused.
+Polymatica has a Note editor.
 
 ### Side Bar: note tree
 
-- [x] `+` creates a note at `notes/` (⌘N). The label is **New note**, then **New note 2**, and so on. The row appears immediately. Nothing is written under `notes/` until the note has a real title or body.
-- [x] Rows expand and collapse. Expanded paths are stored under `notes.expanded`. Hover `+` creates a subpage under that note. The subpage appears at once and is stored when it has a real title or body.
-- [x] **Favorites** pin notes at the top of the module. Paths are stored under `notes.favorites`. A favorite uses the same drag, so it can be dropped on a chat.
-- [x] Drag a note onto another note to nest it. Hold ⌥ (Alt) and drag to reorder it among siblings. The same drag carries a chat payload: dropping the note on a chat attaches it as a chip, and nothing is sent. Dropping it on an open note inserts a `pageLink`.
-- [x] The `…` menu is **Rename**, **Duplicate**, **Favorite**, **Copy path**, **Open in new tab**, **Add to project**, **Remove from project**, and **Delete**. There is no color list. The menu floats over the sidebar.
-- [x] **Rename** replaces the label with a text field. The name is selected and shown without `.md`. Enter, or leaving the field, renames the file. Escape cancels. A blank name is ignored. `/` and `\` are dropped. A taken name becomes `{name} 2.md`, then `{name} 3.md`. The body is not rewritten. Front matter `title` and `path` follow the new file. The companion folder moves with the file. An open tab follows the rename, and the editor title follows the new file name.
-- [x] **Duplicate** copies the note in the same folder as `{name} copy.md`, then `{name} copy 2.md`. The copy keeps the body, icon, blocks, and companion folder. Front matter `title` and `path` match the new file. The copy opens in the workstation.
-- [x] **Delete** removes the `.md` file and its companion folder, and closes any tab that had that note or a child open.
-- [x] **Open in new tab** opens the note in the split pane.
+#### UI:
+- [x] UI: The note tree shows **Favorites**, then **Notes**, then one row per note. A row shows a chevron, an icon, a label, a project name, a star, `+`, and `…`.
+  - [x] **Favorites** is a heading and the pinned notes at the top of the module. A favorite row shows the icon, the label, the project name, and a filled star.
+  - [x] **Notes** is a heading, in the same style as **Favorites**, above the note rows.
+  - [x] The chevron sits on a note that has children. It points right when the branch is collapsed and down when it is open. A note with no children leaves that gap empty. A child row is indented under its parent.
+  - [x] The icon is the note’s emoji, or a page icon when the note has none.
+  - [x] If the note has a name, the label is the note's name. If the note doesn't have a name, the label is "New note".
+  - [x] The project name is small type beside the label when **All** is selected and the note belongs to a project. See §3.1.
+  - [x] A filled star sits on the row when the note is a favorite.
+  - [x] `+` and `…` appear when the row is hovered. `+` is **New subpage**. The open note’s row is filled. The `…` button stays filled while its menu is open.
+  - [x] The `…` menu is **Rename**, **Duplicate**, **Add to favorites** or **Remove from favorites**, **Copy path**, **Open in new split pane**, **Add to project**, **Remove from project**, and **Delete**. There is no color list. The menu floats over the sidebar.
+  - [x] **Rename** replaces the label with a text field. The name is selected and shown without `.md`. The icon stays beside the field.
+
+#### UX:
+- [x] Create a note: In the Notes module, `+` or ⌘N creates a note. The row appears immediately, before the note is saved.
+- [x] Create a subpage: On a note row, hover `+` creates a subpage under that note. The subpage appears at once, before it is saved.
+- [x] Open a note:
+  - [x] Open note by clicking a note row: opens the note editor for that row.
+  - [x] In the `…` menu, **Open in new split pane**: opens the note in the split pane.
+- [x] Duplicate a note: In the `…` menu, **Duplicate** copies the note in the same folder as `{name} copy`, then `{name} copy 2`. The copy keeps the content, icon, and subpages. The copy opens in the workstation.
+- [x] Delete a note: In the `…` menu, **Delete** removes the note and closes any tab that had that note or a child open.
+
+- [x] Expand or collapse a note: On a note row, the chevron expands or collapses that branch.
+- [x] Nest a note: Drag a note row onto another note. The note nests under that note.
+- [x] Reorder notes: Hold ⌥ (Alt) and drag a note row. The note reorders among its siblings.
+
+- [x] Attach a note to a chat: Drop a note row on a chat. The note attaches as a chip, and nothing is sent.
+  - [x] Drag a favorite: A favorite row uses the same drag as a note, so it can be dropped on a chat.
+- [x] Link a note: Drop a note row on an open note. The drop inserts a link to that note.
+
+- [x] Rename a note: In the rename field, Enter or leaving the field renames the note. A blank name is ignored. `/` and `\` are dropped.
+  - [x] The row, an open tab, and the editor follows the rename.
+  - [x] The user can give notes the same name. (Backend handling in §4.1.)
+  - [x] Cancel a rename: In the rename field, Escape cancels.
+
 
 ### Canvas: note editor
 
-- [x] A new note’s title field is empty. Its placeholder is **New note**. The tab and the sidebar show **New note** before the file exists. There is no icon. Hovering the title shows **Add icon**. An icon is stored in front matter when the note is stored, and shown on the note and in the sidebar.
-- [x] The body is one empty paragraph. There is no heading and no starter sentence.
-- [x] A title that is still **New note**, and a body that is only empty paragraphs, is not stored. Closing that tab drops the note from the sidebar and writes nothing. The first real title or body creates the file. If that title and body are cleared again before the note has child pages, the file is removed and the note stays in the sidebar as an unsaved draft.
-- [x] Enter, or leaving the title field, renames the file to the typed title. A taken title gets the next numeric suffix. Clearing the title on a note that still has a generated `New note` name leaves that file name as it is.
-- [x] Enter in the title inserts one empty paragraph at the top of the note and puts the caret there. The title text stays. The save does not remount the editor, flash the block highlight, or move the caret back to the title. Enter does not insert a line break in the title.
-- [x] The title is a growing field at 40px, bold, line height 1.2. A long title wraps inside the column.
-- [x] Hovering a block shows `+` and a drag handle. The block that holds the caret has a light gray background, with its `+` and handle visible. Enter moves that highlight to the new block, including while the pointer is still on the previous block. After the pointer moves, hover highlights the block under it. When the caret leaves the note, the highlight clears.
-- [x] Clicking the empty space below the last block appends a paragraph and places the caret in it. If the note already ends on an empty paragraph, the click only moves the caret there. The clickable area fills the space under the note and stays below the last block when the note is scrolled to the end.
-- [x] `/` at the start of a block, or after a space, opens the command menu. Characters after the slash filter it. Arrow keys move the highlight. Enter or Tab applies the command and deletes the slash query. Esc closes the menu and leaves the typed text. Commands are Text, headings, lists, to-do, callout, code, numbered list, toggle, quote, divider, subpage, image, bookmark, table, and columns. Typing inside a code block does not open the menu.
-- [x] Markdown-as-you-type (`#` , `##` , `###` , `-` , `1.` , `[]` , `>` , `````) converts the block.
-- [x] Tab and Shift+Tab nest and unnest list blocks as real children, up to five levels. The grip drags to reorder. Clicking it opens Turn into.
-- [x] Breadcrumbs sit above the title, inside the column. A cover, a gradient preset or an uploaded image, sits in that column.
-- [x] The favorite control is the star only. Hover says “Add to favorites” or “Remove from favorites”. There is no **Add to Chat** control in the note header.
-- [ ] The favorite star and the **Edited …** line sit together at the top right, outside the column, with **Edited …** immediately to the left of the star.
-- [x] Every text block supports bold, italic, code, strike, and links. The selection toolbar and ⌘B, ⌘I, and ⌘K work beside Cut, Copy, and **Add to Chat**.
-- [ ] A right-click on highlighted text opens that menu. The menu currently follows the text selection.
-- [x] Tables parse from and save as GFM pipe tables. Rows and columns can be added or removed. Cell text wraps inside the borders, and the row grows to fit. The table stays within the note column. Columns take width from their content.
-- [x] Images support width, alignment, resize, and paste from the clipboard into `.daedalus/assets`.
-- [ ] Images support a caption.
-- [x] A subpage block (`/page` or Turn into → Subpage) creates a child `.md` in the parent companion folder and stays in sync with the sidebar tree. Clicking the row opens the child inline. The open-in-tab control stays on the row. Deleting the block deletes the child note and its children, including from the sidebar. ⌘Z brings it back in the editor and in the sidebar, including when the caret is not in a text field. ⌘⇧Z deletes it again.
-- [x] Enter splits the block at the cursor and highlights the new block below. A heading, paragraph, or callout continues as a new text block. A bullet or to-do continues as the same kind of item. Enter on an empty bullet or to-do turns it back into text. Shift+Enter inserts a line break in a paragraph, callout, or code block. Inside a code block, Enter inserts a newline. Enter on an empty code block turns it into text.
-- [x] Backspace at the start of a heading, list, or callout turns it into text. Backspace on an empty text block removes that block. Backspace at the start of a nested list item unnests it.
-- [x] Typing stays in the same block. A save, or a reload of the same Markdown, does not move or drop the caret.
-- [x] A paragraph, callout, or code block is as tall as the lines it wraps to. One-line blocks keep the same gap. The height is not estimated from a character count.
-- [x] The grip opens the block menu. Delete or Backspace while that menu is open deletes the block, including before the grip’s focus timeout has run.
-- [x] **Add to Chat** adds the passage to the chat already open beside the note, as a chip in the prompt (`title:12-18`) at the caret. The chip’s tooltip is the passage. The file card is what is sent. The highlight stays in the note after the chat pane takes focus, until the user clicks the note or edits that passage. ⌘Z undoes and ⌘⇧Z redoes edits in the note’s own fields.
-- [x] A paper card keeps Enter inside its own text. **Chat with paper** opens a new chat whose context is that paper’s metadata and abstract, not a PDF. **Save claim** appends a row to `notes/references.md`. The references table is unchanged by those keyboard rules.
+#### UI:
+- [x] Header corner: When a note is open, at the top right, outside the column, the favorite star and the **Edited …** line together, with **Edited …** immediately to the left of the star.
+- [x] Favorite star: In the note header, a star. Hovering it says “Add to favorites” or “Remove from favorites”. The note header has no **Add to Chat** control.
+- [x] Breadcrumbs: When a note is open, above the title, inside the column, the note’s breadcrumbs.
+
+Add icon or cover:
+- [x] Add icon button: When a note has no icon and the title is hovered, on top of the title, show an "Add icon" button.
+- [x] Add cover button: When a note has no cover and the title is hovered, on the title, show a "Add cover" button, beside the "Add icon" button.
+
+Title:
+- [x] Title field: When a note is open, at the top of the note column, a growing field at 40px, bold, with line height 1.2. A long title wraps inside the column.
+
+Note Body / Blocks:
+- [x] Note body: When a new note opens, under the title, one empty paragraph, with no heading and no starter sentence.
+- [x] Block controls: When the user hovers a block, on that block, `+` and a drag handle.
+- [x] Active block: When the block holds the caret, on that block, a light gray background, with `+` and the handle visible.
+- [x] Block height: When a paragraph, callout, or code block wraps, on that block, a height equal to the lines it wraps to. One-line blocks keep the same gap. The height is not estimated from a character count.
+- [x] Space below the note: Below the last block, a clickable area filling the space under the note. When the note is scrolled to the end, it stays below the last block.
+- [x] Slash menu: When the slash menu is open, at the caret, commands for Text, headings, lists, to-do, callout, code, numbered list, toggle, quote, divider, subpage, image, bookmark, table, and columns.
+- [x] Selection toolbar: When text in a text block is selected, beside the selection, bold, italic, code, strike, links, Cut, Copy, and **Add to Chat**.
+
+- [x] Table: In the note column, a table whose cell text wraps inside the borders, whose row grows to fit, and whose columns take width from their content.
+- [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row.
+
+#### UX:
+- [x] When a new note opens, the field is empty, its placeholder is **New note**, and it has no icon. The tab and the sidebar show **New note**.
+- [x] Clear back to a draft: When the note has no child pages, and the user clears the title and the body, then the note stays in the sidebar as an unsaved draft.
+
+Note Icon and Cover UX:
+- [x] Store an icon: When the user clicks the "Add icon" button, an icon menu appears and the user can select an icon. The icon is shown on the note and in the sidebar.
+- [x] Add Cover: When a user clicks "Add cover" add gradient preset cover. 
+  - [x] If the page has a cover, show the options: "Remove", "Upload Image".
+    - [x] If the user clicks "Remove": remove the cover.
+    - [x] If the user clicks "Upload Image": open the file picker and place the uploaded image as the cover.
+- [x] Close a blank note: When the title is still **New note** and the body is only empty paragraphs, and the user closes the tab, then the note drops from the sidebar.
+
+Note Title UX:
+- [x] Rename from the title: When the user presses Enter in the title field, or leaves the title field, then the note is renamed from the typed title.
+  - [x] Same names: When the user gives a note the same name as another note, then the name is kept.
+- [x] Enter in the title: When the user presses Enter in the title field, then one empty paragraph is inserted at the top of the note and the caret is placed there. The title text stays. The save does not flash the block highlight or move the caret back to the title. Enter does not insert a line break in the title.
+
+Blocks / Note Editing UX:
+- [x] Move the block highlight: When the user presses Enter in a block, then the highlight moves to the new block, including while the pointer is still on the previous block. After the pointer moves, the block under the pointer is highlighted. When the caret leaves the note, then the highlight clears.
+- [x] Click below the note: When the note does not already end on an empty paragraph, and the user clicks the space below the note, then a paragraph is appended and the caret is placed in it. When the note already ends on an empty paragraph, and the user clicks that space, then the caret moves there.
+- [x] Use the slash menu: When the caret is at the start of a block, or after a space, and the user types `/`, then the slash menu opens. Typing inside a code block does not open the menu. When the menu is open, and the user types characters after the slash, then those characters filter it. When the user presses the arrow keys, then the highlight moves. When the user presses Enter or Tab, then the command is applied and the slash query is deleted. When the user presses Esc, then the menu closes and the typed text stays.
+- [x] Markdown shortcuts: When the user types `# `, `## `, `### `, `- `, `1. `, `[] `, `> `, or `` ``` `` at the start of a block, then the block converts.
+- [x] Nest a list: When the caret is in a list block, and the user presses Tab or Shift+Tab, then the block nests or unnests, up to five levels. When the user drags the grip, then the block reorders. When the user clicks the grip, then Turn into opens.
+- [x] Format text: When text in a text block is selected, and the user uses the selection toolbar or presses ⌘B, ⌘I, or ⌘K, then bold, italic, code, strike, and links work, beside Cut, Copy, and **Add to Chat**.
+- [x] Open the selection menu: When text is highlighted, and the user right-clicks that text, then the selection menu opens. The menu currently follows the text selection.
+- [x] Edit a table: When the user adds or removes a row or a column, then the table updates.
+- [x] Change image layout: When the user changes an image’s width, alignment, or size, then the image updates.
+- [x] Paste an image: When the user pastes an image from the clipboard, then the image is placed in the note.
+- [x] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
+- [x] Open a subpage: When the user clicks the subpage row, then the child opens inline.
+- [x] Delete a subpage: When the user deletes the subpage block, then the child note and its children are deleted, including from the sidebar. When the user presses ⌘Z, then the child comes back in the editor and in the sidebar. When the user presses ⌘⇧Z, then the child is deleted again.
+- [x] Split a block: When the user presses Enter in a block, then the block splits at the caret and the new block below is highlighted. A heading, paragraph, or callout continues as a new text block. A bullet or to-do continues as the same kind of item. When the user presses Enter on an empty bullet or to-do, then the block turns back into text.
+- [x] Insert a line break: When the user presses Shift+Enter in a paragraph, callout, or code block, then a line break is inserted. When the caret is inside a code block and the user presses Enter, then a newline is inserted. When the user presses Enter on an empty code block, then the block turns into text.
+- [x] Backspace to text: When the caret is at the start of a heading, list, or callout, and the user presses Backspace, then the block turns into text. When the user presses Backspace on an empty text block, then that block is removed. When the caret is at the start of a nested list item and the user presses Backspace, then the item unnests.
+- [x] Keep the caret stable: When the user is typing in a block, then the caret stays in that block.
+- [x] Open the block menu: When the user clicks a block’s grip, then the block menu opens. When that menu is open and the user presses Delete or Backspace, then the block is deleted.
+- [x] Add to Chat: When a chat is already open beside the note, and the user chooses **Add to Chat** on a passage, then the passage is added as a chip in the prompt at the caret. The chip’s tooltip is the passage. The highlight stays in the note after the chat pane takes focus, until the user clicks the note or edits that passage. When the user presses ⌘Z or ⌘⇧Z, then edits undo and redo in the note’s own fields.
+- [x] Paper card keys: When the caret is in a paper card and the user presses Enter, then the key stays inside that card’s text. The references table is unchanged by those keyboard rules.
+- [x] Chat with paper: When the user chooses **Chat with paper** on a paper card, then a new chat opens for that paper.
 
 ### Interactions between note tree and editor
 
-- [x] Creating, renaming, nesting, reordering, favoriting, duplicating, or deleting a note updates the tree and any open tab together. The open note’s row is the active row.
-- [x] A subpage created from the tree or from a subpage block is the same child file. The tree opens it in the editor. The block opens it inline, with a control to open it in a tab.
-- [x] Deleting a subpage block removes that note from the tree. ⌘Z restores it in the editor and in the tree. ⌘⇧Z removes it again.
-- [x] Dropping a sidebar note or chat onto an open note inserts a link chip (`pageLink`). Dropping a note onto a chat attaches it as a chip in that composer. Nothing is sent by the drop.
-- [x] Search filters the tree while the open note stays in the editor.
+UX:
+- [x] Update the tree and the tab: When the user creates, renames, nests, reorders, favorites, duplicates, or deletes a note, then the tree and any open tab update together. The open note’s row is the active row.
+- [x] Open the same subpage: When the user opens a subpage from the tree, then it opens in the editor. When the user opens it from the subpage block, then it opens inline, with a control to open it in a tab.
+- [x] Undo deleting a subpage: When the user deletes a subpage block, then that note is removed from the tree. When the user presses ⌘Z, then it is restored in the editor and in the tree. When the user presses ⌘⇧Z, then it is removed again.
+- [x] Drop a note or a chat: When the user drops a sidebar note or chat onto an open note, then a link chip is inserted. When the user drops a note onto a chat, then it attaches as a chip in that composer. Nothing is sent by the drop.
+- [x] Search with a note open: When the user searches, and a note is open, then the tree is filtered and that note stays in the editor.
 
 ## 3.3 AI Chat
 
@@ -218,7 +268,7 @@ The field at the top of the sidebar filters Notes, Chat, and Files in place. Typ
 
 ### Notes
 
-- [ ] A matching note stays in its place in the tree. A parent stays, and that branch opens, when a child title matches.
+- [x] A matching note stays in its place in the tree. A parent stays, and that branch opens, when a child title matches.
 - [x] A note that does not match, and has no matching child, is hidden. Favorites are hidden while a query is set. The open note stays in the editor.
 - [x] With nothing to show, Notes says **No notes found**.
 
@@ -239,3 +289,43 @@ The field at the top of the sidebar filters Notes, Chat, and Files in place. Typ
 - [x] A collapsed module stays collapsed. Its rows are filtered when the module is open.
 
 # 4. Tech
+
+## 4.1 Notes
+
+### Note model
+
+- [x] A note is a `.md` file under `notes/`, or a legacy `.md` file at the workspace root. Labels omit `.md`.
+- [x] Ordinary prose serializes as Markdown: headings, paragraphs, lists, to-dos, callouts, quotes, toggles, code fences, dividers, tables, images, bookmarks, columns, subpages, and link chips.
+- [x] A nested list item is a real child block, up to five levels.
+- [x] Front matter holds `title`, `icon`, `updated`, and `path`, and, when set, `cover`, `color`, `order`, and `project`. Block ids live in the editor session and are not written to the file.
+- [x] Choosing an icon writes it to front matter `icon`.
+- [x] Child pages live in a companion folder beside the parent (`notes/Parent.md` → `notes/Parent/Child.md`). Sibling order is `order` in front matter. A subpage created from the note tree and one created from a subpage block are the same child file. `/page` and Turn into → Subpage create that child `.md` in the parent companion folder.
+- [x] A `paperCard` serializes as a fenced `paper` block. YAML fields are title, authors, year, url or DOI-derived URL, abstract when available, and `sourceId`. The body is the relation text. The note round-trips with the card actions intact.
+- [x] A `referencesTable` serializes as a Markdown table in the note.
+- [x] A table parses from and saves as a GFM pipe table.
+- [x] Covers and note images are copied into `.daedalus/assets/`. An image pasted from the clipboard is stored there. The main process serves the bytes back to the editor.
+- [x] **Add to Chat** inserts a chip (`title:12-18`) at the caret in the prompt. The file card is what is sent.
+- [x] **Chat with paper** sends that paper’s metadata and abstract as the chat context. It does not send a PDF.
+- [x] **Save claim** appends a row to `notes/references.md`.
+- [x] The editor is the BlockNote library. The note canvas uses `@blocknote/core`, `@blocknote/react`, and `@blocknote/mantine` with a Polymatica adapter to the on-disk `NoteBlock` model.
+
+### Note tree
+
+- [x] A note created from the sidebar is placed at `notes/`. Nothing is written under `notes/` until the note has a real title or body. Typing a real title in the title field, or a real body in the note, creates the file. Closing a tab while the title is still **New note** and the body is only empty paragraphs writes nothing.
+- [x] When a note has no child pages, clearing the title and the body removes the file.
+- [x] When the file still has a generated `New note` name, clearing the title leaves that file name as it is.
+- [x] A subpage is stored when it has a real title or body.
+- [x] Expanded paths are stored under `notes.expanded`.
+- [x] Favorites are stored under `notes.favorites`.
+- [x] Dropping a note row on an open note inserts a `pageLink`.
+- [x] Renaming a note renames the file. The body is not rewritten. The companion folder moves with the file.
+- [x] Notes may share a title. Front matter `title` is the name shown in the sidebar, the tab, and the editor, and it is stored as typed. The file path is unique in that folder. When `{name}.md` is already there, the file is `{name} 2.md`, then `{name} 3.md`. Front matter `path` is that file. The companion folder uses the file name. A link to the note uses the path.
+- [x] Duplicating a note copies it in the same folder as `{name} copy.md`, then `{name} copy 2.md`. The copy keeps the body, icon, blocks, and companion folder. Front matter `title` and `path` match the new file.
+- [x] Deleting a note removes the `.md` file and its companion folder.
+
+### Editor
+
+- [x] The save that runs when the user presses Enter in the title field does not remount the editor.
+- [x] When a save runs, or the same Markdown reloads, the caret does not move or drop.
+- [x] With the block menu open, Delete or Backspace deletes the block before the grip’s focus timeout has run.
+- [x] Undo and redo of a deleted subpage apply when the caret is not in a text field.

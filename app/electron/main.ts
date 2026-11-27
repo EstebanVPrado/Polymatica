@@ -538,8 +538,8 @@ function registerIpc() {
     return projectStore.listFiles()
   })
 
-  ipcMain.handle(IPC.fileRename, (_e, fileId: string, newName: string) =>
-    projectStore.renameFile(fileId, newName)
+  ipcMain.handle(IPC.fileRename, (_e, fileId: string, newName: string, displayTitle?: string) =>
+    projectStore.renameFile(fileId, newName, displayTitle)
   )
 
   ipcMain.handle(IPC.fileDuplicate, (_e, fileId: string, newName: string) =>
@@ -671,12 +671,17 @@ function registerIpc() {
           persistLiteratureChat(chatAbs, { literature: lit })
           const question = (lit.researchQuestion as string) || 'Research question'
           const sources = approved as import('../shared/types').LiteratureSource[]
+          const chatProject =
+            typeof bundle.project === 'string' && bundle.project.trim()
+              ? bundle.project.trim()
+              : undefined
           const { relPath, title, relationUsage } = await buildReviewNote(
             projectStore.projectRoot!,
             question,
             sources,
             envPath(),
-            scopes
+            scopes,
+            projectStore.noteProjectFromChat(chatProject)
           )
           const files = projectStore.listFiles()
           const noteFile = files.find((f) => f.name === title)

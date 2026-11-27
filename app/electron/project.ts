@@ -16,7 +16,6 @@ import {
   fileIdForRelative,
   idsAfterFolderRename,
   isLibraryRel,
-  libraryProjectForPath,
   projectSlug,
   relativePathOf,
   sanitizeProjectName,
@@ -176,6 +175,7 @@ export class ProjectStore {
     if (type === 'note' && fs.existsSync(abs)) {
       const md = fs.readFileSync(abs, 'utf8')
       const fm = parseNoteFrontMatter(md)
+      if (typeof fm.title === 'string') base.title = fm.title
       if (fm.icon) base.icon = fm.icon
       if (fm.cover) base.cover = fm.cover
       if (fm.color) base.color = fm.color
@@ -399,9 +399,16 @@ export class ProjectStore {
     return this.activeProjectFolder() ?? undefined
   }
 
-  /** A note born from a chat follows the active project, then that chat's project. */
+  /** A note born from a chat follows that chat's project, then the active switcher. */
   private projectForCreatedNote(fromChat?: string): string | undefined {
-    return this.activeProjectFolder() ?? (fromChat?.trim() || undefined)
+    const chat = fromChat?.trim()
+    if (chat) return chat
+    return this.activeProjectFolder() ?? undefined
+  }
+
+  /** Resolve project for notes written from a chat (model or literature review). */
+  noteProjectFromChat(chatProject?: string): string | undefined {
+    return this.projectForCreatedNote(chatProject)
   }
 
   /** Keep a note's project when a save omits it. Clearing membership goes through setFileProject. */
@@ -520,8 +527,10 @@ export class ProjectStore {
     for (const file of files) {
       const rel = relativePathOf(file)
       if (!rel.startsWith(`${FILES_FOLDER}/`)) continue
-      const project = libraryProjectForPath(rel, tags)
-      if (project) file.project = project
+      if (!Object.prototype.hasOwnProperty.call(tags, rel)) continue
+      const tagged = tags[rel]
+      if (tagged) file.project = tagged
+      else delete file.project
     }
   }
 
@@ -530,8 +539,11 @@ export class ProjectStore {
     const entry = stat.isDirectory()
       ? this.folderEntry(rel, abs, mtimeMs)
       : this.fileEntry(rel, abs, mtimeMs)
-    const project = libraryProjectForPath(rel, this.readLibraryTags())
-    if (project) entry.project = project
+    const tags = this.readLibraryTags()
+    if (Object.prototype.hasOwnProperty.call(tags, rel)) {
+      const tagged = tags[rel]
+      if (tagged) entry.project = tagged
+    }
     return entry
   }
 
@@ -549,23 +561,24 @@ export class ProjectStore {
     }
   }
 
-  /** Tag a library path. An empty parent match stores an explicit untag. */
+  /** Tag a library path. Each path keeps its own tag; children do not inherit on disk. */
   private setLibraryProject(rel: string, projectFolder: string | null) {
     const tags = this.readLibraryTags()
-    const slash = rel.lastIndexOf('/')
-    const parent = slash > 0 ? rel.slice(0, slash) : ''
-    const inherited = parent.startsWith(`${FILES_FOLDER}/`)
-      ? libraryProjectForPath(parent, tags)
-      : null
-    if (projectFolder) {
-      if (projectFolder === inherited) delete tags[rel]
-      else tags[rel] = projectFolder
-    } else if (inherited) {
-      tags[rel] = ''
-    } else {
-      delete tags[rel]
-    }
+    if (projectFolder) tags[rel] = projectFolder
+    else if (Object.prototype.hasOwnProperty.call(tags, rel)) tags[rel] = ''
+    else return
     this.writeLibraryTags(tags)
+  }
+
+  /** Project for a new library item: parent's own tag, else the creator's choice (switcher / home). */
+  private projectForNewLibraryItem(parentRel: string, explicit?: string | null): string | undefined {
+    const tags = this.readLibraryTags()
+    const parent = parentRel.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    if (parent.startsWith(`${FILES_FOLDER}/`) && Object.prototype.hasOwnProperty.call(tags, parent)) {
+      const tagged = tags[parent]
+      if (tagged) return tagged
+    }
+    return this.projectForNewItem(explicit)
   }
 
   private retargetLibraryTags(fromRel: string, toRel: string) {
@@ -1006,11 +1019,6 @@ export class ProjectStore {
     fs.mkdirSync(destAbs, { recursive: true })
     const next = this.moveNoteBundle(abs, destAbs)
     this.rewriteIdentity(next, path.basename(next))
-    const project = this.noteProjectAlong(parentRel)
-    if (project) {
-      const current = parseNoteFrontMatter(fs.readFileSync(next, 'utf8')).project?.trim()
-      if (current !== project) this.setFileProjectOnDisk(next, project)
-    }
     const nextRel = relativeFromProject(this.projectRoot, next)
     return this.fileEntry(nextRel, next, Date.now())
   }
@@ -1161,7 +1169,8 @@ export class ProjectStore {
     if (fs.existsSync(abs)) throw new Error('A folder with that name already exists')
     this.expectOwnWrite(abs)
     fs.mkdirSync(abs)
-    this.assignLibraryProject(rel, projectFolder)
+    const tag = this.projectForNewLibraryItem(parent, projectFolder) ?? null
+    this.assignLibraryProject(rel, tag)
     return this.listFiles()
   }
 
@@ -1180,7 +1189,8 @@ export class ProjectStore {
     this.expectOwnWrite(abs)
     fs.writeFileSync(abs, '')
     const rel = `${parent}/${fileName}`
-    this.assignLibraryProject(rel, projectFolder)
+    const tag = this.projectForNewLibraryItem(parent, projectFolder) ?? null
+    this.assignLibraryProject(rel, tag)
     return this.libraryEntry(rel, abs, Date.now())
   }
 
@@ -1201,7 +1211,8 @@ export class ProjectStore {
       fs.cpSync(src, dest, { recursive: true, force: false })
       added.push(`${parent}/${fileName}`)
     }
-    for (const rel of added) this.assignLibraryProject(rel, projectFolder)
+    const tag = this.projectForNewLibraryItem(parent, projectFolder) ?? null
+    for (const rel of added) this.assignLibraryProject(rel, tag)
     return this.listFiles()
   }
 
@@ -1303,12 +1314,14 @@ export class ProjectStore {
     if (blocks.length === 0) throw new Error('The note was empty.')
     const dir = path.join(this.projectRoot, NOTES_FOLDER)
     fs.mkdirSync(dir, { recursive: true })
-    const fileName = unusedName(dir, `${noteFileTitle(title)}.md`)
+    const typedTitle = noteFileTitle(title)
+    const fileName = unusedName(dir, `${typedTitle}.md`)
     const rel = `${NOTES_FOLDER}/${fileName}`
     const abs = path.join(dir, fileName)
     const stub: WorkspaceFile = {
       id: fileIdForRelative(rel),
       name: fileName,
+      title: typedTitle,
       folder: NOTES_FOLDER,
       type: 'note',
       extension: '.md',
@@ -1352,7 +1365,7 @@ export class ProjectStore {
     fs.unlinkSync(abs)
   }
 
-  renameFile(fileId: string, newName: string) {
+  renameFile(fileId: string, newName: string, displayTitle?: string) {
     const abs = this.resolve(fileId)
     const stat = fs.statSync(abs)
     const currentRel = relativeFromProject(this.projectRoot!, abs)
@@ -1384,7 +1397,9 @@ export class ProjectStore {
       } else {
         fs.renameSync(abs, next)
       }
-      if (!fs.statSync(next).isDirectory()) this.rewriteIdentity(next, safe)
+      if (!fs.statSync(next).isDirectory()) this.rewriteIdentity(next, safe, displayTitle)
+    } else if (displayTitle && abs.toLowerCase().endsWith('.md')) {
+      this.rewriteIdentity(abs, safe, displayTitle)
     }
     const rel = relativeFromProject(this.projectRoot!, next)
     if (isLibraryRel(currentRel) && rel !== currentRel) {
@@ -1419,18 +1434,24 @@ export class ProjectStore {
     return this.fileEntry(rel, next, Date.now())
   }
 
-  /** Keep a note's title, or a chat's file field, aligned with its filename. */
-  private rewriteIdentity(abs: string, fileName: string) {
+  /**
+   * Point a note's path at the file. `displayTitle` is the typed title.
+   * A duplicate leaves that out, so the title matches the new file name.
+   */
+  private rewriteIdentity(abs: string, fileName: string, displayTitle?: string) {
     const ext = path.extname(fileName).toLowerCase()
     if (ext === '.md') {
       const md = fs.readFileSync(abs, 'utf8')
       const match = md.match(/^---\n([\s\S]*?)\n---/)
       if (!match) return
-      const title = fileName.replace(/\.md$/i, '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+      const typed = displayTitle?.replace(/[\\/]/g, '').trim()
+      const title = (typed || fileName.replace(/\.md$/i, '')).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
       const escapedPath = abs.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
       let body = match[1]
       if (/^title:\s*.*$/m.test(body)) {
         body = body.replace(/^title:\s*.*$/m, () => `title: "${title}"`)
+      } else {
+        body = `title: "${title}"\n${body}`
       }
       if (/^path:\s*.*$/m.test(body)) {
         body = body.replace(/^path:\s*.*$/m, () => `path: "${escapedPath}"`)

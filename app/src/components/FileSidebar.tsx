@@ -30,7 +30,7 @@ import {
 import { openFeedback } from '../feedback';
 import { NotesTree } from './NotesTree';
 import { ProjectSwitcher } from './ProjectSwitcher';
-import { noteRelPath } from '@shared/notePages';
+import { noteDisplayTitle, noteRelPath } from '@shared/notePages';
 import {
   AccountWorkspace,
   CHAT_DROP_MIME,
@@ -57,7 +57,6 @@ import {
   isSidebarModuleId,
   sidebarChatLabel,
   userProjects,
-  effectiveFileProject,
   matchesProjectFilter,
   workspaceStoresSidebarOrder,
   WorkspaceFile,
@@ -175,7 +174,7 @@ function fileGlyph(file: WorkspaceFile) {
 }
 
 function dragNameForFile(file: WorkspaceFile): string {
-  if (file.type === 'note') return file.name.replace(/\.md$/, '');
+  if (file.type === 'note') return noteDisplayTitle(file);
   if (file.type === 'chat') return sidebarChatLabel(file);
   return file.name;
 }
@@ -444,9 +443,7 @@ function ProjectTagActions({
   const [open, setOpen] = useState(false);
   if (!onTag || !canTagToProject(file)) return null;
   const current =
-    file.type === 'note'
-      ? effectiveFileProject(file, allFiles)
-      : file.project ?? containingProject(file, projectFolders);
+    file.type === 'note' ? file.project ?? null : file.project ?? containingProject(file, projectFolders);
   return (
     <>
       <button
@@ -1556,7 +1553,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     .filter((file) => isSidebarChat(file, projectFolders) && matchesQuery(file))
     .filter((file) => matchesProjectFilter(file, activeProject, files));
   const noteFiles = files
-    .filter((file) => isSidebarNote(file, projectFolders) && matchesQuery(file))
+    .filter((file) => isSidebarNote(file, projectFolders))
     .filter((file) => matchesProjectFilter(file, activeProject, files));
   const daedalusFiles = filtered.filter(
     (f) => f.folder === DAEDALUS_FOLDER && f.type !== 'folder' && f.type !== 'file'
@@ -2149,13 +2146,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     const isActive = file.id === activeFileId;
     const isMenuOpen = openMenuId === menuId;
     const isChat = file.type === 'chat';
-    const label = isChat ? sidebarChatLabel(file) : file.name.replace(/\.md$/, '');
+    const label = isChat ? sidebarChatLabel(file) : noteDisplayTitle(file);
     const renaming = renameKey === menuId;
     const taggedName =
-      activeProject === null
-        ? projectList.find(
-            (project) => project.folder === effectiveFileProject(file, files)
-          )?.name
+      activeProject === null && file.project
+        ? projectList.find((project) => project.folder === file.project)?.name
         : undefined;
 
     const glyph = isChat ? (
@@ -2378,7 +2373,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     const label = isChat
       ? sidebarChatLabel(file)
       : isNote
-        ? file.name.replace(/\.md$/i, '')
+        ? noteDisplayTitle(file)
         : file.name;
     const renaming = renameKey === menuId;
     const glyph = isChat ? (
@@ -2969,11 +2964,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                       }}
                       onRename={onRenameFile}
                       projectLabelFor={(file) =>
-                        activeProject === null
-                          ? projectList.find(
-                              (project) =>
-                                project.folder === effectiveFileProject(file, files)
-                            )?.name
+                        activeProject === null && file.project
+                          ? projectList.find((project) => project.folder === file.project)?.name
                           : undefined
                       }
                     />
@@ -3022,9 +3014,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               onClick={() =>
                 beginRename(
                   openMenuId ?? `module:${moduleMenuFile.id}`,
-                  moduleMenuFile.type === 'note' || moduleMenuFile.type === 'chat'
-                    ? moduleMenuFile.name.replace(/\.(md|json)$/i, '')
-                    : moduleMenuFile.name
+                  moduleMenuFile.type === 'note'
+                    ? noteDisplayTitle(moduleMenuFile)
+                    : moduleMenuFile.type === 'chat'
+                      ? moduleMenuFile.name.replace(/\.json$/i, '')
+                      : moduleMenuFile.name
                 )
               }
               className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
@@ -3087,7 +3081,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
             >
               <PanelRight className="w-3 h-3 text-zinc-400" />
-              <span>Open in new tab</span>
+              <span>Open in new split pane</span>
             </button>
           )}
           <ProjectTagActions

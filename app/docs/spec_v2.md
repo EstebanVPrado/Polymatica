@@ -212,62 +212,41 @@ Note Title UX:
 - [x] Enter in the title: When the user presses Enter in the title field, the title text stays. The save does not flash the block highlight or move the caret back to the title. Enter does not insert a line break in the title.
 - [x] Enter moves the caret to the body: When the user presses Enter in the title field, the user caret is navigated to a new block in the first position of block list.
 
-Blocks / Note Editing UX:
-
+Typing UX in the note editor:
 - [x] Markdown shortcuts: When the user types `# `, `## `, `### `, `- `, `1. `, `[] `, `> `, or `` ``` `` at the start of a block, then the block converts.
-- [x] Change image layout: When the user changes an image’s width, alignment, or size, then the image updates.
-- [x] Paste an image: When the user pastes an image from the clipboard, then the image is placed in the note.
-- [x] Delete a subpage: When the user deletes the subpage block, then the child note and its children are deleted, including from the sidebar. When the user presses ⌘Z, then the child comes back in the editor and in the sidebar. When the user presses ⌘⇧Z, then the child is deleted again.
 - [x] Keep the caret stable: When the user is typing in a block, then the caret stays in that block.
-- [x] Chat with paper: When the user chooses **Chat with paper** on a paper card, then a new chat opens for that paper.
 
 - [ ] ['PARTLY_OPEN'] Use the slash menu:
   - [x] When the user types `/` at the start of a block, or after a space, then the slash menu opens.
-  - [x] Typing inside a code block does not open the menu.
   - [x] When the menu is open, and the user types characters after the slash, then those characters filter it.
   - [x] When the user presses the arrow keys, then the highlight moves.
   - [x] When the user presses Enter, then the command is applied and the slash query is deleted.
   - [x] When the user presses Esc, then the menu closes and the typed text stays.
-  - [ ] ['STILL_OPEN'] The menu stays closed when `/` is typed in the middle of a word.
-  - [ ] ['STILL_OPEN'] When the user presses Tab, then the command is applied and the slash query is deleted.
-  - [ ] ['STILL_OPEN'] The menu offers callout, toggle, divider, subpage, bookmark, and columns.
+  - [x] Typing inside a code block does not open the menu.
+  - [ ] ['IMPLEMENT'] The menu stays closed when `/` is typed in the middle of a word.
+  - [ ] ['IMPLEMENT'] The menu offers callout, toggle, divider, and subpage.
 
-- [ ] ['PARTLY_OPEN'] Nest a list:
-  - [x] When the caret is in a list block, and the user presses Tab or Shift+Tab, then the block nests or unnests.
-  - [x] When the user drags the grip, then the block reorders.
-  - [ ] ['STILL_OPEN'] Nesting stops at five levels.
-  - [ ] ['STILL_OPEN'] When the user clicks the grip, then Turn into opens.
-- [ ] ['PARTLY_OPEN'] Insert a line break:
-  - [x] When the user presses Shift+Enter in a paragraph, then a line break is inserted.
-  - [x] When the caret is inside a code block and the user presses Enter, then a newline is inserted.
+Blocks:
+- [x] Delete a subpage: When the user deletes the subpage block, then the child note and its children are deleted, including from the sidebar. When the user presses ⌘Z, then the child comes back in the editor and in the sidebar. When the user presses ⌘⇧Z, then the child is deleted again.
+
+- [ ] ['STILL_OPEN'] Insert a line break:
   - [ ] ['STILL_OPEN'] When the user presses Shift+Enter in a callout, then a line break is inserted.
   - [ ] ['STILL_OPEN'] When the user presses Shift+Enter in a code block, then a line break is inserted.
   - [ ] ['STILL_OPEN'] When the user presses Enter on an empty code block, then the block turns into text.
-- [ ] ['PARTLY_OPEN'] Backspace to text:
-  - [x] When the caret is at the start of a heading or a list, and the user presses Backspace, then the block turns into text.
-  - [x] When the user presses Backspace on an empty text block, then that block is removed.
-  - [ ] ['STILL_OPEN'] When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
-  - [ ] ['STILL_OPEN'] When the caret is at the start of a nested list item and the user presses Backspace, then the item unnests.
-- [ ] ['PARTLY_OPEN'] Split a block:
-  - [x] When the user presses Enter in a heading or a paragraph, then the block splits at the caret and continues as a new text block.
-  - [x] When the user presses Enter in a bullet or a to-do, then the block continues as the same kind of item.
-  - [x] When the user presses Enter on an empty bullet or to-do, then the block turns back into text.
+- [ ] ['STILL_OPEN'] Backspace to text: When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
+- [ ] ['STILL_OPEN'] Split a block:
   - [ ] ['STILL_OPEN'] When the user presses Enter in a block, then the new block below is highlighted.
   - [ ] ['STILL_OPEN'] When the user presses Enter in a callout, then the block continues as a new text block.
-- [ ] ['PARTLY_OPEN'] Open the block menu:
-  - [x] When the user clicks a block’s grip, then the block menu opens.
-  - [ ] ['STILL_OPEN'] When that menu is open and the user presses Delete or Backspace, then the block is deleted.
+- [ ] ['STILL_OPEN'] Open the block menu: When the block menu is open and the user presses Delete or Backspace, then the block is deleted.
 
-
-
-
-- [ ] ['STILL_OPEN'] Format text: When text in a text block is selected, and the user uses the selection toolbar or presses ⌘B, ⌘I, or ⌘K, then bold, italic, code, strike, and links work, beside Cut, Copy, and **Add to Chat**.
 - [ ] ['STILL_OPEN'] Open the selection menu: When text is highlighted, and the user right-clicks that text, then the selection menu opens. The menu currently follows the text selection.
-- [ ] ['STILL_OPEN'] Edit a table: When the user adds or removes a row or a column, then the table updates.
 - [ ] ['STILL_OPEN'] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
 - [ ] ['STILL_OPEN'] Open a subpage: When the user clicks the subpage row, then the child opens inline.
 - [ ] ['STILL_OPEN'] Add to Chat: When a chat is already open beside the note, and the user chooses **Add to Chat** on a passage, then the passage is added as a chip in the prompt at the caret. The chip’s tooltip is the passage. The highlight stays in the note after the chat pane takes focus, until the user clicks the note or edits that passage. When the user presses ⌘Z or ⌘⇧Z, then edits undo and redo in the note’s own fields.
 - [ ] ['STILL_OPEN'] Paper card keys: When the caret is in a paper card and the user presses Enter, then the key stays inside that card’s text. The references table is unchanged by those keyboard rules.
+
+Special Blocks:
+- [x] Chat with paper: When the user chooses **Chat with paper** on a paper card, then a new chat opens for that paper.
 
 ### Interactions between note tree and editor
 

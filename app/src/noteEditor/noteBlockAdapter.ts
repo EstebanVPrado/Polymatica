@@ -18,7 +18,9 @@ const NATIVE_TYPES = new Set([
   'image',
 ]);
 
-function textToInline(text: string) {
+/** ProseMirror rejects empty text nodes. An empty block is content omitted, not `{ text: "" }`. */
+function textToInline(text: string | undefined | null) {
+  if (!text) return undefined;
   return [{ type: 'text', text, styles: {} }];
 }
 
@@ -190,7 +192,7 @@ function partialToNoteBlock(block: BnPartialBlock): NoteBlock {
 
 export function noteBlocksToPartialBlocks(blocks: NoteBlock[]): BnPartialBlock[] {
   if (!blocks.length) {
-    return [{ type: 'paragraph', content: '' }];
+    return [{ type: 'paragraph' }];
   }
   return blocks.map(noteBlockToPartial);
 }

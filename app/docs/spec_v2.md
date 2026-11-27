@@ -231,6 +231,7 @@ Blocks / Note Editing UX:
   - [ ] ['STILL_OPEN'] The menu stays closed when `/` is typed in the middle of a word.
   - [ ] ['STILL_OPEN'] When the user presses Tab, then the command is applied and the slash query is deleted.
   - [ ] ['STILL_OPEN'] The menu offers callout, toggle, divider, subpage, bookmark, and columns.
+
 - [ ] ['PARTLY_OPEN'] Nest a list:
   - [x] When the caret is in a list block, and the user presses Tab or Shift+Tab, then the block nests or unnests.
   - [x] When the user drags the grip, then the block reorders.
@@ -256,6 +257,9 @@ Blocks / Note Editing UX:
 - [ ] ['PARTLY_OPEN'] Open the block menu:
   - [x] When the user clicks a block’s grip, then the block menu opens.
   - [ ] ['STILL_OPEN'] When that menu is open and the user presses Delete or Backspace, then the block is deleted.
+
+
+
 
 - [ ] ['STILL_OPEN'] Format text: When text in a text block is selected, and the user uses the selection toolbar or presses ⌘B, ⌘I, or ⌘K, then bold, italic, code, strike, and links work, beside Cut, Copy, and **Add to Chat**.
 - [ ] ['STILL_OPEN'] Open the selection menu: When text is highlighted, and the user right-clicks that text, then the selection menu opens. The menu currently follows the text selection.

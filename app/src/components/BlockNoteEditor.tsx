@@ -843,7 +843,7 @@ function selectionRef(
   title: string
 ): ChatSelectionRef {
   const range =
-    fieldKey && fieldKey !== 'title' ? noteSelectionLineRange(blocks, fieldKey, text) : null;
+    fieldKey === 'title' ? null : noteSelectionLineRange(blocks, fieldKey, text);
   return {
     text,
     startLine: range?.startLine,
@@ -1047,7 +1047,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const onAddNoteToChatRef = useRef(onAddNoteToChat);
   onAddNoteToChatRef.current = onAddNoteToChat;
   const addWholeNoteRef = useRef<() => void>(() => {});
-  const selectionOwnedRef = useRef<() => boolean>(() => false);
   const menuTargetRef = useRef<EditableField | null>(null);
   const menuRichRef = useRef<RichTextFieldHandle | null>(null);
   const selectingRef = useRef(false);
@@ -1586,27 +1585,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         visibleNoteTitle(titleDraftRef.current, file)
       )
     );
-  };
-
-  selectionOwnedRef.current = () => {
-    const root = editorRootRef.current;
-    const active = document.activeElement;
-    if (isEditableField(active) && isOurField(active)) {
-      const rich = richForTarget(active);
-      const { start, end } = fieldSelection(active, rich);
-      const value = fieldValue(active, rich);
-      const from = Math.min(start, end);
-      const to = Math.max(start, end);
-      return value.slice(from, to).trim().length > 0;
-    }
-    const selection = window.getSelection();
-    if (!root || !selection || selection.isCollapsed || !selection.anchorNode) return false;
-    const anchorEl =
-      selection.anchorNode instanceof Element
-        ? selection.anchorNode
-        : selection.anchorNode.parentElement;
-    if (!anchorEl || editorHost(anchorEl) !== root) return false;
-    return selection.toString().trim().length > 0;
   };
 
   const suppressSlash = (blockId: string | null) => {
@@ -2391,11 +2369,13 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || event.shiftKey || event.altKey) return;
+      if (event.repeat || event.altKey) return;
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'l') return;
+      // Plain Command-L belongs to the highlight path, handled by the field and
+      // block editors. This listener only attaches the whole note.
+      if (!event.shiftKey) return;
       const root = editorRootRef.current;
       if (!root || !onAddNoteToChatRef.current) return;
-      if (selectionOwnedRef.current()) return;
       const active = document.activeElement;
       const focusedHere = editorHost(active) === root;
       if (!focusedHere && !engagedRef.current) return;
@@ -3174,9 +3154,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
             </span>
           </nav>
           <div className="flex shrink-0 items-center gap-1.5">
-            {file.updatedAt ? (
-              <span className="min-w-0 truncate text-[11px] text-zinc-400">Edited {file.updatedAt}</span>
-            ) : null}
             {onToggleFavorite ? (
               <button
                 type="button"
@@ -3188,6 +3165,21 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 <Star
                   className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-zinc-400'}`}
                 />
+              </button>
+            ) : null}
+            {file.updatedAt ? (
+              <span className="min-w-0 truncate text-[11px] text-zinc-400">Edited {file.updatedAt}</span>
+            ) : null}
+            {onAddNoteToChat ? (
+              <button
+                type="button"
+                onClick={() => addWholeNoteRef.current()}
+                aria-label="Add to chat"
+                title={`Add to chat (${modShortcut('⇧L')})`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                Add to chat
               </button>
             ) : null}
           </div>
@@ -3314,6 +3306,19 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 onUpdateBlocks={onUpdateBlocks}
                 onOpenLinkedFile={onOpenLinkedFile}
                 onCreateChildPage={onCreateChildPage}
+                onAddSelectionToChat={
+                  onSendToChat
+                    ? ({ text, blocks: latest }) =>
+                        onSendToChat(
+                          selectionRef(
+                            latest,
+                            null,
+                            text,
+                            visibleNoteTitle(titleDraftRef.current, file)
+                          )
+                        )
+                    : undefined
+                }
                 vaultNotes={vaultNotes}
               />
         </div>

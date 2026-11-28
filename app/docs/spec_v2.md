@@ -192,7 +192,7 @@ Notes header bar:
 - [x] The right of the header contains, in this order:
     - [x] The favorite star button. Hovering it says “Add to favorites” or “Remove from favorites”.
     - [x] "Edited …" text
-    - [ ] ['IMPLEMENT'] "Add to chat" button.
+    - [x] "Add to chat" button. It opens a chat in the right split pane and attaches this note. ⌘⇧L does the same while the note is focused.
 
 Add icon or cover:
 - [x] Add icon button: If a note has no icon and the title is hovered, on top of the title, show an "Add icon" button.
@@ -284,12 +284,12 @@ Subpage:
 - [x] Undo and redo of a deleted subpage apply when the caret is not in a text field.
 
 ### Interactions between note editor and chat
-- [ ] ['IMPLEMENT'] Add to note chat: When the user clicks the "Add to chat" button or presses command-Shift-L, a chat in right split pane and attach note to chat.
-- [ ] ['IMPLEMENT'] Add highlighted text to chat: 
-  - [ ] When the user highlights a text, alongside the text-editing options, a button "Add to chat" shows.
-  - [ ] If the user clicks this button, or presses the command-L hotkey, then a chat pane opens in the right pane of the split pane: The chat composer has:
-    - [ ] The `.md` file of the note attached,
-    - [ ] As well as an in-line chip with the specific link to the highlighted text. This is the same behavior as in Cursor's feature of text highlighting -> "Add to chat".
+- [x] ['IMPLEMENT'] Add to note chat: When the user clicks the "Add to chat" button or presses command-Shift-L, a chat in right split pane and attach note to chat.
+- [x] ['IMPLEMENT'] Add highlighted text to chat:
+  - [x] When the user highlights a text, alongside the text-editing options, a button "Add to chat" shows.
+  - [x] If the user clicks this button, or presses the command-L hotkey, then a chat pane opens in the right pane of the split pane: The chat composer has:
+    - [x] The `.md` file of the note attached,
+    - [x] As well as an in-line chip with the specific link to the highlighted text (`title:12-18`). This is the same behavior as in Cursor's feature of text highlighting -> "Add to chat".
 
 ### Others: 
 - [ ] ['IMPLEMENT'/'VERIFY'] Sync sidebar, tabs, and note editor: When the user creates, renames, nests, reorders, favorites, duplicates, or deletes a note, then the side bar note tree and any open tab update together.

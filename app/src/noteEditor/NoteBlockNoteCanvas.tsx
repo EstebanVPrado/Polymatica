@@ -1,11 +1,21 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useCreateBlockNote, useEditorChange } from '@blocknote/react';
+import {
+  FormattingToolbar,
+  FormattingToolbarController,
+  getFormattingToolbarItems,
+  useComponentsContext,
+  useBlockNoteEditor,
+  useCreateBlockNote,
+  useEditorChange,
+  type FormattingToolbarProps,
+} from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import '@blocknote/mantine/style.css';
 import '@blocknote/core/fonts/inter.css';
 import type { NoteBlock, WorkspaceFile } from '@shared/types';
 import { noteBlocksMatch } from '@shared/markdown';
 import { renumberNumberedLists } from '@shared/noteBlockTree';
+import { modShortcut } from '../components/SelectionToolbar';
 import {
   noteBlocksToPartialBlocks,
   partialBlocksToNoteBlocks,
@@ -22,6 +32,8 @@ export type NoteBlockNoteCanvasProps = {
   onUpdateBlocks: (fileId: string, blocks: NoteBlock[], reason: string) => void;
   onOpenLinkedFile?: (targetId: string, kind: 'note' | 'chat' | 'file') => void;
   onCreateChildPage?: (parentFileId: string, title: string) => Promise<string | null>;
+  /** Send the highlighted canvas text to the chat beside this note. */
+  onAddSelectionToChat?: (selection: { text: string; blocks: NoteBlock[] }) => void;
   vaultNotes?: WorkspaceFile[];
   parentFileId: string;
   /** Set when Enter in the title should move the caret. The value is the block to prefer. */
@@ -83,12 +95,33 @@ async function resolveAssetUrl(url: string): Promise<string> {
   }
 }
 
+/**
+ * Toolbar entry that carries the current highlight into the chat beside the
+ * note. It uses BlockNote's configured component set so it matches the
+ * formatting buttons.
+ */
+function AddToChatToolbarButton({ onClick }: { onClick: () => void }) {
+  const Components = useComponentsContext();
+  const editor = useBlockNoteEditor();
+  if (!Components || !editor.getSelectedText().trim()) return null;
+  return (
+    <Components.FormattingToolbar.Button
+      mainTooltip={`Add to chat (${modShortcut('L')})`}
+      label="Add to chat"
+      onClick={onClick}
+    >
+      Add to chat
+    </Components.FormattingToolbar.Button>
+  );
+}
+
 export function NoteBlockNoteCanvas({
   fileId,
   blocks,
   onUpdateBlocks,
   onOpenLinkedFile,
   onCreateChildPage,
+  onAddSelectionToChat,
   vaultNotes,
   parentFileId,
   caretBlockId = null,
@@ -102,6 +135,8 @@ export function NoteBlockNoteCanvas({
   const preserveCaretOnceRef = useRef(false);
   const onCaretPlacedRef = useRef(onCaretPlaced);
   onCaretPlacedRef.current = onCaretPlaced;
+  const onAddSelectionToChatRef = useRef(onAddSelectionToChat);
+  onAddSelectionToChatRef.current = onAddSelectionToChat;
 
   const initialContent = useMemo(() => noteBlocksToPartialBlocks(blocks), [fileId]);
 
@@ -136,6 +171,57 @@ export function NoteBlockNoteCanvas({
     caretEditorRef.current = editor;
     placedCaretRef.current = null;
   }
+
+  // BlockNote's getSelectedText() concatenates block text without separators,
+  // which hides line boundaries from a selection that spans list items. Join
+  // blocks with newlines so the chat chip can still resolve a line range.
+  const getSelectionText = () => {
+    const view = editor.prosemirrorView;
+    if (!view) return editor.getSelectedText();
+    return view.state.doc.textBetween(view.state.selection.from, view.state.selection.to, '\n');
+  };
+
+  const sendSelectionToChat = () => {
+    const send = onAddSelectionToChatRef.current;
+    if (!send) return;
+    const text = getSelectionText();
+    if (!text.trim()) return;
+    const latest = partialBlocksToNoteBlocks(
+      editor.document as import('./noteBlockAdapter').BnPartialBlock[]
+    );
+    send({ text, blocks: latest });
+  };
+  const sendSelectionToChatRef = useRef(sendSelectionToChat);
+  sendSelectionToChatRef.current = sendSelectionToChat;
+
+  const hasAddToChat = Boolean(onAddSelectionToChat);
+  const formattingToolbar = useMemo(
+    () =>
+      (props: FormattingToolbarProps) => (
+        <FormattingToolbar {...props}>
+          {getFormattingToolbarItems()}
+          {hasAddToChat ? (
+            <AddToChatToolbarButton onClick={() => sendSelectionToChatRef.current()} />
+          ) : null}
+        </FormattingToolbar>
+      ),
+    [hasAddToChat]
+  );
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || event.shiftKey) return;
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'l') return;
+      if (!onAddSelectionToChatRef.current || !editor.isFocused()) return;
+      const text = getSelectionText();
+      if (!text.trim()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      sendSelectionToChatRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [editor]);
 
   useLayoutEffect(() => {
     const fromEditor = partialBlocksToNoteBlocks(editor.document as import('./noteBlockAdapter').BnPartialBlock[]);
@@ -198,7 +284,15 @@ export function NoteBlockNoteCanvas({
       className="polymatica-blocknote bn-mantine bn-default-colors note-blocknote-canvas"
     >
       <VaultNotesProvider notes={vaultNotes ?? []}>
-        <BlockNoteView editor={editor} theme="light" sideMenu={true} formattingToolbar={true} slashMenu={true} />
+        <BlockNoteView
+          editor={editor}
+          theme="light"
+          sideMenu={true}
+          formattingToolbar={false}
+          slashMenu={true}
+        >
+          <FormattingToolbarController formattingToolbar={formattingToolbar} />
+        </BlockNoteView>
       </VaultNotesProvider>
     </div>
   );

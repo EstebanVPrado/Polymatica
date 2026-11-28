@@ -1882,7 +1882,7 @@ export function App() {
       fileText?: string;
       selection?: ChatSelectionRef;
     },
-    options?: { newChat?: boolean }
+    options?: { newChat?: boolean; placeChatRight?: boolean }
   ) => {
     if (!window.daedalus) return;
     let chatId = options?.newChat
@@ -1906,7 +1906,7 @@ export function App() {
       selection: payload.selection,
     });
     setLayout((prev) => {
-      const next = options?.newChat
+      const next = options?.newChat || options?.placeChatRight
         ? placeSourceLeftAndChatRight(prev, source.id, targetId)
         : openChatBesideLayout(prev, source.id, targetId);
       layoutRef.current = next;
@@ -1945,7 +1945,7 @@ export function App() {
           icon: isNote ? source.icon || undefined : undefined,
         },
       },
-      options
+      isNote ? { ...options, placeChatRight: true } : options
     );
   };
 

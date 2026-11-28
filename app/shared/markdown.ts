@@ -113,6 +113,63 @@ function lineRangeAt(
   return { startLine, endLine }
 }
 
+/** Removes block-level Markdown markup so a plain-text highlight can be found. */
+function stripBlockMarkup(line: string): string {
+  let text = line.trim()
+  let changed = true
+  while (changed) {
+    changed = false
+    const next = text
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^>\s*(\[!toggle\]|💡\s*\*\*Note:\*\*)?\s*/, '')
+      .replace(/^[-*+]\s+\[[ xX]\]\s+/, '')
+      .replace(/^[-*+]\s+/, '')
+      .replace(/^\d+[.)]\s+/, '')
+    if (next !== text) {
+      text = next.trim()
+      changed = true
+    }
+  }
+  return text
+}
+
+/**
+ * Line-range fallback for highlights whose plain text does not appear verbatim
+ * in the Markdown body, e.g. a selection that spans list items (`- ` prefixes)
+ * or headings (`# ` prefixes).
+ */
+function lineRangeFromPlainText(
+  body: string,
+  needle: string
+): { startLine: number; endLine: number } | null {
+  const bodyLines = body.split('\n').map(stripBlockMarkup)
+  const needleLines = needle
+    .split('\n')
+    .map(stripBlockMarkup)
+    .filter((line) => line.length > 0)
+  if (needleLines.length === 0) return null
+
+  for (let start = 0; start < bodyLines.length; start += 1) {
+    if (!bodyLines[start].includes(needleLines[0])) continue
+    let bodyIndex = start
+    let matchedEnd = start
+    let matched = true
+    for (let next = 1; next < needleLines.length; next += 1) {
+      bodyIndex += 1
+      while (bodyIndex < bodyLines.length && bodyLines[bodyIndex].length === 0) {
+        bodyIndex += 1
+      }
+      if (bodyIndex >= bodyLines.length || !bodyLines[bodyIndex].includes(needleLines[next])) {
+        matched = false
+        break
+      }
+      matchedEnd = bodyIndex
+    }
+    if (matched) return { startLine: start + 1, endLine: matchedEnd + 1 }
+  }
+  return null
+}
+
 /**
  * 1-based lines of a highlight inside the note body the model receives.
  * `blockId` picks the right copy when the same words appear more than once.
@@ -142,7 +199,7 @@ export function noteSelectionLineRange(
     }
   }
   if (index < 0) index = body.indexOf(needle)
-  if (index < 0) return null
+  if (index < 0) return lineRangeFromPlainText(body, needle)
   return lineRangeAt(body, index, needle)
 }
 

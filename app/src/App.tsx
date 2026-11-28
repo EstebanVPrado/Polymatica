@@ -1165,12 +1165,25 @@ export function App() {
   const adoptDiskFilesRef = useRef<(incoming: WorkspaceFile[]) => void>(() => {});
   adoptDiskFilesRef.current = (incoming) => {
     setFiles((prev) => {
-      const next = mergeDiskFiles(
+      const merged = mergeDiskFiles(
         prev,
         incoming,
         (fileId) =>
           (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0)
       ).filter((file) => !retiredDrafts.current.has(file.id));
+      // An open note is edited in its canvas. A disk snapshot can lag behind the
+      // editor, so it must not replace the blocks the user is typing into.
+      const openIds = new Set([
+        ...layoutRef.current.main.tabs,
+        ...(layoutRef.current.split?.tabs ?? []),
+      ]);
+      const next = merged.map((file) => {
+        if (file.type !== 'note' || !openIds.has(file.id)) return file;
+        const local = prev.find((item) => item.id === file.id);
+        if (!local || local.type !== 'note') return file;
+        if (noteBlocksMatch(local.blocks, file.blocks)) return file;
+        return { ...file, blocks: local.blocks, updatedAt: local.updatedAt };
+      });
       filesRef.current = next;
       return next;
     });

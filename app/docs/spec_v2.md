@@ -237,10 +237,10 @@ Tables:
 --- Typing UX in the note editor: ---
 - [x] Markdown shortcuts: When the user types `#` , `##` , `###` , `-` , `1.` , `[]` , `>` , or ````` at the start of a block, then the block converts.
 - [x] Keep the caret stable: When the user is typing in a block, then the caret stays in that block.
-- [ ] ['IMPLEMENT'] Use the slash menu:
+- [x] Use the slash menu:
   - [x] When the user types `/` at the start of a block, or after a space, then the slash menu opens.
-  - [ ] ['IMPLEMENT'] Slash menu options: BlockNote Defaults + custom blocks: callout, toggle, divider, and subpage.
-  - [ ] ['IMPLEMENT'] The menu stays closed when `/` is typed in the middle of a word.
+  - [x] Slash menu options: BlockNote Defaults + custom blocks: callout, toggle, divider, and subpage.
+  - [x] The menu stays closed when `/` is typed in the middle of a word.
   - [x] When the menu is open, and the user types characters after the slash, then those characters filter it.
   - [x] Typing inside the following blocks does not open the menu:
     - [x] code
@@ -250,28 +250,28 @@ Custom Blocks are: Callout, toggle, divider, and subpage are custom blocks.
 
 Callout:
 - [x] Implement callout based on image '/docs/callout.png'.
-- [ ] ['IMPLEMENT'] Callout block keystroke behavior:
-  - [ ] When the user presses Shift+Enter in a callout, then a line break is inserted.
-  - [ ] When the user presses Enter inside a callout:
-    - [ ] If the line is empty: go to next block.
-    - [ ] If the line is not empty: insert line break.
-  - [ ] Backspace to text: When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
+- [x] Callout block keystroke behavior:
+  - [x] When the user presses Shift+Enter in a callout, then a line break is inserted.
+  - [x] When the user presses Enter inside a callout:
+    - [x] If the line is empty: go to next block.
+    - [x] If the line is not empty: insert line break.
+  - [x] Backspace to text: When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
 
 Toggle: Based on Notion toggles.
-- [ ] ['IMPLEMENT'] A toggle has a chevron and a title. Nested blocks sit under the title. The chevron shows or hides the nested blocks. A new toggle starts open.
-- [ ] ['IMPLEMENT'] Toggle keyboard behavior:
-  - [ ] Enter:
-    - [ ] If the toggle-chevron is collapsed:
-      - [ ] If the toggle is empty: navigate to next empty block bellow.
-      - [ ] If the toggle is not empty: create a new toggle bellow.
-    - [ ] If the toggle-chevron is expanded: navigate caret to the respective nested block.
-  - [ ] Backspace to text: When the caret is at the start of a toggle, and the user presses Backspace, then the block turns into text.
+- [x] A toggle has a chevron and a title. Nested blocks sit under the title. The chevron shows or hides the nested blocks. A new toggle starts open.
+- [x] Toggle keyboard behavior:
+  - [x] Enter:
+    - [x] If the toggle-chevron is collapsed:
+      - [x] If the toggle is empty: navigate to next empty block bellow.
+      - [x] If the toggle is not empty: create a new toggle bellow.
+    - [x] If the toggle-chevron is expanded: navigate caret to the respective nested block.
+  - [x] Backspace to text: When the caret is at the start of a toggle, and the user presses Backspace, then the block turns into text.
 
 Divider:
-- [ ] ['IMPLEMENT'] The `/` menu shows a "Divider" block: a horizontal line.
+- [x] The `/` menu shows a "Divider" block: a horizontal line.
 
 Subpage:
-- [ ] ['IMPLEMENT'] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
+- [x] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
 - [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row.
 - [x] Subpage link: Inside a block, a subpage hyperlink shows the note’s emoji, then the note’s title. The title is underlined. A note with no emoji shows the page icon. A note with no name shows **New note**.
 - [x] Delete a subpage: When the user deletes the subpage block, then the child note and its children are deleted, including from the sidebar. When the user presses ⌘Z, then the child comes back in the editor and in the sidebar. When the user presses ⌘⇧Z, then the child is deleted again.
@@ -292,9 +292,91 @@ Subpage:
     - [x] As well as an in-line chip with the specific link to the highlighted text (`title:12-18`). This is the same behavior as in Cursor's feature of text highlighting -> "Add to chat".
 
 ### Others: 
-- [ ] ['IMPLEMENT'/'VERIFY'] Sync sidebar, tabs, and note editor: When the user creates, renames, nests, reorders, favorites, duplicates, or deletes a note, then the side bar note tree and any open tab update together.
+- [x] Sync sidebar, tabs, and note editor: When the user creates, renames, nests, reorders, favorites, duplicates, or deletes a note, then the side bar note tree and any open tab update together.
 
 ## 3.3 AI Chat
+
+One chat screen serves Home, every chat tab, and the side chat opened beside a note or a PDF. A chat is a reusable thread saved as a `.json` file under `chats/`. A prompt can carry notes, chats, files, PDFs, and quoted passages. Replies stream in as Markdown and can be edited, retried, or copied; the model can also write new notes into the library. The composer runs three modes, **Chat**, **Literature Review**, and **Polymath**, on a model chosen from the active models in Settings.
+
+### 3.3.1 UI
+
+Chat and its place in the app:
+
+- [x] A chat is a tab. With no tabs open, the canvas is the Home chat. A chat with no messages, Home included, shows **Where should we start?** with the composer centered under it. A chat with messages shows the thread in a centered column, with the composer pinned at the bottom.
+- [x] A side chat opens in the right pane beside the note or PDF that sent it, named **Chat — {file name}**. The file stays in the left pane.
+- [x] The chat canvas has no header. The tab and the sidebar row carry the chat name without `.json`. The row shows the chat icon and, in **All**, its project name. Its `…` menu is Rename, Duplicate, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete (§3.0, §3.1).
+
+Thread:
+
+- [x] A user prompt is a soft gray bubble on the right. Its attachment chips, quote cards, and inline highlight pills sit above the prompt text.
+- [x] An assistant reply is open text on the white canvas, with no bubble, avatar, or icon. It renders Markdown: headings, lists, tables, quotes, links, and fenced code.
+- [x] Under a reply, small type shows the model, the token count, and the estimated price, then the timestamp. The model, tokens, and price appear only with **Show chat cost** on (§3.5); the timestamp always shows. With billing data and **Show chat cost** on, the top right of the thread shows **This chat** with the estimated total price and tokens.
+- [x] Each user prompt and each assistant reply has Copy, which confirms with a check for a moment. The latest turn keeps its actions visible; older turns show them on hover. A user prompt also has Edit and Retry.
+- [x] A reply that made a note shows a note card with a file icon, the note title, and **Document · MD**. Clicking it opens that note in the other pane. The card stays pressed while the note is open.
+- [x] A reply with suggested blocks shows **Ready-to-insert BlockNote Blocks ({n})**, one row per block with its type, and **Insert into {note}**. It confirms **Inserted into {note}!** briefly.
+- [x] Selecting text in a reply opens a floating toolbar with **Reply** (⌘L) and **Copy**.
+- [x] While a reply runs, a spinner row reads **Generating response ({model})…**. Literature shows **Searching approved sources and drafting literature review…**.
+
+Composer:
+
+- [x] The composer is one rounded bar with a zinc border on the white canvas. Attachment chips and quote cards sit above a growing prompt field. The bottom row holds `+`, the mode chip, the model button, and a circular up-arrow send control.
+- [x] A chip shows the item’s icon, name, and short type detail, with an X to remove it. A quote card shows the source and a two-line preview; it expands when the text is longer. An inline highlight is a blue pill in the prompt.
+- [x] The mode chip is green **Chat**, orange **Literature Review**, or violet **Polymath**. Its menu lists all three with a one-line description: “A normal conversation”, “Search papers and draft a review”, “Compare claims across fields”. Placeholders follow the mode: **How can I help you today?**, **Ask a research question…**, **Compare claims across fields…**.
+- [x] `+` **Add** has **Note** and **PDF** rows. Each opens a list of workspace notes or PDFs; a list of more than eight has a filter. A check marks an item already on the prompt, and choosing a checked row removes it. Adding a whole PDF that is already attached flashes its chip instead of adding a second one.
+- [x] The model button shows the active model’s name. Its **Models** menu groups models under their provider, shows each context window, and marks **Recommended** and **Default**. The model this chat uses carries **In this chat**; a saved model that is no longer listed gets its own **In this chat** row. **Choose models…** opens Settings → Models. With no active model, the menu says **No models active.**
+- [x] In Literature Review, **Advanced settings** sits under the composer. It lists field and subfield filters, shows the active filters with remove controls, and accepts typed custom fields and subfields.
+- [x] Send is available when the prompt has text, an attachment, or a quote, and no reply is running.
+- [x] A warning above the composer reads **The API key for {provider} is missing.** or **No models active. Choose models in Settings.**
+- [x] Dragging a note, chat, file, or PDF over the chat shows a dashed **Add to chat** overlay with **Drop notes, chats, or files**.
+
+Literature Review card:
+
+- [x] A source-suggestion reply shows **Suggested sources — select what to include**: a checklist of titles with authors, year, and URL, and **Approve & run search**, disabled until at least one source is checked.
+
+### 3.3.2 UX
+
+Starting and saving:
+
+- [x] `+` in the Chat module, ⌘⇧N, or a New Tab card (**Chat**, **Literature Review**, or **Polymath**) creates a chat in that mode. The row appears in the sidebar at once as **AI Thread N**, in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
+- [x] The first send writes `AI Thread N.json` and keeps the prompt, mode, model, attachments, and quoted passages. On Home, that send creates the chat, opens it, and clears `homePending` (§2).
+- [x] Opening a chat shows its thread even when no API key is set. The chat keeps its model, mode, literature state, and project across visits.
+- [x] A chat’s sidebar row is the chat: Rename, Duplicate as `{name} copy.json`, Add to favorites, Add to project, and Delete update the file, the sidebar, and any open tab together.
+
+Sending and replies:
+
+- [x] Enter sends. Shift+Enter inserts a newline. Send, Edit, and Retry are unavailable until a running reply finishes.
+- [x] A reply streams into the thread. The thread follows the bottom while the user is at the bottom; scrolling up stops it, and scrolling back within 80 px resumes it.
+- [x] A new chat starts on the workspace default model, or the first active model when there is no default. A chat that already has messages keeps the model it used; the menu lists that model under **In this chat** until the user picks another. Choosing a model sets it for the next turn.
+- [x] A missing provider key shows the warning and runs no completion; the draft stays in the composer. A provider error becomes the assistant reply, and a run never saves an empty reply.
+- [x] **Edit** opens the prompt in place. **Save** or Cmd/Ctrl+Enter sends the revision; **Cancel** or Escape leaves the thread unchanged. **Retry** sends the same prompt again.
+- [x] Edit and Retry drop that prompt, its reply, and every later turn, then run the prompt again. Attachments and quoted passages stay. In Literature Review the question starts again.
+
+Attachments and passages:
+
+- [x] Dragging a note, chat, file, or PDF row from the sidebar, or dragging a file from the computer, adds a chip; nothing is sent. **Add** does the same for a workspace note or PDF. An item can be attached once. Removing its chip removes it from the next message. Backspace or Delete beside an inline highlight pill removes that pill.
+- [x] **Add to chat** on a note header (⌘⇧L) opens a new side chat with the whole note attached as a note card. Highlighting text and choosing **Add to Chat** (⌘L) in a note or PDF uses the side chat already open beside that file, or opens one; it attaches the file card and puts a highlight pill at the caret. The pill for a note reads `title:12-18`; a PDF pill carries its page and line range.
+- [x] A note card sends the note text with the message. A PDF card is the PDF itself to Claude; with another provider, or for a PDF named in the prompt with no card, the app sends its text and may cut a very long PDF. A chat or other file card names the item to the model.
+- [x] Dropping a chat on another chat attaches it as a chip. Dropping a note, chat, or file on an open note inserts a link instead. A favorite row drags the same way as its item.
+- [x] A highlighted passage in a reply can be sent back as a quote card with **Reply** or ⌘L. Removing the card or deleting its pill removes the passage from the next message.
+
+Modes:
+
+- [x] **Chat** is a normal conversation. When the user asks for a note, page, or table, the model calls `create_note`. The note is written under `notes/`, takes the chat’s project (§3.1), opens beside the chat, and appears as a card. The reply carries a short confirmation, not the note body. Chat does not edit an existing note.
+- [x] **Polymath** runs the same thread and note tool under a harness. The model names the field of each claim, sets claims beside each other (agreement, conflict, assumptions), offers a higher view only when the comparison supports it, and does not invent citations. Attached notes and files are the sources.
+- [x] **Literature Review** is a state machine and does not call `create_note`:
+  - [x] The user asks a question. The question, plus any field and subfield filters, goes to OpenAlex.
+  - [x] The assistant returns up to ten candidate sources as a message and a checklist. The first four are checked. The user adjusts the list and approves.
+  - [x] Approval runs the search. Claude Sonnet 5.5 writes two or three sentences on each source’s relation to the question; without an Anthropic key, a short template stands in. The app writes `Literature Review — {question}.md` under `notes/`, holding an overview, the question, the filters, and, per source, a heading, citation, URL, and relation text.
+  - [x] The review note opens beside the chat. The reply finishes with **I saved the literature review in {title}.** and its note card.
+- [x] Field filters are saved on the chat. They are appended to the OpenAlex query and named in the relation prompt; with none, the search is unscoped.
+- [x] Shift+Tab, or the mode menu, changes the mode. The thread, model, attachments, and project stay. Switching to Literature Review initializes its state when the chat has none, and the mode is saved to the chat file.
+- [x] The first message after a completed review searches again for candidate sources and waits for approval.
+
+Cost and focus:
+
+- [x] **Show chat cost** is off until turned on in Settings → General. On, each reply shows its model, tokens, and estimated price, and the thread shows **This chat**. Prices are estimates from token counts and published list prices, not a provider invoice.
+- [x] The price under a reply uses the model that answered that turn, so a later model change does not rewrite earlier prices.
+- [x] A new chat, Home, or side chat puts the caret in the composer when it opens.
 
 ## 3.4 Files
 

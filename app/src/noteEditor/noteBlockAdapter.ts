@@ -16,6 +16,10 @@ const NATIVE_TYPES = new Set([
   'quote',
   'code',
   'image',
+  'callout',
+  'toggle',
+  'divider',
+  'page',
 ]);
 
 /** ProseMirror rejects empty text nodes. An empty block is content omitted, not `{ text: "" }`. */
@@ -111,6 +115,30 @@ function noteBlockToPartial(block: NoteBlock): BnPartialBlock {
             block.imageAlign === 'center' ? 'center' : block.imageAlign === 'full' ? 'justify' : 'left',
         },
       };
+    case 'callout':
+      return {
+        id,
+        type: 'callout',
+        props: { icon: block.calloutIcon || '💡' },
+        content: textToInline(block.content),
+        children,
+      };
+    case 'toggle':
+      return {
+        id,
+        type: 'toggle',
+        props: { toggleOpen: block.toggleOpen !== false },
+        content: textToInline(block.content),
+        children,
+      };
+    case 'divider':
+      return { id, type: 'divider' };
+    case 'page':
+      return {
+        id,
+        type: 'subpage',
+        props: { noteId: block.linkTargetId || '', label: block.content || '' },
+      };
     default:
       return {
         id,
@@ -135,7 +163,7 @@ function partialToNoteBlock(block: BnPartialBlock): NoteBlock {
     return { id: block.id ?? createBlockId(), type: 'paragraph', content: '' };
   }
 
-  const children = Array.isArray(block.children)
+  const children = Array.isArray(block.children) && block.children.length
     ? block.children.map(partialToNoteBlock)
     : undefined;
   const id = block.id ?? createBlockId();
@@ -185,6 +213,31 @@ function partialToNoteBlock(block: BnPartialBlock): NoteBlock {
         imageAlign: align,
       };
     }
+    case 'callout':
+      return {
+        id,
+        type: 'callout',
+        content,
+        calloutIcon: String(block.props?.icon || '💡'),
+        children,
+      };
+    case 'toggle':
+      return {
+        id,
+        type: 'toggle',
+        content,
+        toggleOpen: block.props?.toggleOpen !== false,
+        children,
+      };
+    case 'divider':
+      return { id, type: 'divider', content: '' };
+    case 'subpage':
+      return {
+        id,
+        type: 'page',
+        content: String(block.props?.label ?? ''),
+        linkTargetId: String(block.props?.noteId ?? ''),
+      };
     default:
       return { id, type: 'paragraph', content, children };
   }

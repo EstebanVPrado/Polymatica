@@ -256,7 +256,9 @@ function blockToMarkdown(b: NoteBlock, depth = 0): string {
       return kids ? `${head}\n${kids}` : head
     }
     case 'callout':
-      return `> ${b.calloutIcon || '💡'} **Note:** ${b.content}`
+      // A line break stays inside the callout, and the parser reads `<br>` back
+      // as one, so the block keeps its shape across a save.
+      return `> ${b.calloutIcon || '💡'} **Note:** ${b.content.replace(/\n/g, '<br>')}`
     case 'code':
       return `\`\`\`${b.language || 'text'}\n${b.content}\n\`\`\``
     case 'divider':
@@ -356,6 +358,11 @@ function canonicalNoteBlocks(blocks: NoteBlock[] | undefined): string {
         .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     )
   )
+}
+
+/** Stable text for a block list, the same one {@link noteBlocksMatch} compares. */
+export function noteBlocksSignature(blocks: NoteBlock[] | undefined): string {
+  return canonicalNoteBlocks(blocks)
 }
 
 let blockCounter = 0

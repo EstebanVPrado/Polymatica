@@ -294,6 +294,24 @@
   color: #6f6c67;
 }
 
+/* A collapsed toggle hides its nested blocks. BlockNote renders children in the
+   block group after the block content, and a prop becomes a data attribute only
+   when it leaves its default, so an open toggle carries no attribute. React
+   blocks sit in a `.react-renderer` wrapper, so the group is a sibling of that
+   wrapper rather than of the block content. */
+.note-blocknote-canvas
+  .bn-block:has(
+    > .react-renderer > .bn-block-content[data-content-type="toggle"][data-toggle-open="false"]
+  )
+  > .bn-block-group {
+  display: none;
+}
+
+/* The toggle chevron sits with the title, and the nested blocks stay indented. */
+.note-blocknote-canvas .bn-block-content[data-content-type="toggle"] {
+  padding-block: 0;
+}
+
 .composer-input[data-empty]::before {
   content: attr(data-placeholder);
   color: #71717a;

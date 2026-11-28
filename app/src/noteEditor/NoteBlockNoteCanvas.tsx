@@ -3,6 +3,8 @@ import {
   FormattingToolbar,
   FormattingToolbarController,
   getFormattingToolbarItems,
+  SideMenuController,
+  SuggestionMenuController,
   useComponentsContext,
   useBlockNoteEditor,
   useCreateBlockNote,
@@ -13,13 +15,16 @@ import { BlockNoteView } from '@blocknote/mantine';
 import '@blocknote/mantine/style.css';
 import '@blocknote/core/fonts/inter.css';
 import type { NoteBlock, WorkspaceFile } from '@shared/types';
-import { noteBlocksMatch } from '@shared/markdown';
+import { noteBlocksMatch, noteBlocksSignature } from '@shared/markdown';
 import { renumberNumberedLists } from '@shared/noteBlockTree';
 import { modShortcut } from '../components/SelectionToolbar';
 import {
   noteBlocksToPartialBlocks,
   partialBlocksToNoteBlocks,
 } from './noteBlockAdapter';
+import { handleNoteBlockKey, noteBlockTypeAtCaret } from './noteBlockKeys';
+import { NoteSideMenu, type NoteSideMenuProps } from './NoteSideMenu';
+import { noteSlashMenuItems, slashTypedInWord, type NoteSlashMenuActions } from './noteSlashMenu';
 import { VaultNotesProvider } from './PolymaticaLegacyBlock';
 import {
   polymaticaBlockNoteSchema,
@@ -131,6 +136,10 @@ export function NoteBlockNoteCanvas({
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
   const syncingRef = useRef(false);
+  /** Signatures of the block lists this canvas handed to the app. A prop that
+      matches one of them came from this editor earlier, so it is older than what
+      the user has typed since and must not replace the editor document. */
+  const reportedBlocksRef = useRef<string[]>([]);
   const placedCaretRef = useRef<string | null>(null);
   const preserveCaretOnceRef = useRef(false);
   const onCaretPlacedRef = useRef(onCaretPlaced);
@@ -139,6 +148,16 @@ export function NoteBlockNoteCanvas({
   onAddSelectionToChatRef.current = onAddSelectionToChat;
 
   const initialContent = useMemo(() => noteBlocksToPartialBlocks(blocks), [fileId]);
+
+  useEffect(() => {
+    reportedBlocksRef.current = [];
+  }, [fileId]);
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const createSubpageRef = useRef<(() => Promise<string | null>) | null>(null);
+  createSubpageRef.current = onCreateChildPage
+    ? () => onCreateChildPage(parentFileId, 'New note')
+    : null;
 
   useEffect(() => {
     setPolymaticaLegacyActions({
@@ -171,6 +190,60 @@ export function NoteBlockNoteCanvas({
     caretEditorRef.current = editor;
     placedCaretRef.current = null;
   }
+
+  const slashActions = useMemo<NoteSlashMenuActions>(
+    () => ({
+      onCreateSubpage: () => {
+        const create = createSubpageRef.current;
+        return create ? create() : Promise.resolve(null);
+      },
+    }),
+    []
+  );
+
+  const getSlashItems = useMemo(
+    () => async (query: string) => noteSlashMenuItems(editor, slashActions, query),
+    [editor, slashActions]
+  );
+
+  const turnIntoSubpage = useMemo(
+    () => async (blockId: string) => {
+      const create = createSubpageRef.current;
+      if (!create) return;
+      const childId = await create();
+      if (!childId) return;
+      editor.updateBlock(blockId, {
+        type: 'subpage',
+        props: { noteId: childId, label: 'New note' },
+      });
+    },
+    [editor]
+  );
+
+  const sideMenu = useMemo(
+    () => (props: NoteSideMenuProps) => (
+      <NoteSideMenu {...props} onTurnIntoSubpage={turnIntoSubpage} />
+    ),
+    [turnIntoSubpage]
+  );
+
+  // Keys that open or move inside the callout and toggle blocks run before
+  // ProseMirror, so the custom block behavior wins over BlockNote's defaults.
+  useEffect(() => {
+    const node = canvasRef.current;
+    if (!node) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (handleNoteBlockKey(event, editor)) return;
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (noteBlockTypeAtCaret(editor) === 'codeBlock') return;
+      if (!slashTypedInWord(editor, '')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      editor.insertInlineContent([{ type: 'text', text: '/', styles: {} }]);
+    };
+    node.addEventListener('keydown', onKeyDown, true);
+    return () => node.removeEventListener('keydown', onKeyDown, true);
+  }, [editor]);
 
   // BlockNote's getSelectedText() concatenates block text without separators,
   // which hides line boundaries from a selection that spans list items. Join
@@ -227,7 +300,9 @@ export function NoteBlockNoteCanvas({
     const fromEditor = partialBlocksToNoteBlocks(editor.document as import('./noteBlockAdapter').BnPartialBlock[]);
     const skipSync = preserveCaretOnceRef.current;
     if (skipSync) preserveCaretOnceRef.current = false;
-    if (!skipSync && !noteBlocksMatch(blocks, fromEditor)) {
+    const reported = reportedBlocksRef.current;
+    const ownStaleProp = reported.includes(noteBlocksSignature(blocks));
+    if (!skipSync && !ownStaleProp && !noteBlocksMatch(blocks, fromEditor)) {
       syncingRef.current = true;
       editor.replaceBlocks(editor.document, noteBlocksToPartialBlocks(blocks));
       syncingRef.current = false;
@@ -275,11 +350,15 @@ export function NoteBlockNoteCanvas({
     );
     if (noteBlocksMatch(blocksRef.current, next)) return;
     blocksRef.current = next;
+    const signatures = reportedBlocksRef.current;
+    signatures.push(noteBlocksSignature(next));
+    if (signatures.length > 500) signatures.splice(0, signatures.length - 500);
     onUpdateBlocks(fileId, next, 'BlockNote canvas');
   }, editor);
 
   return (
     <div
+      ref={canvasRef}
       data-polymatica-blocknote="true"
       className="polymatica-blocknote bn-mantine bn-default-colors note-blocknote-canvas"
     >
@@ -287,10 +366,12 @@ export function NoteBlockNoteCanvas({
         <BlockNoteView
           editor={editor}
           theme="light"
-          sideMenu={true}
+          sideMenu={false}
           formattingToolbar={false}
-          slashMenu={true}
+          slashMenu={false}
         >
+          <SuggestionMenuController triggerCharacter="/" getItems={getSlashItems} />
+          <SideMenuController sideMenu={sideMenu} />
           <FormattingToolbarController formattingToolbar={formattingToolbar} />
         </BlockNoteView>
       </VaultNotesProvider>

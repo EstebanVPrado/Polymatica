@@ -17,7 +17,7 @@ export function VaultNotesProvider({
   return <VaultNotesContext.Provider value={notes}>{children}</VaultNotesContext.Provider>;
 }
 
-function useVaultNotes(fallback?: WorkspaceFile[]): WorkspaceFile[] {
+export function useVaultNotes(fallback?: WorkspaceFile[]): WorkspaceFile[] {
   return React.useContext(VaultNotesContext) ?? fallback ?? [];
 }
 
@@ -180,7 +180,7 @@ function isImageIcon(icon: string): boolean {
   return /^(https?:|data:image\/)/i.test(icon) || /\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(icon);
 }
 
-function subpageTitle(block: NoteBlock, note: WorkspaceFile | undefined): string {
+export function subpageTitle(block: NoteBlock, note: WorkspaceFile | undefined): string {
   if (note) return noteDisplayTitle(note);
   const stored = block.content.trim();
   if (
@@ -223,7 +223,7 @@ function SubpageLink({
   );
 }
 
-function SubpageGlyph({ icon }: { icon: string }) {
+export function SubpageGlyph({ icon }: { icon: string }) {
   if (icon && isImageIcon(icon)) {
     return <img src={icon} alt="" className="h-4 w-4 shrink-0 rounded-[3px] object-contain" />;
   }

@@ -324,42 +324,42 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 
 Each provider offers more than one model. The user turns on the models the chat menu should list.
 
-- [ ] **Models** block: Under the key field of the selected provider row, a block lists that provider’s models. It appears when that row is selected. It sits full width, indented under the row, on a light panel.
-- [ ] Model row: A row shows the model name, then its context window in small type, then a check control.
-- [ ] Check control: The control is a checkbox, not a switch. The whole row is one click target: the name, the meta line, and the box all toggle the model. Space and Enter toggle it when the row has focus.
-- [ ] Where the choice is stored: Every check and uncheck is written at once to `.daedalus/.env` as `ACTIVE_MODELS`, a comma-separated list of model ids.
-- [ ] Default: A workspace with no `ACTIVE_MODELS` line treats every model of a configured provider as active.
-- [ ] Clearing a key: Clearing a provider’s key leaves its model choices as they are. The block stays, its rows are disabled, and a hint reads **Add a key to choose models.**
-- [ ] No active model: With every model of a provider unchecked, the block says **No models active.** and that provider does not appear in the chat model menu.
-- [ ] Chat model menu: The menu groups models under their provider name and hides a provider with no active model. With nothing active, the menu says **No models active** and offers **Choose models**, which opens Settings on Models.
-- [ ] Which model a chat uses: A new chat uses the default model when the workspace sets one, and the first active model in the menu otherwise. A chat that already has messages keeps the model it used, and the menu lists that model under **In this chat** until the user picks another. See **Default model**.
+- [x] **Models** block: Under the key field of the selected provider row, a block lists that provider’s models. It appears when that row is selected. It sits full width, indented under the row, on a light panel.
+- [x] Model row: A row shows the model name, then its context window in small type, then a check control.
+- [x] Check control: The control is a checkbox, not a switch. The whole row is one click target: the name, the meta line, and the box all toggle the model. Space and Enter toggle it when the row has focus.
+- [x] Where the choice is stored: Every check and uncheck is written at once to `.daedalus/.env` as `ACTIVE_MODELS`, a comma-separated list of model ids.
+- [x] Default: A workspace with no `ACTIVE_MODELS` line treats every model of a configured provider as active.
+- [x] Clearing a key: Clearing a provider’s key leaves its model choices as they are. The block stays, its rows are disabled, and a hint reads **Add a key to choose models.**
+- [x] No active model: With every model of a provider unchecked, the block says **No models active.** and that provider does not appear in the chat model menu.
+- [x] Chat model menu: The menu groups models under their provider name and hides a provider with no active model. With nothing active, the menu says **No models active** and offers **Choose models**, which opens Settings on Models.
+- [x] Which model a chat uses: A new chat uses the default model when the workspace sets one, and the first active model in the menu otherwise. A chat that already has messages keeps the model it used, and the menu lists that model under **In this chat** until the user picks another. See **Default model**.
 
 #### Default model
 
 The user picks the model that a new chat starts on. Without a pick, the chat keeps the behavior above and starts on the first active model.
 
-- [ ] **Default model** row: A full-width row under the provider rows reads **Default model**, then the chosen model’s name, then a menu. It sits on the same light panel as the models blocks.
-- [ ] Picker: The menu groups the active models under their provider name, the same as the chat model menu, and leaves out a provider with no key. The chosen model carries a check.
-- [ ] Choosing: Clicking a model writes its id at once to `.daedalus/.env` as `DEFAULT_MODEL`, and the row shows that model’s name and provider.
-- [ ] No default: With no `DEFAULT_MODEL` line, the row reads **First active model** and new chats start on the first active model in the chat menu.
-- [ ] Clearing: **Reset** removes `DEFAULT_MODEL` from `.daedalus/.env`, and the row returns to **First active model**.
-- [ ] No choices: With no active model, the row is disabled and reads **No models active.**
-- [ ] Unusable default: When `DEFAULT_MODEL` names a model that is unchecked, belongs to a provider with no key, or is not in the catalog, the app ignores it and starts new chats on the first active model. The stored id is left as it is until the user picks again.
-- [ ] Mark in the chat menu: The default model carries **Default** beside its name in the composer’s model menu.
-- [ ] Existing chats: The default only sets the model of a new chat. A chat that already has messages keeps the model it used, and the menu lists that model under **In this chat** until the user picks another.
+- [x] **Default model** row: A full-width row under the provider rows reads **Default model**, then the chosen model’s name, then a menu. It sits on the same light panel as the models blocks.
+- [x] Picker: The menu groups the active models under their provider name, the same as the chat model menu, and leaves out a provider with no key. The chosen model carries a check.
+- [x] Choosing: Clicking a model writes its id at once to `.daedalus/.env` as `DEFAULT_MODEL`, and the row shows that model’s name and provider.
+- [x] No default: With no `DEFAULT_MODEL` line, the row reads **First active model** and new chats start on the first active model in the chat menu.
+- [x] Clearing: **Reset** removes `DEFAULT_MODEL` from `.daedalus/.env`, and the row returns to **First active model**.
+- [x] No choices: With no active model, the row is disabled and reads **No models active.**
+- [x] Unusable default: When `DEFAULT_MODEL` names a model that is unchecked, belongs to a provider with no key, or is not in the catalog, the app ignores it and starts new chats on the first active model. The stored id is left as it is until the user picks again.
+- [x] Mark in the chat menu: The default model carries **Default** beside its name in the composer’s model menu.
+- [x] Existing chats: The default only sets the model of a new chat. A chat that already has messages keeps the model it used, and the menu lists that model under **In this chat** until the user picks another.
 
 #### Model catalog
 
 The ids and context windows are the ones the providers publish in November 2026. Prices are not shown.
 
-- [ ] Anthropic lists four models. A menu id keeps the `anthropic/` prefix; the text after the prefix is the string the Anthropic client sends.
-  - [ ] Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`), 1M tokens. Its row carries **Recommended**.
-  - [ ] Claude Opus 5.5 (`anthropic/claude-opus-5-5`), 1M tokens.
-  - [ ] Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`), 1M tokens.
-  - [ ] Claude Fable 5.2 (`anthropic/claude-fable-5-2`), 1M tokens.
-- [ ] DeepSeek lists two models. The menu id is the string the DeepSeek client sends.
-  - [ ] DeepSeek Flash (`deepseek-flash`), 1M tokens. It is served by DeepSeek-V4.1-Flash-1017.
-  - [ ] DeepSeek V4 Pro (`deepseek-v4-pro`), 1M tokens. It is served by DeepSeek-V4-Pro-0813.
+- [x] Anthropic lists four models. A menu id keeps the `anthropic/` prefix; the text after the prefix is the string the Anthropic client sends.
+  - [x] Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`), 1M tokens. Its row carries **Recommended**.
+  - [x] Claude Opus 5.5 (`anthropic/claude-opus-5-5`), 1M tokens.
+  - [x] Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`), 1M tokens.
+  - [x] Claude Fable 5.2 (`anthropic/claude-fable-5-2`), 1M tokens.
+- [x] DeepSeek lists two models. The menu id is the string the DeepSeek client sends.
+  - [x] DeepSeek Flash (`deepseek-flash`), 1M tokens. It is served by DeepSeek-V4.1-Flash-1017.
+  - [x] DeepSeek V4 Pro (`deepseek-v4-pro`), 1M tokens. It is served by DeepSeek-V4-Pro-0813.
 
 ## 3.6 Search
 The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in place. Typing narrows those four lists. The project switcher, the open canvas, and Settings stay as they are.
@@ -431,16 +431,16 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 - [x] With the block menu open, Delete or Backspace deletes the block before the grip’s focus timeout has run.
 
 ## 4.2 Models
-- [ ] The catalog is `STATIC_MODELS` in `shared/models.ts`. It holds the four Anthropic models and the two DeepSeek models above, and nothing else.
-- [ ] Every id in the catalog is one the chat can call. `modelFromId` in `electron/chat.ts` maps each id to its provider client and to the model string that client receives: the text after `anthropic/` for Anthropic, the id itself for DeepSeek. An id it cannot map does not belong in the catalog.
-- [ ] The Anthropic client is built for the model the chat chose. `ANTHROPIC_API_MODEL` no longer answers for every `anthropic/` id. It stays the literature review’s Anthropic id, and becomes `claude-sonnet-5-5`.
-- [ ] The Claude 5 models reject `temperature`, and `@ai-sdk/anthropic@1.2.12` sends one whether or not the app passes it. The provider version, or its request options, change so `temperature` is sent only when the caller sets it. This is part of the catalog work: without it, no Claude 5 model can answer.
-- [ ] A chat saved on a model id that is no longer listed still resolves. `anthropic/claude-sonnet-4-6` sends `claude-sonnet-4-6`, which takes `temperature`. `deepseek-chat` is retired, so it sends `deepseek-flash`.
-- [ ] `DEFAULT_MODEL_ID` is `anthropic/claude-sonnet-5-5` and stays the shipped default. With no `DEFAULT_MODEL` line and no `ACTIVE_MODELS` line, the first active model is Sonnet 5.5, so a new chat starts there.
-- [ ] The active list filters the catalog in one place, so the composer menu, the home chat, a new chat, and a literature review all see the same models.
-- [ ] No path falls back to the whole catalog when the active list is empty. An empty list shows the menu’s empty state instead.
-- [ ] A provider with no key is left out even when its models are checked.
-- [ ] `ACTIVE_MODELS` and `DEFAULT_MODEL` are keys `writeEnvFile` in `electron/env.ts` writes, and `env.ts` reads them back so the chat can filter the catalog and know the starting model. When the `ACTIVE_MODELS` line is absent, its value is the full catalog, so the first key edit does not clear every model. `DEFAULT_MODEL` holds one model id, and when its line is absent a new chat starts on the first active model.
-- [ ] The price shown under an assistant reply still comes from the per-model rate table. `resolveBillingModelId` maps each catalog id to its own rate row, so a reply is estimated at the model that answered. No model row shows a rate.
-- [ ] The composer menu header reads **Models**. It no longer reads "OpenRouter Models".
-- [ ] Settings opens on **General**. **Choose models** in the chat menu opens it on **Models**.
+- [x] The catalog is `STATIC_MODELS` in `shared/models.ts`. It holds the four Anthropic models and the two DeepSeek models above, and nothing else.
+- [x] Every id in the catalog is one the chat can call. `modelFromId` in `electron/chat.ts` maps each id to its provider client and to the model string that client receives: the text after `anthropic/` for Anthropic, the id itself for DeepSeek. An id it cannot map does not belong in the catalog.
+- [x] The Anthropic client is built for the model the chat chose. `ANTHROPIC_API_MODEL` no longer answers for every `anthropic/` id. It stays the literature review’s Anthropic id, and becomes `claude-sonnet-5-5`.
+- [x] The Claude 5 models reject `temperature`, and `@ai-sdk/anthropic@1.2.12` sends one whether or not the app passes it. The provider version, or its request options, change so `temperature` is sent only when the caller sets it. This is part of the catalog work: without it, no Claude 5 model can answer.
+- [x] A chat saved on a model id that is no longer listed still resolves. `anthropic/claude-sonnet-4-6` sends `claude-sonnet-4-6`, which takes `temperature`. `deepseek-chat` is retired, so it sends `deepseek-flash`.
+- [x] `DEFAULT_MODEL_ID` is `anthropic/claude-sonnet-5-5` and stays the shipped default. With no `DEFAULT_MODEL` line and no `ACTIVE_MODELS` line, the first active model is Sonnet 5.5, so a new chat starts there.
+- [x] The active list filters the catalog in one place, so the composer menu, the home chat, a new chat, and a literature review all see the same models.
+- [x] No path falls back to the whole catalog when the active list is empty. An empty list shows the menu’s empty state instead.
+- [x] A provider with no key is left out even when its models are checked.
+- [x] `ACTIVE_MODELS` and `DEFAULT_MODEL` are keys `writeEnvFile` in `electron/env.ts` writes, and `env.ts` reads them back so the chat can filter the catalog and know the starting model. When the `ACTIVE_MODELS` line is absent, its value is the full catalog, so the first key edit does not clear every model. `DEFAULT_MODEL` holds one model id, and when its line is absent a new chat starts on the first active model.
+- [x] The price shown under an assistant reply still comes from the per-model rate table. `resolveBillingModelId` maps each catalog id to its own rate row, so a reply is estimated at the model that answered. No model row shows a rate.
+- [x] The composer menu header reads **Models**. It no longer reads "OpenRouter Models".
+- [x] Settings opens on **General**. **Choose models** in the chat menu opens it on **Models**.

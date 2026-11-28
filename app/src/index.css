@@ -268,6 +268,32 @@
   line-height: 1.5;
 }
 
+/* Block controls, after docs/block_controls.png: a thin plus and a six-dot grip,
+   muted gray and vertically centred on the block. The hit areas stay compact so
+   the pair sits as one small cluster in the gutter instead of two large buttons. */
+.note-blocknote-canvas .bn-side-menu .bn-button.mantine-UnstyledButton-root {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 4px;
+  color: #918e89;
+}
+
+.note-blocknote-canvas .bn-side-menu .bn-button.mantine-UnstyledButton-root svg {
+  width: 18px;
+  height: 18px;
+  color: #918e89;
+}
+
+.note-blocknote-canvas .bn-side-menu .bn-button.mantine-UnstyledButton-root:hover {
+  background-color: #f4f4f2;
+}
+
+.note-blocknote-canvas .bn-side-menu .bn-button.mantine-UnstyledButton-root:hover svg {
+  color: #6f6c67;
+}
+
 .composer-input[data-empty]::before {
   content: attr(data-placeholder);
   color: #71717a;

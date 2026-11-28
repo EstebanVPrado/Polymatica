@@ -211,7 +211,7 @@ Note Body:
 
 Block Controls:
 - [x] Block controls: When the user hovers a block, on that block, `+` and a drag handle.
-  - [ ] ['IMPLEMENT'] Style the `+` and drag handle like in "/docs/Screenshot 2026-11-28 at 10.21.01 AM.png".
+  - [x] Style the `+` and drag handle like in "/docs/block_controls.png".
 - [x] Active block: When the block holds the caret, on that block, a light gray background, with `+` and the handle visible.
 
 Tables:
@@ -258,13 +258,14 @@ Callout:
   - [ ] Backspace to text: When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
 
 Toggle: Based on Notion toggles.
-- [ ] ['IMPLEMENT'] A toggle has a chevron and a title. Nested blocks sit under the title.
-  - [ ] The chevron shows or hides the nested blocks. A new toggle starts open.
-  - [ ] Toggle keyboard behavior:
-    - [ ] Enter:
-      - [ ] If the toggle-chevron is collapsed -> navigate care to next nested block.
-      - [ ] If the toggle-chevron is expanded -> navigate caret to the respective nested block.
-    - [ ] Backspace to text: When the caret is at the start of a toggle, and the user presses Backspace, then the block turns into text.
+- [ ] ['IMPLEMENT'] A toggle has a chevron and a title. Nested blocks sit under the title. The chevron shows or hides the nested blocks. A new toggle starts open.
+- [ ] ['IMPLEMENT'] Toggle keyboard behavior:
+  - [ ] Enter:
+    - [ ] If the toggle-chevron is collapsed:
+      - [ ] If the toggle is empty: navigate to next empty block bellow.
+      - [ ] If the toggle is not empty: create a new toggle bellow.
+    - [ ] If the toggle-chevron is expanded: navigate caret to the respective nested block.
+  - [ ] Backspace to text: When the caret is at the start of a toggle, and the user presses Backspace, then the block turns into text.
 
 Divider:
 - [ ] ['IMPLEMENT'] The `/` menu shows a "Divider" block: a horizontal line.

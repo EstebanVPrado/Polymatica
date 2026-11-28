@@ -598,7 +598,7 @@ function parseStandardMarkdown(text: string): NoteBlock[] {
           id: nextBlockId(),
           type: 'callout',
           calloutIcon: m?.[1] || '💡',
-          content: m?.[2] || line.slice(2),
+          content: (m?.[2] || line.slice(2)).replace(/<br\s*\/?>/gi, '\n'),
         })
         i += 1
         continue

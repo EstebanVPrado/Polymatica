@@ -53,7 +53,11 @@ import {
   type WorkstationPaneState,
   type WorkstationState,
 } from '@shared/types';
-import { DEFAULT_MODEL_ID, modelsForConfiguredProviders, type ModelOption } from '@shared/models';
+import {
+  defaultModelIdFor,
+  modelsForWorkspace,
+  type ModelOption,
+} from '@shared/models';
 import { noteBlocksMatch, noteChatDocument, noteHasUserContent, serializeBlocksToMarkdown } from '@shared/markdown';
 import {
   companionFolderForParent,
@@ -85,7 +89,7 @@ import {
 import { ProjectFilePreview } from './components/ProjectFilePreview';
 import { PdfViewer, type PdfChatScope } from './components/PdfViewer';
 import { NewTabLauncher } from './components/NewTabLauncher';
-import { SettingsPage, WorkspaceSettings } from './components/SettingsPage';
+import { SettingsPage, WorkspaceSettings, type SettingsSection } from './components/SettingsPage';
 import { WelcomeScreen } from './components/LoginScreen';
 
 const HOME_CHAT_ID = '__home__';
@@ -242,7 +246,8 @@ function makeDraftChat(
   library: WorkspaceFile[],
   project: string | null,
   mode: ChatMode = 'agent',
-  desiredName?: string
+  desiredName?: string,
+  defaultModelId = ''
 ): WorkspaceFile {
   const count = library.filter((file) => file.type === 'chat' && !isDraftFileId(file.id)).length + 1;
   const name = uniqueSiblingName(library, CHATS_FOLDER, desiredName ?? `AI Thread ${count}.json`);
@@ -257,7 +262,7 @@ function makeDraftChat(
     localPath: '',
     project: project ?? undefined,
     messages: [],
-    selectedModel: DEFAULT_MODEL_ID,
+    selectedModel: defaultModelId || undefined,
     chatMode: mode,
     literature:
       mode === 'literature'
@@ -1087,6 +1092,9 @@ export function App() {
   const filesRef = useRef(files);
   filesRef.current = files;
   const [configuredProviders, setConfiguredProviders] = useState<string[]>([]);
+  /** Null means `.env` has no `ACTIVE_MODELS` line: every model is active. */
+  const [activeModelIds, setActiveModelIds] = useState<string[] | null>(null);
+  const [storedDefaultModelId, setStoredDefaultModelId] = useState<string | null>(null);
   const [chatStreams, setChatStreams] = useState<Record<string, string>>({});
   const [projectRoot, setProjectRoot] = useState('');
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -1280,7 +1288,11 @@ export function App() {
     });
     commitWorkspaceMetadata({ ...current, workspaces });
   }, [commitWorkspaceMetadata]);
-  const availableModels: ModelOption[] = modelsForConfiguredProviders(configuredProviders);
+  const availableModels: ModelOption[] = modelsForWorkspace(
+    configuredProviders,
+    activeModelIds
+  );
+  const workspaceDefaultModelId = defaultModelIdFor(availableModels, storedDefaultModelId);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState<number>(DEFAULT_SIDEBAR_WIDTH);
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
@@ -1404,9 +1416,13 @@ export function App() {
       return next;
     });
   }, [layout]);
-  const [homeModelId, setHomeModelId] = useState(DEFAULT_MODEL_ID);
+  const [homeModelId, setHomeModelId] = useState('');
   const [homeMode, setHomeMode] = useState<ChatMode>('agent');
   const [homeScopes, setHomeScopes] = useState<LiteratureScope[]>([]);
+  React.useEffect(() => {
+    if (homeModelId && availableModels.some((model) => model.id === homeModelId)) return;
+    setHomeModelId(workspaceDefaultModelId ?? '');
+  }, [homeModelId, workspaceDefaultModelId, availableModels]);
   const [chatLaunch, setChatLaunch] = useState<ChatLaunch | null>(null);
   const [chatInjection, setChatInjection] = useState<ChatComposeInjection | null>(null);
   const injectionSeq = useRef(0);
@@ -1438,8 +1454,11 @@ export function App() {
   const [settings, setSettings] = useState<WorkspaceSettings>({
     vaultPath: '~/Documents/DaedalusVault',
     providers: INITIAL_LLM_PROVIDERS,
+    activeModelIds: null,
+    defaultModelId: null,
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
   const vaultPath = settings.vaultPath;
 
   const enterProject = useCallback(async (root: string) => {
@@ -1473,13 +1492,22 @@ export function App() {
       setProjectRoot(opened.root);
       setFiles(opened.files);
       setConfiguredProviders(configured);
+      setActiveModelIds(env.activeModelIds);
+      setStoredDefaultModelId(env.defaultModelId);
       setSettings((current) => ({
         ...current,
         vaultPath: opened.root,
         providers: env.providers,
+        activeModelIds: env.activeModelIds,
+        defaultModelId: env.defaultModelId,
       }));
       setChatLaunch(null);
-      setHomeModelId(DEFAULT_MODEL_ID);
+      setHomeModelId(
+        defaultModelIdFor(
+          modelsForWorkspace(configured, env.activeModelIds),
+          env.defaultModelId
+        ) ?? ''
+      );
       setHomeMode('agent');
       setHomeScopes([]);
       setSearchQuery('');
@@ -1627,11 +1655,19 @@ export function App() {
       split: layout.split ? strip(layout.split) : null,
       focused: 'main',
     });
-    if (activeTabId === '__settings__') setSettingsOpen(true);
+    if (activeTabId === '__settings__') {
+      setSettingsSection('general');
+      setSettingsOpen(true);
+    }
   }
 
   const handleOpenSettings = () => {
-    setSettingsOpen((open) => !open);
+    if (settingsOpen) {
+      setSettingsOpen(false);
+      return;
+    }
+    setSettingsSection('general');
+    setSettingsOpen(true);
   };
 
   React.useEffect(() => {
@@ -1816,7 +1852,13 @@ export function App() {
     const draft =
       type === 'note'
         ? placeCreatedNote(makeDraftNote(filesRef.current, folder, project), filesRef.current)
-        : makeDraftChat(filesRef.current, project, 'agent');
+        : makeDraftChat(
+            filesRef.current,
+            project,
+            'agent',
+            undefined,
+            workspaceDefaultModelId ?? ''
+          );
     openDraftFile(draft, pane);
   };
   createFileRef.current = handleCreateFile;
@@ -1841,7 +1883,13 @@ export function App() {
 
   const handleLauncherChat = async (mode: ChatMode, pane: PaneKey, launcherId: string) => {
     if (!window.daedalus) return;
-    const draft = makeDraftChat(filesRef.current, activeLibraryProject(), mode);
+    const draft = makeDraftChat(
+      filesRef.current,
+      activeLibraryProject(),
+      mode,
+      undefined,
+      workspaceDefaultModelId ?? ''
+    );
     openDraftFile(draft, pane, launcherId);
   };
 
@@ -1890,7 +1938,13 @@ export function App() {
       : sideChatId(layoutRef.current, source.id, filesRef.current);
     if (!chatId) {
       const name = uniqueSiblingName(filesRef.current, CHATS_FOLDER, chatNameForSource(source.name));
-      const draft = makeDraftChat(filesRef.current, activeLibraryProject(), 'agent', name);
+      const draft = makeDraftChat(
+        filesRef.current,
+        activeLibraryProject(),
+        'agent',
+        name,
+        workspaceDefaultModelId ?? ''
+      );
       commitFiles((prev) => [...prev, draft]);
       revealDraftInSidebar(draft);
       chatId = draft.id;
@@ -2749,7 +2803,8 @@ export function App() {
                 filesRef.current,
                 existing.project ?? null,
                 existing.chatMode ?? 'agent',
-                name
+                name,
+                existing.selectedModel ?? workspaceDefaultModelId ?? ''
               ),
               messages: existing.messages ? structuredClone(existing.messages) : [],
               selectedModel: existing.selectedModel,
@@ -3324,7 +3379,7 @@ export function App() {
   const handleApproveLiteratureSources = async (chatFileId: string) => {
     if (!window.daedalus) return;
     const chat = files.find((f) => f.id === chatFileId);
-    const modelId = chat?.selectedModel || availableModels[0]?.id || DEFAULT_MODEL_ID;
+    const modelId = chat?.selectedModel || workspaceDefaultModelId || '';
     const result = (await window.daedalus.chatSend({
       chatId: chatFileId,
       mode: 'literature',
@@ -3504,16 +3559,26 @@ export function App() {
   const handleUpdateSettings = async (next: WorkspaceSettings) => {
     setSettings(next);
     if (!window.daedalus) return;
-    const patch: Record<string, string> = {};
+    const patch: Record<string, string | null> = {};
     for (const p of next.providers) {
       patch[p.envVar] = p.apiKey;
       if (p.endpointEnvVar && p.endpoint) patch[p.endpointEnvVar] = p.endpoint;
       if (p.deploymentEnvVar && p.deployment) patch[p.deploymentEnvVar] = p.deployment;
       if (p.apiVersionEnvVar && p.apiVersion) patch[p.apiVersionEnvVar] = p.apiVersion;
     }
+    patch.ACTIVE_MODELS =
+      next.activeModelIds === null ? null : next.activeModelIds.join(',');
+    patch.DEFAULT_MODEL = next.defaultModelId;
     const result = await window.daedalus.writeEnv(patch);
-    setSettings((s) => ({ ...s, providers: result.providers }));
+    setSettings((s) => ({
+      ...s,
+      providers: result.providers,
+      activeModelIds: result.activeModelIds,
+      defaultModelId: result.defaultModelId,
+    }));
     setConfiguredProviders(result.configured);
+    setActiveModelIds(result.activeModelIds);
+    setStoredDefaultModelId(result.defaultModelId);
   };
 
   const renderHome = () => (
@@ -3532,6 +3597,11 @@ export function App() {
       onToggleCreatedFile={() => {}}
       availableModels={availableModels}
       configuredProviders={configuredProviders}
+      defaultModelId={workspaceDefaultModelId}
+      onChooseModels={() => {
+        setSettingsSection('models');
+        setSettingsOpen(true);
+      }}
       autoFocusInput
       onCompose={handleBeginChatFromHome}
     />
@@ -3611,6 +3681,11 @@ export function App() {
         openBesideNoteId={noteBesideChat(layout, paneFile.id, files)}
         availableModels={availableModels}
         configuredProviders={configuredProviders}
+        defaultModelId={workspaceDefaultModelId}
+        onChooseModels={() => {
+          setSettingsSection('models');
+          setSettingsOpen(true);
+        }}
         streamBuffer={chatStreams[paneFile.id]}
         autoFocusInput={initialFocusId === paneFile.id}
         onAutoFocusInput={() =>
@@ -4361,6 +4436,8 @@ export function App() {
         <SettingsPage
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
+          section={settingsSection}
+          onSectionChange={setSettingsSection}
           workspaceName={activeWorkspace.name}
           workspaceEmoji={activeWorkspace.emoji}
           onUpdateWorkspace={updateActiveWorkspace}

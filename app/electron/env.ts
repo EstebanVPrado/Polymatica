@@ -1,17 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { modelSettingsFromEnv, type WorkspaceModelSettings } from '../shared/models'
 import { LLM_PROVIDER_SEED, providerIsConfigured, type LLMProviderConfig } from '../shared/types'
-
-const ENV_VARS = [
-  'ANTHROPIC_API_KEY',
-  'OPENAI_API_KEY',
-  'AZURE_OPENAI_API_KEY',
-  'AZURE_OPENAI_ENDPOINT',
-  'AZURE_OPENAI_DEPLOYMENT',
-  'AZURE_OPENAI_API_VERSION',
-  'GOOGLE_API_KEY',
-  'DEEPSEEK_API_KEY',
-] as const
 
 export function readEnvFile(envPath: string): Record<string, string> {
   if (!fs.existsSync(envPath)) return {}
@@ -26,12 +16,45 @@ export function readEnvFile(envPath: string): Record<string, string> {
   return out
 }
 
-export function writeEnvFile(envPath: string, patch: Record<string, string>) {
-  const current = readEnvFile(envPath)
-  const next = { ...current, ...patch }
-  const lines = ENV_VARS.map((key) => `${key}=${next[key] ?? ''}`)
+/**
+ * Updates the keys in `patch` and leaves every other line, including comments,
+ * as it is. A null value removes the key.
+ */
+export function writeEnvFile(envPath: string, patch: Record<string, string | null>) {
+  const source = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : ''
+  const next: string[] = []
+  const seen = new Set<string>()
+  for (const line of source.split('\n')) {
+    const t = line.trim()
+    if (!t || t.startsWith('#')) {
+      next.push(line)
+      continue
+    }
+    const i = t.indexOf('=')
+    if (i < 0) {
+      next.push(line)
+      continue
+    }
+    const key = t.slice(0, i).trim()
+    if (!(key in patch)) {
+      next.push(line)
+      continue
+    }
+    seen.add(key)
+    const value = patch[key]
+    if (value !== null) next.push(`${key}=${value}`)
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (seen.has(key) || value === null) continue
+    next.push(`${key}=${value}`)
+  }
+  while (next.length > 0 && next[next.length - 1] === '') next.pop()
   fs.mkdirSync(path.dirname(envPath), { recursive: true })
-  fs.writeFileSync(envPath, lines.join('\n') + '\n')
+  fs.writeFileSync(envPath, next.length > 0 ? next.join('\n') + '\n' : '')
+}
+
+export function readWorkspaceModelSettings(envPath: string): WorkspaceModelSettings {
+  return modelSettingsFromEnv(readEnvFile(envPath))
 }
 
 export function providersFromEnv(envPath: string): LLMProviderConfig[] {

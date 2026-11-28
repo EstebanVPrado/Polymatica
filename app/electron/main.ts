@@ -6,7 +6,13 @@ import { IPC } from '../shared/ipc'
 import { ProjectStore, fileIdForRelative } from './project'
 import { clearActiveProject, forgetProject, projectSnapshot, rememberProject } from './catalog'
 import { ensureProjectScaffold } from './seed'
-import { configuredProviderIds, providersFromEnv, readEnvFile, writeEnvFile } from './env'
+import {
+  configuredProviderIds,
+  providersFromEnv,
+  readEnvFile,
+  readWorkspaceModelSettings,
+  writeEnvFile,
+} from './env'
 import { runAgentCompletion } from './chat'
 import { DEFAULT_MODEL_ID, formatCostUsd } from '../shared/models'
 import { readPdfFile } from './pdfText'
@@ -574,12 +580,20 @@ function registerIpc() {
   )
 
   ipcMain.handle(IPC.envReadFull, () => {
-    return { text: readEnvFile(envPath()), providers: providersFromEnv(envPath()) }
+    return {
+      text: readEnvFile(envPath()),
+      providers: providersFromEnv(envPath()),
+      ...readWorkspaceModelSettings(envPath()),
+    }
   })
 
-  ipcMain.handle(IPC.envWrite, (_e, patch: Record<string, string>) => {
+  ipcMain.handle(IPC.envWrite, (_e, patch: Record<string, string | null>) => {
     writeEnvFile(envPath(), patch)
-    return { providers: providersFromEnv(envPath()), configured: configuredProviderIds(envPath()) }
+    return {
+      providers: providersFromEnv(envPath()),
+      configured: configuredProviderIds(envPath()),
+      ...readWorkspaceModelSettings(envPath()),
+    }
   })
 
   ipcMain.handle(IPC.envProviderStatus, () => configuredProviderIds(envPath()))

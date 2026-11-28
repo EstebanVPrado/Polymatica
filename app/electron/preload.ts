@@ -86,7 +86,7 @@ const api = {
   writeAsset: (fileName: string, bytes: Uint8Array) =>
     ipcRenderer.invoke(IPC.fileWriteAsset, fileName, bytes),
   readEnvFull: () => ipcRenderer.invoke(IPC.envReadFull),
-  writeEnv: (patch: Record<string, string>) => ipcRenderer.invoke(IPC.envWrite, patch),
+  writeEnv: (patch: Record<string, string | null>) => ipcRenderer.invoke(IPC.envWrite, patch),
   providerStatus: () => ipcRenderer.invoke(IPC.envProviderStatus),
   chatSend: (payload: unknown) => ipcRenderer.invoke(IPC.chatSend, payload),
   onChatStream: (cb: (data: unknown) => void) => {

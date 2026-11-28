@@ -27,7 +27,7 @@ import {
   SourceChip,
   WorkspaceFile,
 } from '@shared/types';
-import { STATIC_MODELS, type ModelOption } from '@shared/models';
+import { modelById, type ModelOption } from '@shared/models';
 import {
   conversationCostTotals,
   conversationHasBillingData,
@@ -276,6 +276,19 @@ function withMentions(
   return { value, caret: at };
 }
 
+/** Chats saved before the six-model catalog still show a readable menu label. */
+function legacyModelInfo(
+  modelId: string
+): { name: string; providerId: string; providerLabel: string } | null {
+  if (modelId === 'anthropic/claude-sonnet-4-6') {
+    return { name: 'Claude Sonnet 4.6', providerId: 'anthropic', providerLabel: 'Anthropic' };
+  }
+  if (modelId === 'deepseek-chat') {
+    return { name: 'DeepSeek Chat', providerId: 'deepseek', providerLabel: 'DeepSeek' };
+  }
+  return null;
+}
+
 interface AIChatScreenProps {
   file: WorkspaceFile;
   allNotes: WorkspaceFile[];
@@ -302,6 +315,9 @@ interface AIChatScreenProps {
   openBesideNoteId?: string;
   availableModels: ModelOption[];
   configuredProviders: string[];
+  /** Effective workspace default, or null when no models are active. */
+  defaultModelId: string | null;
+  onChooseModels: () => void;
   streamBuffer?: string;
   /** Focus the prompt. Used on the home screen and on a chat the user just created. */
   autoFocusInput?: boolean;
@@ -336,6 +352,8 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   openBesideNoteId,
   availableModels,
   configuredProviders,
+  defaultModelId,
+  onChooseModels,
   streamBuffer,
   autoFocusInput = false,
   onAutoFocusInput,
@@ -645,12 +663,11 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   const literatureScopes = file.literature?.scopes ?? [];
 
   const activeModelId =
-    file.selectedModel || availableModels[0]?.id || STATIC_MODELS[0].id;
+    file.selectedModel || defaultModelId || availableModels[0]?.id || '';
   const activeModel =
-    STATIC_MODELS.find((model) => model.id === activeModelId) ||
-    availableModels[0] ||
-    STATIC_MODELS[0];
-  const modelChoices = availableModels.length > 0 ? availableModels : STATIC_MODELS;
+    availableModels.find((model) => model.id === activeModelId) ?? modelById(activeModelId);
+  const activeModelLabel =
+    activeModel?.name ?? legacyModelInfo(activeModelId)?.name ?? activeModelId;
   const messages = file.messages || [];
   const [showConversationCost, setShowConversationCost] = useState(readShowConversationCost);
   useEffect(() => subscribeShowConversationCost(setShowConversationCost), []);
@@ -822,9 +839,13 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   };
 
   const missingKeyWarning = (modelId: string): string | null => {
-    const model = STATIC_MODELS.find((entry) => entry.id === modelId);
-    if (model && configuredProviders.includes(model.providerId)) return null;
-    const provider = model?.providerLabel ?? 'this provider';
+    if (!modelId) return 'No models active. Choose models in Settings.';
+    const model =
+      availableModels.find((entry) => entry.id === modelId) ?? modelById(modelId);
+    const legacy = legacyModelInfo(modelId);
+    const providerId = model?.providerId ?? legacy?.providerId ?? null;
+    if (providerId && configuredProviders.includes(providerId)) return null;
+    const provider = model?.providerLabel ?? legacy?.providerLabel ?? 'this provider';
     return `The API key for ${provider} is missing.`;
   };
 
@@ -1042,9 +1063,12 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         onToggleSource={toggleVaultSource}
         chatMode={chatMode}
         onChangeChatMode={(mode) => onChangeChatMode(file.id, mode)}
-        models={modelChoices}
-        activeModel={activeModel}
+        models={availableModels}
+        activeModelId={activeModelId}
+        activeModelLabel={activeModelLabel}
+        defaultModelId={defaultModelId}
         onChangeModel={(modelId) => onChangeModel(file.id, modelId)}
+        onChooseModels={onChooseModels}
         popoverDirection={popoverDirection}
         literatureScopes={literatureScopes}
         onChangeLiteratureScopes={(scopes) => onChangeLiteratureScopes(file.id, scopes)}
@@ -1478,7 +1502,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
               ) : null}
 
               {showStream ? (
-                <AssistantMarkdown text={streamBuffer ?? ''} source={activeModel?.name ?? 'Assistant'} />
+                <AssistantMarkdown text={streamBuffer ?? ''} source={activeModelLabel || 'Assistant'} />
               ) : null}
 
               {(isStreaming || showLaunchBubble || isLiteratureSearching) && (
@@ -1487,7 +1511,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                   <span>
                     {isLiteratureSearching
                       ? 'Searching approved sources and drafting literature review…'
-                      : `Generating response (${activeModel?.name ?? 'model'})…`}
+                      : `Generating response (${activeModelLabel || 'model'})…`}
                   </span>
                 </div>
               )}

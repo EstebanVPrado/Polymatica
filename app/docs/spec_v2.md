@@ -284,8 +284,8 @@ Subpage:
 - [x] Undo and redo of a deleted subpage apply when the caret is not in a text field.
 
 ### Interactions between note editor and chat
-- [x] ['IMPLEMENT'] Add to note chat: When the user clicks the "Add to chat" button or presses command-Shift-L, a chat in right split pane and attach note to chat.
-- [x] ['IMPLEMENT'] Add highlighted text to chat:
+- [x] Add to note chat: When the user clicks the "Add to chat" button or presses command-Shift-L, a chat in right split pane and attach note to chat.
+- [x] Add highlighted text to chat:
   - [x] When the user highlights a text, alongside the text-editing options, a button "Add to chat" shows.
   - [x] If the user clicks this button, or presses the command-L hotkey, then a chat pane opens in the right pane of the split pane: The chat composer has:
     - [x] The `.md` file of the note attached,
@@ -362,43 +362,35 @@ The ids and context windows are the ones the providers publish in November 2026.
   - [ ] DeepSeek V4 Pro (`deepseek-v4-pro`), 1M tokens. It is served by DeepSeek-V4-Pro-0813.
 
 ## 3.6 Search
-
 The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in place. Typing narrows those four lists. The project switcher, the open canvas, and Settings stay as they are.
 
 ### Field
-
 - [x] ⌘K focuses the field from anywhere in the app. Clicking the field does the same. The query stays until it is cleared. An empty field shows the modules as they are, including which rows are collapsed.
 
 ### What it matches
-
 - [x] The query is a case-insensitive substring of the name shown in the sidebar. A note matches on its title, without `.md`. A chat matches on its title. A file or folder matches on its name.
 - [x] The body of a note, the messages of a chat, and the contents of a file are not searched.
 - [x] The project selected in the switcher still applies. With a project selected, search looks through the notes, chats, and files in that project. **All** searches the library. See §3.1.
 
 ### Notes
-
 - [x] A matching note stays in its place in the tree. A parent stays, and that branch opens, when a child title matches.
 - [x] A note that does not match, and has no matching child, is hidden. The open note stays in the editor.
 - [x] With nothing to show, Notes says **No notes found**.
 
 ### Chat
-
 - [x] Chat lists the chats whose title matches. A chat that does not match is hidden.
 - [x] With nothing to show, Chat says **No chats found**.
 
 ### Files
-
 - [x] Files lists the files and folders whose name matches. A folder stays when something inside it matches. A folder that does not match, and has nothing inside it that matches, is hidden.
 - [x] A folder opens when its own name does not match and something inside it does.
 - [x] With nothing to show, Files says **No files found**
 
 ### Favorites
-
 - [x] Favorites lists the favorite notes, chats, files, and folders whose name matches. One that does not match is hidden.
 - [x] With nothing to show, Favorites says **No favorites found**.
 
 ### Opening a result
-
 - [x] Clicking a note, chat, or file opens it. The query stays, so the lists stay filtered. Clearing the field restores the lists and the stored collapse state.
 - [x] A collapsed module stays collapsed. Its rows are filtered when the module is open.
 
@@ -407,7 +399,6 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 ## 4.1 Notes
 
 ### Note model
-
 - [x] A note is a `.md` file under `notes/`, or a legacy `.md` file at the workspace root. Labels omit `.md`.
 - [x] Ordinary prose serializes as Markdown: headings, paragraphs, lists, to-dos, callouts, quotes, toggles, code fences, dividers, tables, images, bookmarks, columns, subpages, and link chips.
 - [x] A nested list item is a real child block, up to five levels.
@@ -421,7 +412,6 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 - [x] The editor is the BlockNote library. The note canvas uses `@blocknote/core`, `@blocknote/react`, and `@blocknote/mantine` with a Polymatica adapter to the on-disk `NoteBlock` model.
 
 ### Note tree
-
 - [x] A note created from the sidebar is placed at `notes/`. Nothing is written under `notes/` until the note has a real title or body. Typing a real title in the title field, or a real body in the note, creates the file. Closing a tab while the title is still **New note** and the body is only empty paragraphs writes nothing.
 - [x] When a note has no child pages, clearing the title and the body removes the file.
 - [x] When the file still has a generated `New note` name, clearing the title leaves that file name as it is.
@@ -436,13 +426,11 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 - [x] Deleting a nested note removes its subpage block from the parent file. Deleting a note deletes every note nested under it.
 
 ### Editor
-
 - [x] The save that runs when the user presses Enter in the title field does not remount the editor.
 - [x] When a save runs, or the same Markdown reloads, the caret does not move or drop.
 - [x] With the block menu open, Delete or Backspace deletes the block before the grip’s focus timeout has run.
 
 ## 4.2 Models
-
 - [ ] The catalog is `STATIC_MODELS` in `shared/models.ts`. It holds the four Anthropic models and the two DeepSeek models above, and nothing else.
 - [ ] Every id in the catalog is one the chat can call. `modelFromId` in `electron/chat.ts` maps each id to its provider client and to the model string that client receives: the text after `anthropic/` for Anthropic, the id itself for DeepSeek. An id it cannot map does not belong in the catalog.
 - [ ] The Anthropic client is built for the model the chat chose. `ANTHROPIC_API_MODEL` no longer answers for every `anthropic/` id. It stays the literature review’s Anthropic id, and becomes `claude-sonnet-5-5`.

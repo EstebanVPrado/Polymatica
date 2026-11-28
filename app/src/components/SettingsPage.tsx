@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Eye, EyeOff, Smile, Trash2, X } from 'lucide-react';
+import { Box, Check, ChevronDown, Eye, EyeOff, Smile, Trash2, X } from 'lucide-react';
 import { LLMProviderConfig, providerIsConfigured } from '@shared/types';
+import {
+  catalogModelIds,
+  groupModelsByProvider,
+  modelsForProvider,
+  modelsForWorkspace,
+} from '@shared/models';
 import {
   readShowConversationCost,
   subscribeShowConversationCost,
@@ -17,18 +23,24 @@ import { AnchoredEmojiPicker } from './EmojiPicker';
 export interface WorkspaceSettings {
   vaultPath: string;
   providers: LLMProviderConfig[];
+  /** Null when `.env` has no `ACTIVE_MODELS` line: every model is active. */
+  activeModelIds: string[] | null;
+  /** Null when `.env` has no `DEFAULT_MODEL` line. */
+  defaultModelId: string | null;
 }
 
 interface SettingsPageProps {
   settings: WorkspaceSettings;
   onUpdateSettings: (next: WorkspaceSettings, logDetail?: string) => void;
+  section: SettingsSection;
+  onSectionChange: (section: SettingsSection) => void;
   workspaceName: string;
   workspaceEmoji?: string;
   onUpdateWorkspace: (patch: { name?: string; emoji?: string }) => void;
   onCloseSettings?: () => void;
 }
 
-type SettingsSection = 'general' | 'models';
+export type SettingsSection = 'general' | 'models';
 
 const SECTIONS: {
   id: SettingsSection;
@@ -48,19 +60,22 @@ const nameFieldClass =
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   onUpdateSettings,
+  section,
+  onSectionChange,
   workspaceName,
   workspaceEmoji,
   onUpdateWorkspace,
   onCloseSettings,
 }) => {
-  const [section, setSection] = useState<SettingsSection>('general');
   const [editingProviderId, setEditingProviderId] = useState<string | null>(null);
   const [revealedKeyId, setRevealedKeyId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState(workspaceName);
   const [showChatCost, setShowChatCost] = useState(readShowConversationCost);
   const [notePosition, setNotePosition] = useState<NewNotePosition>(readNewNotePosition);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [defaultMenuOpen, setDefaultMenuOpen] = useState(false);
   const emojiAnchorRef = useRef<HTMLButtonElement>(null);
+  const defaultMenuRef = useRef<HTMLDivElement>(null);
   const nameDraftRef = useRef(nameDraft);
   const workspaceNameRef = useRef(workspaceName);
   const onUpdateWorkspaceRef = useRef(onUpdateWorkspace);
@@ -75,6 +90,37 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   useEffect(() => subscribeShowConversationCost(setShowChatCost), []);
   useEffect(() => subscribeNewNotePosition(setNotePosition), []);
+
+  useEffect(() => {
+    if (!defaultMenuOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && defaultMenuRef.current?.contains(target)) return;
+      setDefaultMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDefaultMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [defaultMenuOpen]);
+
+  useEffect(() => {
+    setDefaultMenuOpen(false);
+  }, [section]);
+
+  useEffect(() => {
+    if (section !== 'models') return;
+    setEditingProviderId((current) =>
+      current && settings.providers.some((provider) => provider.id === current)
+        ? current
+        : settings.providers[0]?.id ?? null
+    );
+  }, [section, settings.providers]);
 
   const commitName = () => {
     const trimmed = nameDraftRef.current.trim();
@@ -107,6 +153,40 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     onUpdateSettings({ ...settings, providers: nextProviders }, logDetail);
   };
 
+  const configuredProviderIds = settings.providers
+    .filter(providerIsConfigured)
+    .map((provider) => provider.id);
+  const activeIdsForEditing = settings.activeModelIds ?? catalogModelIds();
+  const activeModels = modelsForWorkspace(configuredProviderIds, settings.activeModelIds);
+  const storedDefaultIsUsable =
+    settings.defaultModelId !== null &&
+    activeModels.some((model) => model.id === settings.defaultModelId);
+  const selectedDefaultModel = storedDefaultIsUsable
+    ? activeModels.find((model) => model.id === settings.defaultModelId) ?? null
+    : null;
+  const defaultMenuGroups = groupModelsByProvider(activeModels);
+
+  useEffect(() => {
+    if (activeModels.length === 0) setDefaultMenuOpen(false);
+  }, [activeModels.length]);
+
+  const toggleModel = (modelId: string, checked: boolean) => {
+    const nextIds = checked
+      ? [...new Set([...activeIdsForEditing, modelId])]
+      : activeIdsForEditing.filter((id) => id !== modelId);
+    onUpdateSettings(
+      { ...settings, activeModelIds: nextIds },
+      checked ? `Enabled model ${modelId}` : `Disabled model ${modelId}`
+    );
+  };
+
+  const resetDefaultModel = () => {
+    onUpdateSettings(
+      { ...settings, defaultModelId: null },
+      'Default model follows the first active model'
+    );
+  };
+
   return (
     <div className="app-no-drag fixed inset-0 z-[80]">
       <button
@@ -134,7 +214,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setSection(item.id)}
+                    onClick={() => onSectionChange(item.id)}
                     className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
                       active
                         ? 'bg-white font-medium text-zinc-900 shadow-sm'
@@ -319,6 +399,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         const configured = providerIsConfigured(provider);
                         const editing = editingProviderId === provider.id;
                         const showAzureDetails = editing && provider.kind === 'azure';
+                        const providerModels = modelsForProvider(provider.id);
+                        const activeInProvider = providerModels.filter((model) =>
+                          activeIdsForEditing.includes(model.id)
+                        );
 
                         return (
                           <div
@@ -397,6 +481,70 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               </div>
                             </div>
 
+                            {editing && providerModels.length > 0 && (
+                              <div className="mt-2 mb-3 rounded-lg bg-zinc-50 px-4 py-3 ring-1 ring-zinc-200/80">
+                                <div className="flex flex-col gap-0.5">
+                                  {providerModels.map((model) => {
+                                    const checked = activeIdsForEditing.includes(model.id);
+                                    return (
+                                      <label
+                                        key={model.id}
+                                        role="checkbox"
+                                        aria-checked={checked}
+                                        aria-disabled={!configured}
+                                        aria-label={`Use ${model.name}`}
+                                        tabIndex={configured ? 0 : -1}
+                                        onKeyDown={(event) => {
+                                          if (!configured) return;
+                                          if (event.key !== ' ' && event.key !== 'Enter') return;
+                                          event.preventDefault();
+                                          toggleModel(model.id, !checked);
+                                        }}
+                                        className={`flex items-center gap-3 rounded-md px-2 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 ${
+                                          configured
+                                            ? 'cursor-pointer text-zinc-900 hover:bg-white/70'
+                                            : 'cursor-not-allowed text-zinc-400'
+                                        }`}
+                                      >
+                                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                                          <span className="truncate text-sm">{model.name}</span>
+                                          {model.badge && (
+                                            <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[9px] font-medium text-amber-700">
+                                              {model.badge}
+                                            </span>
+                                          )}
+                                        </span>
+                                        <span className="shrink-0 text-xs text-zinc-400">
+                                          {model.contextWindow}
+                                        </span>
+                                        <input
+                                          type="checkbox"
+                                          aria-hidden="true"
+                                          tabIndex={-1}
+                                          checked={checked}
+                                          disabled={!configured}
+                                          onChange={(event) =>
+                                            toggleModel(model.id, event.target.checked)
+                                          }
+                                          className="pointer-events-none h-4 w-4 shrink-0 accent-zinc-900"
+                                        />
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                                {!configured && (
+                                  <p className="mt-1.5 px-2 text-xs text-zinc-400">
+                                    Add a key to choose models.
+                                  </p>
+                                )}
+                                {configured && activeInProvider.length === 0 && (
+                                  <p className="mt-1.5 px-2 text-xs text-zinc-500">
+                                    No models active.
+                                  </p>
+                                )}
+                              </div>
+                            )}
+
                             {showAzureDetails && (
                               <>
                                 <DetailRow
@@ -448,6 +596,103 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           </div>
                         );
                       })}
+                    </div>
+
+                    <div className="mt-4 rounded-lg bg-zinc-50 px-4 py-3 ring-1 ring-zinc-200/80">
+                      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
+                        <div className="min-w-0 flex-1 basis-52">
+                          <div className="text-sm text-zinc-900">Default model</div>
+                          <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
+                            New chats start with this model. Without a default, the first active
+                            model is used.
+                          </p>
+                        </div>
+                        <div className="flex w-full items-center gap-3 @2xl:w-96 @2xl:shrink-0">
+                          <div className="relative min-w-0 flex-1" ref={defaultMenuRef}>
+                            <button
+                              type="button"
+                              aria-haspopup="listbox"
+                              aria-expanded={defaultMenuOpen}
+                              disabled={activeModels.length === 0}
+                              onClick={() => setDefaultMenuOpen((open) => !open)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-zinc-400 focus:outline-none disabled:cursor-default disabled:bg-zinc-50 disabled:text-zinc-400"
+                            >
+                              <span className="min-w-0 text-left">
+                                <span className="block truncate">
+                                  {activeModels.length === 0
+                                    ? 'No models active.'
+                                    : selectedDefaultModel?.name ?? 'First active model'}
+                                </span>
+                                {selectedDefaultModel && (
+                                  <span className="block text-[10px] text-zinc-500">
+                                    {selectedDefaultModel.providerLabel}
+                                  </span>
+                                )}
+                              </span>
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                            </button>
+
+                            {defaultMenuOpen && activeModels.length > 0 && (
+                              <div
+                                role="listbox"
+                                aria-label="Default model"
+                                className="absolute right-0 bottom-full z-30 mb-1 w-72 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl"
+                              >
+                                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                                  Default model
+                                </div>
+                                {defaultMenuGroups.map((group) => (
+                                  <div key={group.providerId}>
+                                    <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                                      {group.providerLabel}
+                                    </div>
+                                    {group.models.map((model) => {
+                                      const selected =
+                                        storedDefaultIsUsable &&
+                                        model.id === settings.defaultModelId;
+                                      return (
+                                        <button
+                                          key={model.id}
+                                          type="button"
+                                          role="option"
+                                          aria-selected={selected}
+                                          onClick={() => {
+                                            onUpdateSettings(
+                                              { ...settings, defaultModelId: model.id },
+                                              `Default model ${model.id}`
+                                            );
+                                            setDefaultMenuOpen(false);
+                                          }}
+                                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-zinc-800 hover:bg-zinc-100"
+                                        >
+                                          <span className="min-w-0">
+                                            <span className="block truncate font-medium">
+                                              {model.name}
+                                            </span>
+                                            <span className="block text-[10px] text-zinc-400">
+                                              {model.contextWindow}
+                                            </span>
+                                          </span>
+                                          {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          {settings.defaultModelId !== null && (
+                            <button
+                              type="button"
+                              onClick={resetDefaultModel}
+                              className="shrink-0 cursor-pointer rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs text-zinc-600 hover:bg-white hover:text-zinc-900"
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </>
                 )}

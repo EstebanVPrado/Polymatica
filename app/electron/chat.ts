@@ -1,8 +1,6 @@
 import fs from 'node:fs'
 import { jsonSchema, streamText, tool, type CoreMessage, type FilePart, type TextPart } from 'ai'
-import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAI } from '@ai-sdk/openai'
-import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { promptTextForModel, type ChatMessage, type ChatQuote, type WorkspaceFile } from '../shared/types'
 import {
   assistantTextForCreatedNote,
@@ -13,8 +11,9 @@ import {
   userAskedForNote,
   userAskedForTable,
 } from '../shared/chatNote'
-import { ANTHROPIC_API_MODEL } from '../shared/models'
+import { STATIC_MODELS } from '../shared/models'
 import { usageBillingFields } from '../shared/conversationCost'
+import { anthropicModel } from './anthropic'
 import { documentContextForChat, type WorkspacePdf } from './chatSources'
 import { readEnvFile } from './env'
 import { polymathSystem } from './polymath'
@@ -52,33 +51,29 @@ export function readChatBundle(abs: string) {
   return JSON.parse(fs.readFileSync(abs, 'utf8')) as Record<string, unknown>
 }
 
+const DEEPSEEK_MENU_IDS = new Set(
+  STATIC_MODELS.filter((model) => model.providerId === 'deepseek').map((model) => model.id)
+)
+
 function modelFromId(modelId: string, env: Record<string, string>) {
   if (modelId.startsWith('anthropic/') && env.ANTHROPIC_API_KEY) {
-    const anthropic = createAnthropic({ apiKey: env.ANTHROPIC_API_KEY })
-    return anthropic(ANTHROPIC_API_MODEL)
+    const apiModel = modelId.slice('anthropic/'.length)
+    if (apiModel) return anthropicModel(env.ANTHROPIC_API_KEY, apiModel)
   }
-  if (modelId.startsWith('gpt-') && env.OPENAI_API_KEY) {
-    const openai = createOpenAI({ apiKey: env.OPENAI_API_KEY })
-    return openai(modelId)
-  }
-  if (modelId.startsWith('gemini') && env.GOOGLE_API_KEY) {
-    const google = createGoogleGenerativeAI({ apiKey: env.GOOGLE_API_KEY })
-    return google('gemini-2.0-flash')
-  }
-  if (modelId.startsWith('deepseek') && env.DEEPSEEK_API_KEY) {
+  if (DEEPSEEK_MENU_IDS.has(modelId) && env.DEEPSEEK_API_KEY) {
     const deepseek = createOpenAI({
       apiKey: env.DEEPSEEK_API_KEY,
       baseURL: 'https://api.deepseek.com/v1',
     })
-    return deepseek('deepseek-chat')
+    return deepseek(modelId)
   }
-  if (modelId.startsWith('azure') && env.AZURE_OPENAI_API_KEY && env.AZURE_OPENAI_ENDPOINT) {
-    const apiVersion = env.AZURE_OPENAI_API_VERSION || '2024-10-21'
-    const azure = createOpenAI({
-      apiKey: env.AZURE_OPENAI_API_KEY,
-      baseURL: `${env.AZURE_OPENAI_ENDPOINT.replace(/\/$/, '')}/openai/deployments/${env.AZURE_OPENAI_DEPLOYMENT}?api-version=${apiVersion}`,
+  // `deepseek-chat` is retired; saved chats send its replacement.
+  if (modelId === 'deepseek-chat' && env.DEEPSEEK_API_KEY) {
+    const deepseek = createOpenAI({
+      apiKey: env.DEEPSEEK_API_KEY,
+      baseURL: 'https://api.deepseek.com/v1',
     })
-    return azure('gpt-4o')
+    return deepseek('deepseek-flash')
   }
   return null
 }
@@ -103,6 +98,9 @@ export async function runAgentCompletion(opts: {
 }): Promise<AgentCompletionResult> {
   const env = readEnvFile(opts.envPath)
   const model = modelFromId(opts.modelId, env)
+  if (!model) {
+    throw new Error('That model is not available. Add its provider key in Settings → Models.')
+  }
   const bundle = readChatBundle(opts.chatAbs)
   const messages = (bundle.messages as ChatMessage[]) ?? []
   const project =

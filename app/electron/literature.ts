@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { streamText } from 'ai'
-import { createAnthropic } from '@ai-sdk/anthropic'
 import type {
   ChatMessageUsage,
   LiteratureScope,
@@ -15,6 +14,7 @@ import { serializeBlocksToMarkdown } from '../shared/markdown'
 import { searchOpenAlex, type OpenAlexWork } from './openalex'
 import { readChatBundle, saveChat } from './chat'
 import { ANTHROPIC_API_MODEL, DEFAULT_MODEL_ID } from '../shared/models'
+import { anthropicModel } from './anthropic'
 import { readEnvFile } from './env'
 
 export async function suggestLiteratureSources(
@@ -49,9 +49,8 @@ async function relationText(
   const key = env.ANTHROPIC_API_KEY
   if (!key) return { text: fallback }
   try {
-    const anthropic = (await import('@ai-sdk/anthropic')).createAnthropic({ apiKey: key })
     const result = streamText({
-      model: anthropic(ANTHROPIC_API_MODEL),
+      model: anthropicModel(key, ANTHROPIC_API_MODEL),
       prompt: `Write 2-3 sentences explaining how this paper relates to the research question.${fields ? ` Prefer the perspective of these fields: ${fields}.` : ''}\n\nQuestion: ${question}\n\nPaper: ${source.title}\nAuthors: ${source.authors}\nAbstract: ${source.abstract ?? 'N/A'}`,
     })
     let text = ''

@@ -26,7 +26,7 @@ import {
   type LiteratureScope,
   type WorkspaceFile,
 } from '@shared/types';
-import type { ModelOption } from '@shared/models';
+import { groupModelsByProvider, type ModelOption } from '@shared/models';
 import { noteDisplayTitle } from '@shared/notePages';
 import { LiteratureFieldPicker } from './LiteratureFieldPicker';
 
@@ -769,8 +769,14 @@ export interface ChatComposerProps {
   chatMode: ChatMode;
   onChangeChatMode: (mode: ChatMode) => void;
   models: ModelOption[];
-  activeModel: ModelOption;
+  /** Menu id saved on the chat. May be a legacy id outside `models`. */
+  activeModelId: string;
+  /** Display label for the saved id, including legacy ids. */
+  activeModelLabel: string;
+  /** Effective workspace default, or null when no models are active. */
+  defaultModelId: string | null;
   onChangeModel: (modelId: string) => void;
+  onChooseModels: () => void;
   popoverDirection?: 'up' | 'down';
   literatureScopes: LiteratureScope[];
   onChangeLiteratureScopes: (scopes: LiteratureScope[]) => void;
@@ -799,8 +805,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   chatMode,
   onChangeChatMode,
   models,
-  activeModel,
+  activeModelId,
+  activeModelLabel,
+  defaultModelId,
   onChangeModel,
+  onChooseModels,
   popoverDirection = 'up',
   literatureScopes,
   onChangeLiteratureScopes,
@@ -822,6 +831,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const mode = modeOption(chatMode);
   const ModeIcon = mode.icon;
   const isLiterature = chatMode === 'literature';
+  const modelGroups = groupModelsByProvider(models);
 
   const closeAddMenu = () => {
     setAddMenuOpen(false);
@@ -1109,6 +1119,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           <div className="relative shrink-0">
             <button
               type="button"
+              aria-haspopup="listbox"
+              aria-expanded={showModelDropdown}
               onClick={() => {
                 setShowModelDropdown((open) => !open);
                 closeAddMenu();
@@ -1116,41 +1128,112 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 setShowFieldPicker(false);
               }}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-200/60 transition cursor-pointer"
-              title="Select OpenRouter Model"
+              title="Models"
             >
-              <span className="truncate max-w-[140px]">{activeModel.name}</span>
+              <span className="truncate max-w-[140px]">{activeModelLabel || 'No models'}</span>
               <ChevronDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
             </button>
 
             {showModelDropdown && (
               <div
-                className={`absolute ${popoverPositionClass} right-0 w-64 rounded-2xl bg-white border border-zinc-200 shadow-xl p-1.5 z-30`}
+                role="listbox"
+                aria-label="Models"
+                className={`absolute ${popoverPositionClass} right-0 w-72 rounded-2xl bg-white border border-zinc-200 shadow-xl p-1.5 z-30`}
               >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  OpenRouter Models
+                  Models
                 </div>
-                {models.map((model) => {
-                  const isSelected = model.id === activeModel.id;
-                  return (
-                    <button
-                      key={model.id}
-                      type="button"
-                      onClick={() => {
-                        onChangeModel(model.id);
-                        setShowModelDropdown(false);
-                      }}
-                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs hover:bg-zinc-100 text-left cursor-pointer"
-                    >
-                      <div>
-                        <div className="font-medium text-zinc-800">{model.name}</div>
-                        <div className="text-[10px] text-zinc-400">
-                          {model.providerLabel} • {model.contextWindow}
+                {modelGroups.length === 0 ? (
+                  <div className="px-2.5 py-2 text-xs text-zinc-400">No models active.</div>
+                ) : (
+                  <>
+                    {activeModelId &&
+                      activeModelLabel &&
+                      !models.some((model) => model.id === activeModelId) && (
+                        <div>
+                          <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                            In this chat
+                          </div>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected
+                            onClick={() => setShowModelDropdown(false)}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs bg-indigo-50/70 text-left cursor-pointer"
+                          >
+                            <span className="min-w-0 truncate font-medium text-zinc-800">
+                              {activeModelLabel}
+                            </span>
+                            <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[9px] font-medium text-indigo-700">
+                              In this chat
+                            </span>
+                          </button>
                         </div>
+                      )}
+                    {modelGroups.map((group) => (
+                      <div key={group.providerId}>
+                        <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                          {group.providerLabel}
+                        </div>
+                        {group.models.map((model) => {
+                          const isSelected = model.id === activeModelId;
+                          const isDefault = model.id === defaultModelId;
+                          return (
+                            <button
+                              key={model.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                onChangeModel(model.id);
+                                setShowModelDropdown(false);
+                              }}
+                              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs hover:bg-zinc-100 text-left cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-medium text-zinc-800">{model.name}</span>
+                                  {model.badge && (
+                                    <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[9px] font-medium text-amber-700">
+                                      {model.badge}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-zinc-400">
+                                  {model.contextWindow}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                {isDefault && (
+                                  <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[9px] font-medium text-zinc-600">
+                                    Default
+                                  </span>
+                                )}
+                                {isSelected && (
+                                  <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[9px] font-medium text-indigo-700">
+                                    In this chat
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
-                    </button>
-                  );
-                })}
+                    ))}
+                  </>
+                )}
+                <div className="mt-1 border-t border-zinc-200 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowModelDropdown(false);
+                      onChooseModels();
+                    }}
+                    className="w-full rounded-xl px-2.5 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                  >
+                    Choose models…
+                  </button>
+                </div>
               </div>
             )}
           </div>

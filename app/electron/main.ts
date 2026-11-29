@@ -14,14 +14,7 @@ import {
   writeEnvFile,
 } from './env'
 import { runAgentCompletion } from './chat'
-import { DEFAULT_MODEL_ID, formatCostUsd } from '../shared/models'
 import { readPdfFile } from './pdfText'
-import { buildReviewNote, persistLiteratureChat, suggestLiteratureSources } from './literature'
-import {
-  literatureScopePhrase,
-  literatureSearchQuery,
-  normalizeLiteratureScopes,
-} from '../shared/literatureFields'
 import type { ChatMessage, ChatQuote, LLMProviderConfig, ReferenceRecord, WorkspaceFile, WorkstationState } from '../shared/types'
 import { DAEDALUS_FOLDER, NOTES_FOLDER, parseWorkstationState, withClaimOnReferencesNote, createReferencesNote } from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
@@ -336,11 +329,6 @@ function envPath(): string {
   return path.join(projectStore.projectRoot, '.daedalus', '.env')
 }
 
-function workspacePath(): string {
-  if (!projectStore.projectRoot) throw new Error('No project')
-  return path.join(projectStore.projectRoot, '.daedalus', 'workspace.json')
-}
-
 // Menu bar and process name. The Dock label is the Polymatica.app bundle
 // launched by electron/run-daedalus.sh, not this call.
 app.setName('Polymatica')
@@ -651,22 +639,13 @@ function registerIpc() {
       _e,
       payload: {
         chatId: string
-        mode: 'agent' | 'literature' | 'polymath'
         userText: string
         modelId: string
         contextSummary?: string
         contextNoteIds?: string[]
         attachments?: ChatMessage['attachments']
         quotes?: ChatQuote[]
-        literatureAction?: 'message' | 'approve'
-        approvedSourceIds?: string[]
         rewindBeforeMessageId?: string
-        literatureScopes?: {
-          fieldId: string
-          subfieldId: string
-          fieldLabel?: string
-          subfieldLabel?: string
-        }[]
         newNotePosition?: NewNotePosition
       }
     ) => {
@@ -675,144 +654,15 @@ function registerIpc() {
       const chatAbs = projectStore.resolve(payload.chatId)
       const bundle = JSON.parse(fs.readFileSync(chatAbs, 'utf8')) as Record<string, unknown>
       const messages = (bundle.messages as ChatMessage[]) ?? []
-      if (payload.rewindBeforeMessageId && payload.literatureAction !== 'approve') {
+      if (payload.rewindBeforeMessageId) {
         const index = messages.findIndex((message) => message.id === payload.rewindBeforeMessageId)
         if (index >= 0) {
           messages.splice(index)
           bundle.messages = messages
-          if (payload.mode === 'literature') {
-            const previous = bundle.literature as { scopes?: unknown } | undefined
-            bundle.literature = {
-              phase: 'idle',
-              researchQuestion: '',
-              pendingSources: [],
-              approvedSources: [],
-              scopes: normalizeLiteratureScopes(previous?.scopes),
-            }
-          }
           projectStore.expectOwnWrite(chatAbs)
           fs.writeFileSync(chatAbs, JSON.stringify(bundle, null, 2) + '\n')
         }
       }
-      const workspace = JSON.parse(fs.readFileSync(workspacePath(), 'utf8')) as {
-        contactEmail?: string
-      }
-      const mailto = workspace.contactEmail || 'researcher@example.com'
-
-      if (payload.mode === 'literature') {
-        const lit = (bundle.literature as Record<string, unknown>) ?? {}
-        const phase = (lit.phase as string) || 'idle'
-
-        const scopes = normalizeLiteratureScopes(
-          payload.literatureAction === 'approve'
-            ? lit.scopes
-            : payload.literatureScopes ?? lit.scopes
-        )
-
-        if (payload.literatureAction === 'approve') {
-          const pending = (lit.pendingSources as Array<{ id: string; selected: boolean }>) ?? []
-          const approved = pending.filter((s) => s.selected)
-          lit.phase = 'searching'
-          lit.scopes = scopes
-          persistLiteratureChat(chatAbs, { literature: lit })
-          const question = (lit.researchQuestion as string) || 'Research question'
-          const sources = approved as import('../shared/types').LiteratureSource[]
-          const chatProject =
-            typeof bundle.project === 'string' && bundle.project.trim()
-              ? bundle.project.trim()
-              : undefined
-          const { relPath, title, relationUsage } = await buildReviewNote(
-            projectStore.projectRoot!,
-            question,
-            sources,
-            envPath(),
-            scopes,
-            projectStore.noteProjectFromChat(chatProject),
-            (folder, name) => projectStore.orderForNewNote(folder, name, newNotePosition)
-          )
-          const files = projectStore.listFiles()
-          const noteFile = files.find((f) => f.name === title)
-          const completion: ChatMessage = {
-            id: `a-lit-${Date.now()}`,
-            role: 'assistant',
-            model: DEFAULT_MODEL_ID,
-            timestamp: 'Just now',
-            content: `I saved the literature review in ${title}.`,
-            literatureKind: 'literature_complete',
-            createdFileId: noteFile?.id,
-            ...(relationUsage
-              ? {
-                  usage: relationUsage,
-                  tokens: relationUsage.totalTokens,
-                  ...(typeof relationUsage.costUsd === 'number'
-                    ? { cost: formatCostUsd(relationUsage.costUsd) }
-                    : {}),
-                }
-              : {}),
-          }
-          messages.push(completion)
-          lit.phase = 'complete'
-          lit.linkedReviewNoteId = noteFile?.id
-          persistLiteratureChat(chatAbs, { messages, literature: lit })
-          return { files: projectStore.listFiles(), noteId: noteFile?.id }
-        }
-
-        const userMsg: ChatMessage = {
-          id: `u-${Date.now()}`,
-          role: 'user',
-          content: payload.userText,
-          timestamp: 'Just now',
-          contextRefs: payload.contextNoteIds?.length ? payload.contextNoteIds : undefined,
-          attachments: payload.attachments?.length ? payload.attachments : undefined,
-          quotes: payload.quotes?.length ? payload.quotes : undefined,
-        }
-        messages.push(userMsg)
-
-        if (phase === 'idle' || phase === 'complete') {
-          const quoteText = (payload.quotes ?? [])
-            .filter((quote) => !quote.fileContext)
-            .map((quote) => quote.text.trim())
-            .filter(Boolean)
-            .join('\n\n')
-          const fileHint = (payload.quotes ?? [])
-            .filter((quote) => quote.fileContext)
-            .map((quote) => quote.text.trim().slice(0, 500))
-            .filter(Boolean)
-            .join('\n\n')
-          const asked = payload.userText.trim()
-          const pending = await suggestLiteratureSources(
-            literatureSearchQuery([asked, quoteText, fileHint].filter(Boolean).join('\n\n'), scopes),
-            mailto
-          )
-          const fields = literatureScopePhrase(scopes)
-          const suggest: ChatMessage = {
-            id: `a-suggest-${Date.now()}`,
-            role: 'assistant',
-            timestamp: 'Just now',
-            content: fields
-              ? `I picked candidate papers in ${fields}. Adjust the checklist, then **Approve & run search**.`
-              : 'I picked candidate papers for your question. Adjust the checklist, then **Approve & run search**.',
-            literatureKind: 'source_suggestions',
-          }
-          messages.push(suggest)
-          persistLiteratureChat(chatAbs, {
-            messages,
-            chatMode: 'literature',
-            literature: {
-              phase: 'awaiting_approval',
-              researchQuestion: asked || quoteText || fileHint,
-              pendingSources: pending,
-              approvedSources: [],
-              scopes,
-            },
-          })
-          return { files: projectStore.listFiles() }
-        }
-
-        persistLiteratureChat(chatAbs, { messages })
-        return { files: projectStore.listFiles() }
-      }
-
       const pdfs = projectStore
         .listFiles()
         .filter((file) => file.type === 'file' && file.name.toLowerCase().endsWith('.pdf'))
@@ -824,7 +674,6 @@ function registerIpc() {
         modelId: payload.modelId,
         userText: payload.userText,
         contextSummary: payload.contextSummary ?? '',
-        mode: payload.mode === 'polymath' ? 'polymath' : 'agent',
         contextNoteIds: payload.contextNoteIds,
         attachments: payload.attachments,
         quotes: payload.quotes,
@@ -840,21 +689,6 @@ function registerIpc() {
         },
       })
       return { files: projectStore.listFiles(), noteId: completion.noteId }
-    }
-  )
-
-  ipcMain.handle(
-    IPC.chatLiteratureToggle,
-    (_e, chatId: string, sourceId: string) => {
-      const chatAbs = projectStore.resolve(chatId)
-      const bundle = JSON.parse(fs.readFileSync(chatAbs, 'utf8')) as Record<string, unknown>
-      const lit = bundle.literature as Record<string, unknown>
-      if (!lit?.pendingSources) return
-      lit.pendingSources = (lit.pendingSources as Array<{ id: string; selected: boolean }>).map(
-        (s) => (s.id === sourceId ? { ...s, selected: !s.selected } : s)
-      )
-      persistLiteratureChat(chatAbs, { literature: lit })
-      return projectStore.listFiles()
     }
   )
 

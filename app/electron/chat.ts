@@ -16,7 +16,6 @@ import { usageBillingFields } from '../shared/conversationCost'
 import { anthropicModel } from './anthropic'
 import { documentContextForChat, type WorkspacePdf } from './chatSources'
 import { readEnvFile } from './env'
-import { polymathSystem } from './polymath'
 
 const CREATE_NOTE_INSTRUCTIONS = `You can create a note in the user's workspace with the create_note tool.
 
@@ -85,7 +84,6 @@ export async function runAgentCompletion(opts: {
   modelId: string
   userText: string
   contextSummary: string
-  mode?: 'agent' | 'polymath'
   contextNoteIds?: string[]
   attachments?: ChatMessage['attachments']
   quotes?: ChatQuote[]
@@ -154,12 +152,9 @@ export async function runAgentCompletion(opts: {
         })
       : ''
 
-  const base =
-    opts.mode === 'polymath'
-      ? polymathSystem(opts.contextSummary)
-      : opts.contextSummary
-        ? `You are Polymatica. The user attached context:\n${opts.contextSummary}`
-        : 'You are Polymatica, a concise research assistant.'
+  const base = opts.contextSummary
+    ? `You are Polymatica. The user attached context:\n${opts.contextSummary}`
+    : 'You are Polymatica, a concise research assistant.'
   const source = documents.trim()
     ? `\n\nDocuments the user pointed at. Use this text as the source:\n${documents.trim()}`
     : ''

@@ -189,8 +189,6 @@ export class ProjectStore {
         const data = JSON.parse(fs.readFileSync(abs, 'utf8'))
         base.messages = data.messages ?? []
         base.selectedModel = data.openRouterConfig?.activeModel ?? data.selectedModel
-        base.chatMode = data.chatMode
-        base.literature = data.literature
         if (typeof data.project === 'string' && data.project.trim()) {
           base.project = data.project.trim()
         }
@@ -407,7 +405,7 @@ export class ProjectStore {
     return this.activeProjectFolder() ?? undefined
   }
 
-  /** Resolve project for notes written from a chat (model or literature review). */
+  /** Resolve project for notes written from a chat. */
   noteProjectFromChat(chatProject?: string): string | undefined {
     return this.projectForCreatedNote(chatProject)
   }
@@ -1313,7 +1311,6 @@ export class ProjectStore {
         localPath: abs,
         project,
         messages: [],
-        chatMode: 'agent',
         selectedModel: 'anthropic/claude-sonnet-4-6',
       }
       fs.writeFileSync(abs, serializeChatToJson(stub))

@@ -1,17 +1,14 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
   File,
   FileText,
   MessageSquare,
-  Orbit,
   Plus,
   ArrowUp,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import {
   composerIsBlank,
@@ -21,58 +18,11 @@ import {
   quoteToken,
   removeQuoteToken,
   type ChatAttachment,
-  type ChatMode,
   type ChatQuote,
-  type LiteratureScope,
   type WorkspaceFile,
 } from '@shared/types';
 import { groupModelsByProvider, type ModelOption } from '@shared/models';
 import { noteDisplayTitle } from '@shared/notePages';
-import { LiteratureFieldPicker } from './LiteratureFieldPicker';
-
-const CHAT_MODE_OPTIONS: {
-  id: ChatMode;
-  label: string;
-  detail: string;
-  icon: LucideIcon;
-  textClass: string;
-  chipClass: string;
-}[] = [
-  {
-    id: 'agent',
-    label: 'Chat',
-    detail: 'A normal conversation',
-    icon: MessageSquare,
-    textClass: 'text-emerald-900',
-    chipClass: 'bg-emerald-200 text-emerald-900 hover:bg-emerald-300',
-  },
-  {
-    id: 'literature',
-    label: 'Literature Review',
-    detail: 'Search papers and draft a review',
-    icon: BookOpen,
-    textClass: 'text-orange-900',
-    chipClass: 'bg-orange-200 text-orange-900 hover:bg-orange-300',
-  },
-  {
-    id: 'polymath',
-    label: 'Polymath',
-    detail: 'Compare claims across fields',
-    icon: Orbit,
-    textClass: 'text-violet-900',
-    chipClass: 'bg-violet-200 text-violet-900 hover:bg-violet-300',
-  },
-];
-
-function modeOption(mode: ChatMode) {
-  return CHAT_MODE_OPTIONS.find((option) => option.id === mode) ?? CHAT_MODE_OPTIONS[0];
-}
-
-function composerPlaceholder(mode: ChatMode): string {
-  if (mode === 'literature') return 'Ask a research question…';
-  if (mode === 'polymath') return 'Compare claims across fields…';
-  return 'How can I help you today?';
-}
 
 /** A PDF card, not a single-page chip. This card sends the whole file. */
 function isPdfCard(attachment: ChatAttachment): boolean {
@@ -766,8 +716,6 @@ export interface ChatComposerProps {
   notes: WorkspaceFile[];
   pdfs: WorkspaceFile[];
   onToggleSource: (source: WorkspaceFile, kind: 'note' | 'file') => void;
-  chatMode: ChatMode;
-  onChangeChatMode: (mode: ChatMode) => void;
   models: ModelOption[];
   /** Menu id saved on the chat. May be a legacy id outside `models`. */
   activeModelId: string;
@@ -778,8 +726,6 @@ export interface ChatComposerProps {
   onChangeModel: (modelId: string) => void;
   onChooseModels: () => void;
   popoverDirection?: 'up' | 'down';
-  literatureScopes: LiteratureScope[];
-  onChangeLiteratureScopes: (scopes: LiteratureScope[]) => void;
   keyWarning: string | null;
 }
 
@@ -802,8 +748,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   notes,
   pdfs,
   onToggleSource,
-  chatMode,
-  onChangeChatMode,
   models,
   activeModelId,
   activeModelLabel,
@@ -811,8 +755,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   onChangeModel,
   onChooseModels,
   popoverDirection = 'up',
-  literatureScopes,
-  onChangeLiteratureScopes,
   keyWarning,
 }) => {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -820,17 +762,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [sourceQuery, setSourceQuery] = useState('');
   const [submenuSide, setSubmenuSide] = useState<'left' | 'right'>('right');
   const [showModelDropdown, setShowModelDropdown] = useState(false);
-  const [showModeDropdown, setShowModeDropdown] = useState(false);
-  const [showFieldPicker, setShowFieldPicker] = useState(false);
-  const modeMenuRef = useRef<HTMLDivElement>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
   const addPanelRef = useRef<HTMLDivElement>(null);
   const sourceFilterRef = useRef<HTMLInputElement>(null);
 
   const popoverPositionClass = popoverDirection === 'down' ? 'top-11' : 'bottom-11';
-  const mode = modeOption(chatMode);
-  const ModeIcon = mode.icon;
-  const isLiterature = chatMode === 'literature';
   const modelGroups = groupModelsByProvider(models);
 
   const closeAddMenu = () => {
@@ -842,34 +778,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   useEffect(() => {
     closeAddMenu();
     setShowModelDropdown(false);
-    setShowModeDropdown(false);
-    setShowFieldPicker(false);
   }, [fileId]);
-
-  useEffect(() => {
-    setShowModeDropdown(false);
-    setShowModelDropdown(false);
-    closeAddMenu();
-    if (chatMode !== 'literature') setShowFieldPicker(false);
-  }, [chatMode]);
-
-  useEffect(() => {
-    if (!showModeDropdown) return;
-    const onPointer = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && modeMenuRef.current?.contains(target)) return;
-      setShowModeDropdown(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShowModeDropdown(false);
-    };
-    document.addEventListener('mousedown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [showModeDropdown]);
 
   useEffect(() => {
     if (!addMenuOpen) return;
@@ -903,8 +812,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const closeMenus = () => {
     closeAddMenu();
     setShowModelDropdown(false);
-    setShowModeDropdown(false);
-    setShowFieldPicker(false);
   };
 
   const openAddPanel = (panel: 'note' | 'pdf') => {
@@ -955,7 +862,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           onRemoveQuote={onRemoveQuote}
           onCaret={onCaret}
           onSubmit={submit}
-          placeholder={composerPlaceholder(chatMode)}
+          placeholder="How can I help you today?"
           inputRef={inputRef}
           cursor={cursor}
           autoFocus={autoFocus}
@@ -974,8 +881,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 if (addMenuOpen) closeAddMenu();
                 else setAddMenuOpen(true);
                 setShowModelDropdown(false);
-                setShowModeDropdown(false);
-                setShowFieldPicker(false);
               }}
               className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
                 addMenuOpen
@@ -1049,71 +954,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             )}
           </div>
 
-          <div className="relative shrink-0" ref={modeMenuRef}>
-            <button
-              type="button"
-              aria-haspopup="listbox"
-              aria-expanded={showModeDropdown}
-              aria-label="Chat mode"
-              title="Chat mode (Shift+Tab)"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                setShowModeDropdown((open) => !open);
-                setShowModelDropdown(false);
-                closeAddMenu();
-                setShowFieldPicker(false);
-              }}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-full pl-2.5 pr-2 text-[13px] font-medium leading-none transition cursor-pointer ${mode.chipClass}`}
-            >
-              <ModeIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-              <span className="whitespace-nowrap">{mode.label}</span>
-              <ChevronDown className="h-3 w-3 shrink-0 opacity-80" strokeWidth={2.25} />
-            </button>
-
-            {showModeDropdown && (
-              <div
-                role="listbox"
-                aria-label="Chat mode"
-                className={`absolute ${popoverPositionClass} left-0 w-64 rounded-2xl bg-white border border-zinc-200 shadow-xl p-1.5 z-30`}
-              >
-                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Chat mode
-                </div>
-                {CHAT_MODE_OPTIONS.map((option) => {
-                  const selected = option.id === chatMode;
-                  const OptionIcon = option.icon;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        if (option.id !== 'literature') setShowFieldPicker(false);
-                        onChangeChatMode(option.id);
-                        setShowModeDropdown(false);
-                      }}
-                      className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl text-left hover:bg-zinc-100 cursor-pointer"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <OptionIcon className={`h-3.5 w-3.5 shrink-0 ${option.textClass}`} strokeWidth={2} />
-                        <span className="min-w-0">
-                          <span className={`block text-xs font-medium ${option.textClass}`}>
-                            {option.label}
-                          </span>
-                          <span className="block text-[10px] text-zinc-400">{option.detail}</span>
-                        </span>
-                      </span>
-                      {selected && <Check className={`w-3.5 h-3.5 shrink-0 ${option.textClass}`} />}
-                    </button>
-                  );
-                })}
-                <div className="px-2.5 pt-1 pb-0.5 text-[10px] text-zinc-400">Shift+Tab to switch</div>
-              </div>
-            )}
-          </div>
-
           <div className="flex-1 min-w-2" />
 
           <div className="relative shrink-0">
@@ -1124,8 +964,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               onClick={() => {
                 setShowModelDropdown((open) => !open);
                 closeAddMenu();
-                setShowModeDropdown(false);
-                setShowFieldPicker(false);
               }}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-200/60 transition cursor-pointer"
               title="Models"
@@ -1252,24 +1090,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </button>
         </div>
       </form>
-      <div className="mt-1.5 flex h-8 items-center px-1">
-        {isLiterature && (
-          <LiteratureFieldPicker
-            open={showFieldPicker}
-            onOpenChange={(next) => {
-              setShowFieldPicker(next);
-              if (next) {
-                closeAddMenu();
-                setShowModelDropdown(false);
-                setShowModeDropdown(false);
-              }
-            }}
-            scopes={literatureScopes}
-            onChange={onChangeLiteratureScopes}
-            popoverClassName="bottom-11"
-          />
-        )}
-      </div>
     </div>
   );
 };

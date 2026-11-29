@@ -16,11 +16,8 @@ import {
   ChatMessage,
   ChatQuote,
   ChatSelectionRef,
-  ChatMode,
-  nextChatMode,
   CHAT_DROP_MIME,
   CHAT_DROP_TEXT_PREFIX,
-  LiteratureScope,
   parseChatDropPayload,
   SourceChip,
   WorkspaceFile,
@@ -141,10 +138,8 @@ function attachmentsFromTransfer(data: DataTransfer): ChatAttachment[] {
 export interface ChatComposeDraft {
   text: string;
   modelId: string;
-  mode: ChatMode;
   noteIds: string[];
   attachments: ChatAttachment[];
-  scopes?: LiteratureScope[];
   quotes?: ChatQuote[];
 }
 
@@ -155,7 +150,6 @@ export interface ChatLaunch {
   modelId: string;
   noteIds: string[];
   attachments: ChatAttachment[];
-  scopes?: LiteratureScope[];
   quotes?: ChatQuote[];
 }
 
@@ -304,14 +298,9 @@ interface AIChatScreenProps {
     urlSourceChips?: SourceChip[],
     attachments?: ChatAttachment[],
     rewindBeforeMessageId?: string,
-    literatureScopes?: LiteratureScope[],
     quotes?: ChatQuote[]
   ) => void | Promise<void>;
   onChangeModel: (chatFileId: string, modelId: string) => void;
-  onChangeLiteratureScopes: (chatFileId: string, scopes: LiteratureScope[]) => void;
-  onChangeChatMode: (chatFileId: string, mode: ChatMode) => void;
-  onTogglePendingSource: (chatFileId: string, sourceId: string) => void;
-  onApproveLiteratureSources: (chatFileId: string) => void;
   onToggleCreatedFile: (noteId: string) => void;
   openBesideNoteId?: string;
   availableModels: ModelOption[];
@@ -343,10 +332,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   pdfs,
   onSendMessage,
   onChangeModel,
-  onChangeLiteratureScopes,
-  onChangeChatMode,
-  onTogglePendingSource,
-  onApproveLiteratureSources,
   onToggleCreatedFile,
   openBesideNoteId,
   availableModels,
@@ -620,27 +605,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     return () => window.removeEventListener('dragend', clearDrop);
   }, []);
 
-  const chatModeRef = useRef<ChatMode>('agent');
-  const changeModeRef = useRef(onChangeChatMode);
-  chatModeRef.current = file.chatMode || 'agent';
-  changeModeRef.current = onChangeChatMode;
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || !event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
-      if (event.repeat) return;
-      const root = screenRef.current;
-      const target = event.target;
-      if (!root || !(target instanceof Node) || !root.contains(target)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const next = nextChatMode(chatModeRef.current);
-      changeModeRef.current(file.id, next);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [file.id]);
-
   useLayoutEffect(() => {
     const scroller = threadRef.current;
     const anchor = scrollAnchorRef.current;
@@ -656,13 +620,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     if (delta !== 0) scroller.scrollTop += delta;
     scrollAnchorRef.current = null;
   }, [openBesideNoteId]);
-
-  const chatMode: ChatMode = file.chatMode || 'agent';
-  const isLiterature = chatMode === 'literature';
-  const literaturePhase = file.literature?.phase;
-  const pendingSources = file.literature?.pendingSources ?? [];
-  const isLiteratureSearching = literaturePhase === 'searching';
-  const literatureScopes = file.literature?.scopes ?? [];
 
   const activeModelId =
     file.selectedModel || defaultModelId || availableModels[0]?.id || '';
@@ -688,8 +645,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     shownMessages.length === 0 &&
     !isStreaming &&
     !showPending &&
-    !showLaunchBubble &&
-    !isLiteratureSearching;
+    !showLaunchBubble;
   const lastUserMessageId = [...shownMessages].reverse().find((message) => message.role === 'user')?.id;
   const lastAssistantMessageId = [...shownMessages]
     .reverse()
@@ -762,7 +718,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         undefined,
         current.attachments,
         undefined,
-        current.scopes,
         current.quotes
       )
     )
@@ -795,7 +750,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(innerFrame);
     };
-  }, [file.id, isNewChat, shownMessages.length, isStreaming, isLiteratureSearching, streamBuffer, showPending]);
+  }, [file.id, isNewChat, shownMessages.length, isStreaming, streamBuffer, showPending]);
 
   /**
    * A send puts its own user turn at the top of the thread. Runs after that
@@ -885,8 +840,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     if (
       (!text && attachments.length === 0 && sendingQuotes.length === 0) ||
       isStreaming ||
-      composing ||
-      isLiteratureSearching
+      composing
     ) {
       return;
     }
@@ -918,10 +872,8 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         onCompose({
           text,
           modelId: activeModelId,
-          mode: chatMode,
           noteIds,
           attachments: sending,
-          scopes: isLiterature ? literatureScopes : undefined,
           quotes: sendingQuotes,
         })
       )
@@ -959,7 +911,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         undefined,
         sending,
         undefined,
-        isLiterature ? literatureScopes : undefined,
         sendingQuotes
       )
     )
@@ -980,7 +931,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     const messageQuotes = (message.quotes ?? []).filter(
       (quote) => !quote.mention || text.includes(quoteToken(quote.id))
     );
-    if ((!trimmed && messageQuotes.length === 0) || isStreaming || isLiteratureSearching) return;
+    if ((!trimmed && messageQuotes.length === 0) || isStreaming) return;
     const warning = missingKeyWarning(activeModelId);
     if (warning) {
       setKeyWarning(warning);
@@ -1006,7 +957,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         undefined,
         message.attachments ?? [],
         message.id,
-        isLiterature ? literatureScopes : undefined,
         messageQuotes
       )
     )
@@ -1049,8 +999,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     const canSend =
       (input.trim().length > 0 || attachments.length > 0 || quotes.length > 0) &&
       !isStreaming &&
-      !composing &&
-      !isLiteratureSearching;
+      !composing;
 
     return (
       <ChatComposer
@@ -1074,8 +1023,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         notes={allNotes}
         pdfs={pdfs}
         onToggleSource={toggleVaultSource}
-        chatMode={chatMode}
-        onChangeChatMode={(mode) => onChangeChatMode(file.id, mode)}
         models={availableModels}
         activeModelId={activeModelId}
         activeModelLabel={activeModelLabel}
@@ -1083,8 +1030,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         onChangeModel={(modelId) => onChangeModel(file.id, modelId)}
         onChooseModels={onChooseModels}
         popoverDirection={popoverDirection}
-        literatureScopes={literatureScopes}
-        onChangeLiteratureScopes={(scopes) => onChangeLiteratureScopes(file.id, scopes)}
         keyWarning={keyWarning}
       />
     );
@@ -1173,8 +1118,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                   isUser &&
                   !isEditing &&
                   Boolean(copyValue) &&
-                  !isStreaming &&
-                  !isLiteratureSearching;
+                  !isStreaming;
                 return (
                   <div
                     key={msg.id}
@@ -1364,59 +1308,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                               );
                             })()}
 
-                          {msg.literatureKind === 'source_suggestions' && pendingSources.length > 0 && (
-                            <div className="rounded-2xl border border-teal-200/90 bg-teal-50/50 p-3.5 space-y-2">
-                              <div className="text-[11px] font-semibold text-teal-900 uppercase tracking-wide">
-                                Suggested sources — select what to include
-                              </div>
-                              <ul className="space-y-1.5">
-                                {pendingSources.map((src) => (
-                                  <li key={src.id}>
-                                    <label className="flex items-start gap-2 text-xs cursor-pointer">
-                                      <input
-                                        type="checkbox"
-                                        checked={src.selected}
-                                        onChange={() => onTogglePendingSource(file.id, src.id)}
-                                        className="mt-0.5"
-                                      />
-                                      <span>
-                                        <span className="font-medium text-zinc-900">{src.title}</span>
-                                        {src.authors && (
-                                          <span className="text-zinc-500"> — {src.authors}</span>
-                                        )}
-                                        {src.year && (
-                                          <span className="text-zinc-500"> ({src.year})</span>
-                                        )}
-                                        {src.url && (
-                                          <span className="block font-mono text-[10px] text-zinc-400 truncate">
-                                            {src.url}
-                                          </span>
-                                        )}
-                                      </span>
-                                    </label>
-                                  </li>
-                                ))}
-                              </ul>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const warning = missingKeyWarning(activeModelId);
-                                  if (warning) {
-                                    setKeyWarning(warning);
-                                    return;
-                                  }
-                                  setKeyWarning(null);
-                                  onApproveLiteratureSources(file.id);
-                                }}
-                                disabled={!pendingSources.some((s) => s.selected)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-medium cursor-pointer"
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                                Approve &amp; run search
-                              </button>
-                            </div>
-                          )}
-
                           <div className="flex items-center gap-3 text-[11px] text-zinc-400">
                             {showConversationCost && msg.model && (
                               <span className="font-mono text-zinc-500">{msg.model}</span>
@@ -1480,14 +1371,10 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                 <AssistantMarkdown text={streamBuffer ?? ''} source={activeModelLabel || 'Assistant'} />
               ) : null}
 
-              {(isStreaming || showLaunchBubble || isLiteratureSearching) && (
+              {(isStreaming || showLaunchBubble) && (
                 <div className="flex items-center gap-3 text-xs text-indigo-700 px-2 py-2">
                   <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-                  <span>
-                    {isLiteratureSearching
-                      ? 'Searching approved sources and drafting literature review…'
-                      : `Generating response (${activeModelLabel || 'model'})…`}
-                  </span>
+                  <span>{`Generating response (${activeModelLabel || 'model'})…`}</span>
                 </div>
               )}
             </div>

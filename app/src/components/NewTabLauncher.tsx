@@ -1,24 +1,12 @@
 import { useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, File, FileText, MessageSquare, Orbit } from 'lucide-react';
-import type { ChatMode, WorkspaceFile } from '@shared/types';
+import { ChevronLeft, File, FileText, MessageSquare } from 'lucide-react';
+import type { WorkspaceFile } from '@shared/types';
 
-type CardId = 'note' | ChatMode | 'pdf';
+type CardId = 'note' | 'chat' | 'pdf';
 
 const CARDS: { id: CardId; label: string; title: string; icon: typeof FileText }[] = [
   { id: 'note', label: 'Note', title: 'New note', icon: FileText },
-  { id: 'agent', label: 'Chat', title: 'New chat', icon: MessageSquare },
-  {
-    id: 'literature',
-    label: 'Literature Review',
-    title: 'Search papers and draft a review',
-    icon: BookOpen,
-  },
-  {
-    id: 'polymath',
-    label: 'Polymath',
-    title: 'Compare claims across fields',
-    icon: Orbit,
-  },
+  { id: 'chat', label: 'Chat', title: 'New chat', icon: MessageSquare },
   { id: 'pdf', label: 'PDF', title: 'Open a PDF from this workspace', icon: File },
 ];
 
@@ -31,7 +19,7 @@ export function NewTabLauncher({
 }: {
   pdfs: WorkspaceFile[];
   onCreateNote: () => Promise<void>;
-  onCreateChat: (mode: ChatMode) => Promise<void>;
+  onCreateChat: () => Promise<void>;
   onOpenPdf: (file: WorkspaceFile) => Promise<void>;
   onAddPdf: () => Promise<void>;
 }) {
@@ -121,8 +109,7 @@ export function NewTabLauncher({
                     run(onCreateNote);
                     return;
                   }
-                  const mode = card.id;
-                  run(() => onCreateChat(mode));
+                  run(onCreateChat);
                 }}
                 className="flex h-28 min-w-0 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-zinc-300/80 bg-white text-zinc-800 transition hover:border-zinc-400 hover:bg-zinc-50"
               >

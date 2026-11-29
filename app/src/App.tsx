@@ -17,9 +17,7 @@ import {
   ChatMessage,
   ChatQuote,
   ChatSelectionRef,
-  ChatMode,
   composerParts,
-  LiteratureScope,
   CHATS_FOLDER,
   DAEDALUS_FOLDER,
   INITIAL_LLM_PROVIDERS,
@@ -247,7 +245,6 @@ function placeCreatedNote(draft: WorkspaceFile, library: WorkspaceFile[]): Works
 function makeDraftChat(
   library: WorkspaceFile[],
   project: string | null,
-  mode: ChatMode = 'agent',
   desiredName?: string,
   defaultModelId = ''
 ): WorkspaceFile {
@@ -265,17 +262,6 @@ function makeDraftChat(
     project: project ?? undefined,
     messages: [],
     selectedModel: defaultModelId || undefined,
-    chatMode: mode,
-    literature:
-      mode === 'literature'
-        ? {
-            phase: 'idle',
-            researchQuestion: '',
-            pendingSources: [],
-            approvedSources: [],
-            scopes: [],
-          }
-        : undefined,
   };
 }
 
@@ -1501,8 +1487,6 @@ export function App() {
     });
   }, [layout]);
   const [homeModelId, setHomeModelId] = useState('');
-  const [homeMode, setHomeMode] = useState<ChatMode>('agent');
-  const [homeScopes, setHomeScopes] = useState<LiteratureScope[]>([]);
   React.useEffect(() => {
     if (homeModelId && availableModels.some((model) => model.id === homeModelId)) return;
     setHomeModelId(workspaceDefaultModelId ?? '');
@@ -1592,8 +1576,6 @@ export function App() {
           env.defaultModelId
         ) ?? ''
       );
-      setHomeMode('agent');
-      setHomeScopes([]);
       setSearchQuery('');
       const meta = parseWorkspaceMetadata(
         opened.files.find((file) => file.type === 'workspace')?.textContent
@@ -1940,7 +1922,6 @@ export function App() {
         : makeDraftChat(
             filesRef.current,
             project,
-            'agent',
             undefined,
             workspaceDefaultModelId ?? ''
           );
@@ -1966,12 +1947,11 @@ export function App() {
     openDraftFile(draft, pane, launcherId);
   };
 
-  const handleLauncherChat = async (mode: ChatMode, pane: PaneKey, launcherId: string) => {
+  const handleLauncherChat = async (pane: PaneKey, launcherId: string) => {
     if (!window.daedalus) return;
     const draft = makeDraftChat(
       filesRef.current,
       activeLibraryProject(),
-      mode,
       undefined,
       workspaceDefaultModelId ?? ''
     );
@@ -2026,7 +2006,6 @@ export function App() {
       const draft = makeDraftChat(
         filesRef.current,
         activeLibraryProject(),
-        'agent',
         name,
         workspaceDefaultModelId ?? ''
       );
@@ -2886,13 +2865,11 @@ export function App() {
               ...makeDraftChat(
                 filesRef.current,
                 existing.project ?? null,
-                existing.chatMode ?? 'agent',
                 name,
                 existing.selectedModel ?? workspaceDefaultModelId ?? ''
               ),
               messages: existing.messages ? structuredClone(existing.messages) : [],
               selectedModel: existing.selectedModel,
-              literature: existing.literature ? structuredClone(existing.literature) : undefined,
             };
       openDraftFile(copy);
       return;
@@ -3327,7 +3304,6 @@ export function App() {
     _urlSourceChips: SourceChip[] = [],
     attachments: ChatAttachment[] = [],
     rewindBeforeMessageId?: string,
-    literatureScopes?: LiteratureScope[],
     quotes: ChatQuote[] = []
   ) => {
     if (!window.daedalus) return;
@@ -3339,22 +3315,10 @@ export function App() {
           const thread = f.messages ?? [];
           const index = thread.findIndex((message) => message.id === rewindBeforeMessageId);
           if (index < 0) return f;
-          const next = { ...f, messages: thread.slice(0, index) };
-          if (f.chatMode === 'literature') {
-            next.literature = {
-              phase: 'idle',
-              researchQuestion: '',
-              pendingSources: [],
-              approvedSources: [],
-              scopes: f.literature?.scopes ?? [],
-            };
-          }
-          return next;
+          return { ...f, messages: thread.slice(0, index) };
         })
       );
     }
-    const chatFile = liveFiles.find((f) => f.id === chatFileId);
-    const mode: ChatMode = chatFile?.chatMode ?? 'agent';
     const contextSummary = contextNoteIds
       .map((id) => {
         const note = liveFiles.find((f) => f.id === id);
@@ -3369,7 +3333,6 @@ export function App() {
     const attachmentSummary = attachments.map((a) => `${a.kind}: ${a.name}`).join(', ');
     const result = (await window.daedalus.chatSend({
       chatId: chatFileId,
-      mode,
       userText,
       modelId,
       contextSummary: [contextSummary, attachmentSummary].filter(Boolean).join('\n'),
@@ -3377,100 +3340,7 @@ export function App() {
       attachments,
       quotes,
       newNotePosition: readNewNotePosition(),
-      literatureAction: 'message',
       rewindBeforeMessageId,
-      literatureScopes:
-        mode === 'literature' ? literatureScopes ?? chatFile?.literature?.scopes ?? [] : undefined,
-    })) as { files?: WorkspaceFile[]; noteId?: string };
-    if (result.files) adoptDiskFilesRef.current(result.files);
-    if (result.noteId) {
-      setLayout((prev) => openNoteBesideLayout(prev, chatFileId, result.noteId!));
-    }
-  };
-
-  const handleChangeChatMode = (chatFileId: string, mode: ChatMode) => {
-    if (chatFileId === HOME_CHAT_ID) {
-      setHomeMode(mode);
-      return;
-    }
-    const chat = filesRef.current.find((f) => f.id === chatFileId);
-    if (!chat || !window.daedalus) return;
-    const next = {
-      ...chat,
-      chatMode: mode,
-      literature:
-        mode === 'literature'
-          ? chat.literature ?? {
-              phase: 'idle' as const,
-              researchQuestion: '',
-              pendingSources: [],
-              approvedSources: [],
-            }
-          : chat.literature,
-    };
-    if (isDraftFileId(chatFileId)) {
-      commitFiles((prev) => prev.map((f) => (f.id === chatFileId ? next : f)));
-      return;
-    }
-    setFiles((prev) => prev.map((f) => (f.id === chatFileId ? next : f)));
-    void window.daedalus.writeChat(chatFileId, {
-      schema: 'daedalus.chat.v1',
-      file: chat.name,
-      selectedModel: next.selectedModel,
-      chatMode: mode,
-      literature: next.literature,
-      messages: next.messages ?? [],
-    });
-  };
-
-  const handleChangeLiteratureScopes = (chatFileId: string, scopes: LiteratureScope[]) => {
-    if (chatFileId === HOME_CHAT_ID) {
-      setHomeScopes(scopes);
-      return;
-    }
-    const chat = filesRef.current.find((f) => f.id === chatFileId);
-    if (!chat || !window.daedalus) return;
-    const literature = {
-      phase: chat.literature?.phase ?? ('idle' as const),
-      researchQuestion: chat.literature?.researchQuestion ?? '',
-      pendingSources: chat.literature?.pendingSources ?? [],
-      approvedSources: chat.literature?.approvedSources ?? [],
-      linkedReviewNoteId: chat.literature?.linkedReviewNoteId,
-      scopes,
-    };
-    const next = { ...chat, literature };
-    if (isDraftFileId(chatFileId)) {
-      commitFiles((prev) => prev.map((f) => (f.id === chatFileId ? next : f)));
-      return;
-    }
-    setFiles((prev) => prev.map((f) => (f.id === chatFileId ? next : f)));
-    void window.daedalus.writeChat(chatFileId, {
-      schema: 'daedalus.chat.v1',
-      file: chat.name,
-      selectedModel: next.selectedModel,
-      chatMode: next.chatMode ?? 'literature',
-      literature,
-      messages: next.messages ?? [],
-    });
-  };
-
-  const handleTogglePendingSource = async (chatFileId: string, sourceId: string) => {
-    if (!window.daedalus) return;
-    const next = (await window.daedalus.literatureToggle(chatFileId, sourceId)) as WorkspaceFile[];
-    adoptDiskFilesRef.current(next);
-  };
-
-  const handleApproveLiteratureSources = async (chatFileId: string) => {
-    if (!window.daedalus) return;
-    const chat = files.find((f) => f.id === chatFileId);
-    const modelId = chat?.selectedModel || workspaceDefaultModelId || '';
-    const result = (await window.daedalus.chatSend({
-      chatId: chatFileId,
-      mode: 'literature',
-      userText: chat?.literature?.researchQuestion || '',
-      modelId,
-      newNotePosition: readNewNotePosition(),
-      literatureAction: 'approve',
     })) as { files?: WorkspaceFile[]; noteId?: string };
     if (result.files) adoptDiskFilesRef.current(result.files);
     if (result.noteId) {
@@ -3509,17 +3379,6 @@ export function App() {
       schema: 'daedalus.chat.v1',
       file: created.name,
       selectedModel: composed.modelId,
-      chatMode: composed.mode,
-      literature:
-        composed.mode === 'literature'
-          ? {
-              phase: 'idle',
-              researchQuestion: '',
-              pendingSources: [],
-              approvedSources: [],
-              scopes: composed.scopes ?? [],
-            }
-          : undefined,
       messages: [],
       ...(project ? { project } : {}),
     })) as WorkspaceFile[];
@@ -3536,7 +3395,6 @@ export function App() {
       modelId: composed.modelId,
       noteIds: composed.noteIds,
       attachments: composed.attachments,
-      scopes: composed.scopes,
       quotes: composed.quotes,
     });
   };
@@ -3565,17 +3423,6 @@ export function App() {
       schema: 'daedalus.chat.v1',
       file: created.name,
       selectedModel: draft.modelId,
-      chatMode: draft.mode,
-      literature:
-        draft.mode === 'literature'
-          ? {
-              phase: 'idle',
-              researchQuestion: '',
-              pendingSources: [],
-              approvedSources: [],
-              scopes: draft.scopes ?? [],
-            }
-          : undefined,
       messages: [],
       ...(project ? { project } : {}),
     })) as WorkspaceFile[];
@@ -3589,7 +3436,6 @@ export function App() {
       modelId: draft.modelId,
       noteIds: draft.noteIds,
       attachments: draft.attachments,
-      scopes: draft.scopes,
       quotes: draft.quotes,
     });
     setLayout((prev) => openFileInLayout(prev, created.id));
@@ -3612,17 +3458,6 @@ export function App() {
     localPath: '',
     messages: [],
     selectedModel: homeModelId,
-    chatMode: homeMode,
-    literature:
-      homeMode === 'literature'
-        ? {
-            phase: 'idle',
-            researchQuestion: '',
-            pendingSources: [],
-            approvedSources: [],
-            scopes: homeScopes,
-          }
-        : undefined,
   };
 
   const consumeLaunch = (chatId: string) => {
@@ -3663,10 +3498,6 @@ export function App() {
       pdfs={workspacePdfs}
       onSendMessage={handleSendMessage}
       onChangeModel={handleChangeModel}
-      onChangeLiteratureScopes={handleChangeLiteratureScopes}
-      onChangeChatMode={handleChangeChatMode}
-      onTogglePendingSource={handleTogglePendingSource}
-      onApproveLiteratureSources={handleApproveLiteratureSources}
       onToggleCreatedFile={() => {}}
       availableModels={availableModels}
       configuredProviders={configuredProviders}
@@ -3746,10 +3577,6 @@ export function App() {
         pdfs={workspacePdfs}
         onSendMessage={handleSendMessage}
         onChangeModel={handleChangeModel}
-        onChangeLiteratureScopes={handleChangeLiteratureScopes}
-        onChangeChatMode={handleChangeChatMode}
-        onTogglePendingSource={handleTogglePendingSource}
-        onApproveLiteratureSources={handleApproveLiteratureSources}
         onCompose={
           isDraftFileId(paneFile.id)
             ? (composed) => handleComposeDraftChat(paneFile.id, composed)
@@ -4072,7 +3899,7 @@ export function App() {
     <NewTabLauncher
       pdfs={workspacePdfs}
       onCreateNote={() => handleLauncherNote(paneKey, launcherId)}
-      onCreateChat={(mode) => handleLauncherChat(mode, paneKey, launcherId)}
+      onCreateChat={() => handleLauncherChat(paneKey, launcherId)}
       onOpenPdf={(file) => handleLauncherOpenPdf(paneKey, launcherId, file.id)}
       onAddPdf={() => handleLauncherAddPdf(paneKey, launcherId)}
     />

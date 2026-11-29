@@ -110,7 +110,7 @@ export const ReferencesTable: React.FC<ReferencesTableProps> = ({ records, onCha
                     colSpan={COLUMNS.length + 1}
                     className="px-4 py-8 text-center text-zinc-400 italic"
                   >
-                    No references yet — add a row or save a claim from a literature review card.
+                    No references yet — add a row.
                   </td>
                 </tr>
               )}

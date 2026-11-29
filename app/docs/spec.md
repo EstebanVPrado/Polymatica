@@ -110,8 +110,8 @@ A project is a property of each note, chat, file, and folder. An item has one pr
 
 - [x] A new note or chat from the sidebar, a shortcut, New Tab, or the first send on home joins the project selected in the switcher. With **All** selected, it belongs to none.
 - [x] A new folder, an added file, an added folder, or an added PDF does the same.
-- [x] With **All** selected, a note written from a chat that belongs to a project joins that chat’s project. Saving again, changing the chat’s mode, editing the note, or duplicating the note or the chat keeps the membership it already has.
-- [x] A note written from a chat takes that chat’s project when the switcher is a different project. That covers Add to Chat and notes the model writes, including literature review notes.
+- [x] With **All** selected, a note written from a chat that belongs to a project joins that chat’s project. Saving again, editing the note, or duplicating the note or the chat keeps the membership it already has.
+- [x] A note written from a chat takes that chat’s project when the switcher is a different project. That covers Add to Chat and notes the model writes.
 - [x] A new subpage under a note that stores a project joins that project.
 - [x] A new subpage under a note that belongs to none, including through any page above it, follows the switcher.
 - [x] A project stored only on a page above the parent does not count. The subpage follows the switcher in that case.
@@ -346,7 +346,7 @@ Subpage:
 
 ## 3.4 AI Chat
 
-One chat screen serves Home, every chat tab, and the side chat opened beside a note or a PDF. A chat is a reusable thread saved as a `.json` file under `chats/`. A prompt can carry notes, chats, files, PDFs, and quoted passages. Replies stream in as Markdown and can be edited, retried, or copied; the model can also write new notes into the library. The composer runs three modes, **Chat**, **Literature Review**, and **Polymath**, on a model chosen from the active models in Settings.
+One chat screen serves Home, every chat tab, and the side chat opened beside a note or a PDF. A chat is a reusable thread saved as a `.json` file under `chats/`. A prompt can carry notes, chats, files, PDFs, and quoted passages. Replies stream in as Markdown and can be edited, retried, or copied; the model can also write new notes into the library. A model is chosen from the active models in Settings.
 
 ### 3.4.1 UI
 
@@ -367,34 +367,28 @@ Thread:
 - [x] Each user prompt and each assistant reply has Copy, which confirms with a check for a moment. The latest turn keeps its actions visible; older turns show them on hover. A user prompt also has Edit and Retry.
 - [x] A reply that made a note shows a note card with a file icon, the note title, and **Document · MD**. Clicking it opens that note in the other pane. The card stays pressed while the note is open.
 - [x] Selecting text in the thread opens a floating toolbar with **Reply** (⌘L) and **Copy**.
-- [x] While a reply runs, a spinner row reads **Generating response ({model})…**. Literature shows **Searching approved sources and drafting literature review…**.
+- [x] While a reply runs, a spinner row reads **Generating response ({model})…**.
 
 Composer:
 
-- [x] The composer is one rounded bar with a zinc border on the white canvas. Attachment chips and quote cards sit above a growing prompt field. The bottom row holds `+`, the mode chip, the model button, and a circular up-arrow send control.
+- [x] The composer is one rounded bar with a zinc border on the white canvas. Attachment chips and quote cards sit above a growing prompt field. The bottom row holds `+`, the model button, and a circular up-arrow send control.
 - [x] A chip shows the item’s icon, name, and short type detail, with an X to remove it. A quote card shows the source and a two-line preview; it expands when the text is longer. An inline highlight is a blue pill in the prompt.
-- [x] The mode chip is green **Chat**, orange **Literature Review**, or violet **Polymath**. Its menu lists all three with a one-line description: “A normal conversation”, “Search papers and draft a review”, “Compare claims across fields”. Placeholders follow the mode: **How can I help you today?**, **Ask a research question…**, **Compare claims across fields…**.
 - [x] `+` **Add** has **Note** and **PDF** rows. Each opens a list of workspace notes or PDFs; a list of more than eight has a filter. A check marks an item already on the prompt, and choosing a checked row removes it. Sending a whole PDF to a chat that already holds it from Add to Chat flashes the existing chip instead of adding a second one.
 - [x] The model button shows the active model’s name. Its **Models** menu groups models under their provider, leaves out a provider with no key, shows each context window, and marks **Recommended** and **Default**. The model this chat uses carries **In this chat**; a saved model that is no longer listed gets its own **In this chat** row. **Choose models…** opens Settings → Models. With no active model, the menu says **No models active.**
-- [x] In Literature Review, **Advanced settings** sits under the composer. It lists field and subfield filters, shows the active filters with remove controls, and accepts typed custom fields and subfields.
-- [x] Send is available when the prompt has text, an attachment, or a quote, and no reply or literature search is running.
+- [x] Send is available when the prompt has text, an attachment, or a quote, and no reply is running.
 - [x] A warning above the composer reads **The API key for {provider} is missing.** or **No models active. Choose models in Settings.**
 - [x] Dragging a note, chat, file, or PDF over the chat shows a dashed **Add to chat** overlay with **Drop notes, chats, or files**.
-
-Literature Review card:
-
-- [x] A source-suggestion reply shows **Suggested sources — select what to include**: a checklist of titles with authors, year, and URL, and **Approve & run search**, disabled until at least one source is checked.
 
 ### 3.4.2 UX
 
 Starting and saving:
 
-- [x] `+` in the Chat module or ⌘⇧N creates a Chat-mode chat. A New Tab card (**Chat**, **Literature Review**, **Polymath**) creates a chat in that mode. The chat opens in a tab, in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
+- [x] `+` in the Chat module or ⌘⇧N creates a chat. The New Tab card **Chat** does the same. The chat opens in a tab, in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
 - [x] A new chat is not stored or shown in the sidebar until the user sends the first message. Before that send the Chat module has no row for it, so it cannot be searched, renamed, favorited, tagged with a project, duplicated, or deleted from the sidebar, and the tab reads **New chat** — or **Chat — {file name}** for a side chat.
-- [x] The first send writes the chat file and keeps the prompt, mode, model, attachments, and quoted passages. Each later send saves the thread again. On Home, that send creates the chat, opens it, and clears `homePending` in `.daedalus/workspace.json`.
+- [x] The first send writes the chat file and keeps the prompt, model, attachments, and quoted passages. Each later send saves the thread again. On Home, that send creates the chat, opens it, and clears `homePending` in `.daedalus/workspace.json`.
 - [x] The first send names the chat after the first user message. The stored file name, the sidebar row, and the tab read the first few words of that message: its text flattened to one line, then cut at a word boundary to at most six words or 48 characters, whichever is shorter. `/`, `\`, and a leading `.` are dropped, so the chat is never a hidden file. The row and the tab leave out `.json`. A later message does not rename the chat, and Rename still sets any name the user types. When `chats/{name}.json` is already taken, the file is `{name} 2.json`, then `{name} 3.json`, and the row and the tab follow the file name.
 - [x] When the first message has no text, only attachments or quoted passages, the chat is named from the first attachment or quote source without its extension. With neither, it keeps the name it had before the first send: **AI Thread N**, with N the next chat number, or **Chat — {file name}** for a side chat.
-- [x] Opening a chat shows its thread even when no API key is set. The chat reopens with the model it last used, its mode, literature state, and project.
+- [x] Opening a chat shows its thread even when no API key is set. The chat reopens with the model it last used and its project.
 - [x] The row’s `…` menu holds Rename, Duplicate as `{name} copy.json`, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete. Duplicate opens the copy. Rename, duplicate, and delete keep the sidebar, the chat file, and any open tab in step.
 
 Sending and replies:
@@ -405,7 +399,7 @@ Sending and replies:
 - [x] A new chat starts on the workspace default model, or the first active model when there is no default. A chat that already has messages keeps the model it used; the menu lists that model under **In this chat** until the user picks another. Choosing a model sets it for the next turn.
 - [x] A missing provider key shows the warning and runs no completion; the draft stays in the composer. A provider error becomes the assistant reply, and a run never saves an empty reply.
 - [x] **Edit** opens the prompt in place. **Save** or Cmd/Ctrl+Enter sends the revision; **Cancel** or Escape leaves the thread unchanged. **Retry** sends the same prompt again.
-- [x] Edit and Retry drop that prompt, its reply, and every later turn, then run the prompt again. Attachments and quoted passages stay. In Literature Review the question starts again.
+- [x] Edit and Retry drop that prompt, its reply, and every later turn, then run the prompt again. Attachments and quoted passages stay.
 
 Attachments and passages:
 
@@ -415,18 +409,9 @@ Attachments and passages:
 - [x] Dropping a chat on another chat attaches it as a chip. Dropping a note, chat, or file on an open note inserts a link instead. A favorite row drags the same way as its item.
 - [x] A highlighted passage in the thread can be sent back as a quote card with **Reply** or ⌘L. Removing the card or deleting its pill removes the passage from the next message.
 
-Modes:
+Notes written by the model:
 
-- [x] **Chat** is a normal conversation. When the user asks for a note, page, or table, the model calls `create_note`. The note is written under `notes/`, takes the chat’s project (§3.1), opens beside the chat, and appears as a card. The reply carries a short confirmation, not the note body. Chat does not edit an existing note.
-- [x] **Polymath** runs the same thread and note tool under a harness. The model names the field of each claim, sets claims beside each other (agreement, conflict, assumptions), offers a higher view only when the comparison supports it, and does not invent citations. Attached notes and files are the sources.
-- [x] **Literature Review** is a state machine and does not call `create_note`:
-  - [x] The user asks a question. The question, plus any field and subfield filters, goes to OpenAlex.
-  - [x] The assistant returns up to ten candidate sources as a message and a checklist. The first four are checked. The user adjusts the list and approves.
-  - [x] Approval runs the search. Claude Sonnet 5.5 writes two or three sentences on each source’s relation to the question; without an Anthropic key, a short template stands in. The app writes `Literature Review — {question}.md` under `notes/`, takes the chat’s project (§3.1), and fills the note with an overview, the question, the filters, and, per source, a heading, citation, URL, and relation text.
-  - [x] The review note opens beside the chat. The reply finishes with **I saved the literature review in {title}.** and its note card.
-- [x] Field filters are saved on the chat. They are appended to the OpenAlex query and named in the relation prompt; with none, the search is unscoped.
-- [x] Shift+Tab, or the mode menu, changes the mode. The thread, model, attachments, and project stay. Switching to Literature Review initializes its state when the chat has none, and the mode is saved to the chat file.
-- [x] The first message after a completed review searches again for candidate sources and waits for approval.
+- [x] When the user asks for a note, page, or table, the model calls `create_note`. The note is written under `notes/`, takes the chat’s project (§3.1), opens beside the chat, and appears as a card. The reply carries a short confirmation, not the note body. The chat does not edit an existing note.
 
 Cost and focus:
 
@@ -622,11 +607,11 @@ The ids and context windows are the ones the providers publish in November 2026.
 ## 4.2 Models
 - [x] The catalog is `STATIC_MODELS` in `shared/models.ts`. It holds the four Anthropic models and the two DeepSeek models above, and nothing else.
 - [x] Every id in the catalog is one the chat can call. `modelFromId` in `electron/chat.ts` maps each id to its provider client and to the model string that client receives: the text after `anthropic/` for Anthropic, the id itself for DeepSeek. An id it cannot map does not belong in the catalog.
-- [x] The Anthropic client is built for the model the chat chose. `ANTHROPIC_API_MODEL` no longer answers for every `anthropic/` id. It stays the literature review’s Anthropic id, and becomes `claude-sonnet-5-5`.
+- [x] The Anthropic client is built for the model the chat chose.
 - [x] The Claude 5 models reject `temperature`, and `@ai-sdk/anthropic@1.2.12` sends one whether or not the app passes it. The provider version, or its request options, change so `temperature` is sent only when the caller sets it. This is part of the catalog work: without it, no Claude 5 model can answer.
 - [x] A chat saved on a model id that is no longer listed still resolves. `anthropic/claude-sonnet-4-6` sends `claude-sonnet-4-6`, which takes `temperature`. `deepseek-chat` is retired, so it sends `deepseek-flash`.
 - [x] `DEFAULT_MODEL_ID` is `anthropic/claude-sonnet-5-5` and stays the shipped default. With no `DEFAULT_MODEL` line and no `ACTIVE_MODELS` line, the first active model is Sonnet 5.5, so a new chat starts there.
-- [x] The active list filters the catalog in one place, so the composer menu, the home chat, a new chat, and a literature review all see the same models.
+- [x] The active list filters the catalog in one place, so the composer menu, the home chat, and a new chat all see the same models.
 - [x] No path falls back to the whole catalog when the active list is empty. An empty list shows the menu’s empty state instead.
 - [x] A provider with no key is left out even when its models are checked.
 - [x] `ACTIVE_MODELS` and `DEFAULT_MODEL` are keys `writeEnvFile` in `electron/env.ts` writes, and `env.ts` reads them back so the chat can filter the catalog and know the starting model. When the `ACTIVE_MODELS` line is absent, its value is the full catalog, so the first key edit does not clear every model. `DEFAULT_MODEL` holds one model id, and when its line is absent a new chat starts on the first active model.

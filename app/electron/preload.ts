@@ -93,8 +93,6 @@ const api = {
     ipcRenderer.on(IPC.chatStream, handler)
     return () => ipcRenderer.removeListener(IPC.chatStream, handler)
   },
-  literatureToggle: (chatId: string, sourceId: string) =>
-    ipcRenderer.invoke(IPC.chatLiteratureToggle, chatId, sourceId),
   saveClaim: (row: unknown, reviewNoteId?: string) =>
     ipcRenderer.invoke(IPC.refsSaveClaim, row, reviewNoteId),
   sessionGet: () => ipcRenderer.invoke(IPC.sessionGet),

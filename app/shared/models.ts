@@ -15,12 +15,6 @@ export interface ModelOption {
  */
 export const DEFAULT_MODEL_ID = 'anthropic/claude-sonnet-5-5'
 
-/**
- * Anthropic API id the literature review uses. Chat calls use the text after
- * `anthropic/` on the chat's own menu id instead.
- */
-export const ANTHROPIC_API_MODEL = 'claude-sonnet-5-5'
-
 export const STATIC_MODELS: ModelOption[] = [
   {
     id: DEFAULT_MODEL_ID,

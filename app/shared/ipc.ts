@@ -39,8 +39,6 @@ export const IPC = {
   envProviderStatus: 'env:providerStatus',
   chatSend: 'chat:send',
   chatStream: 'chat:stream',
-  chatLiteratureToggle: 'chat:literatureToggle',
-  chatLiteratureApprove: 'chat:literatureApprove',
   refsSaveClaim: 'refs:saveClaim',
   sessionGet: 'session:get',
   sessionSet: 'session:set',

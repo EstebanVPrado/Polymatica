@@ -11,6 +11,7 @@ import type { UserProject, WorkspaceFile } from '@shared/types';
 import { noteDisplayTitle } from '@shared/notePages';
 import {
   FILES_FOLDER,
+  compareChatsNewestFirst,
   isDraftFileId,
   libraryFileMatchesProject,
   relativePathOf,
@@ -50,10 +51,12 @@ export const ProjectHome: React.FC<{
       file.project === projectFolder &&
       !file.name.startsWith('.')
   );
-  const chats = files.filter(
-    (file) =>
-      file.type === 'chat' && file.project === projectFolder && !isDraftFileId(file.id)
-  );
+  const chats = files
+    .filter(
+      (file) =>
+        file.type === 'chat' && file.project === projectFolder && !isDraftFileId(file.id)
+    )
+    .sort(compareChatsNewestFirst);
   const projectFiles = files.filter((file) => {
     if (file.type !== 'file' && file.type !== 'folder') return false;
     if (!file.name || file.name.startsWith('.')) return false;

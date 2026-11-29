@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { jsonSchema, streamText, tool, type CoreMessage, type FilePart, type TextPart } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
-import { promptTextForModel, type ChatMessage, type ChatQuote, type WorkspaceFile } from '../shared/types'
+import { promptTextForModel, type ChatMessage, type ChatQuote, type ChatMode, type DocumentSources, type WorkspaceFile } from '../shared/types'
 import {
   assistantTextForCreatedNote,
   blocksIncludeTable,
@@ -16,7 +16,7 @@ import { usageBillingFields } from '../shared/conversationCost'
 import { foundDocumentsReply, mergeFoundDocuments, type FoundDocument } from '../shared/documents'
 import { anthropicModel } from './anthropic'
 import { documentContextForChat, type WorkspacePdf } from './chatSources'
-import { searchOnlineDocuments } from './documentSearch'
+import { searchOnlineDocuments, cleanQuery, type DocumentSearchOutcome } from './documentSearch'
 import { readEnvFile } from './env'
 
 const CREATE_NOTE_INSTRUCTIONS = `You can create a note in the user's workspace with the create_note tool.
@@ -43,6 +43,14 @@ type FindDocumentsArgs = {
   query: string
   limit?: number
 }
+
+/**
+ * Document Search mode (§3.4). The app has already searched, once, for this
+ * prompt; the model answers from that result list and does not search again.
+ */
+const DOCUMENT_SEARCH_INSTRUCTIONS = `You are in Document Search mode. The app searched the sources the user checked, and the results are below under "Documents found for this prompt".
+
+Answer from those results in one or two short sentences: say what was found and name the documents that answer the prompt. Do not paste links or URLs, because the app shows every document on a card under your reply. If the results are empty, say plainly that nothing was found and suggest a shorter query. Do not call find_documents: this search already ran. You may still call create_note when the user asks for a note.`
 
 export type StreamPush = (payload: {
   chatId: string
@@ -108,6 +116,10 @@ export async function runAgentCompletion(opts: {
   attachments?: ChatMessage['attachments']
   quotes?: ChatQuote[]
   pdfs?: WorkspacePdf[]
+  /** Agent, or Document Search, which searches before the model answers (§3.4). */
+  chatMode?: ChatMode
+  /** Repositories a Document Search prompt may search. */
+  documentSources?: DocumentSources
   readPdfText?: (fileId: string) => Promise<string>
   /** Bytes of a workspace PDF. A PDF card sends this file to Claude. */
   readPdfBytes?: (fileId: string) => Promise<Buffer>
@@ -182,11 +194,17 @@ export async function runAgentCompletion(opts: {
     pdfCards.size > 0
       ? '\n\nA PDF card on a user message is the complete PDF file, attached to that message. Read that file. It is not an excerpt, and it was not cut off.'
       : ''
-  const system = `${base}\n\n${CREATE_NOTE_INSTRUCTIONS}\n\n${FIND_DOCUMENTS_INSTRUCTIONS}${pdfNote}${source}`
+  const promptSearch = opts.chatMode === 'document-search' ? await searchForPrompt(opts, env) : null
+  const instructions = promptSearch
+    ? `${CREATE_NOTE_INSTRUCTIONS}\n\n${DOCUMENT_SEARCH_INSTRUCTIONS}`
+    : `${CREATE_NOTE_INSTRUCTIONS}\n\n${FIND_DOCUMENTS_INSTRUCTIONS}`
+  const foundSection = promptSearch ? searchResultsSection(promptSearch) : ''
+  const system = `${base}\n\n${instructions}${pdfNote}${source}${foundSection}`
 
   const createdNote: { current: CreatedNote | null } = { current: null }
-  /** One entry per find_documents call, merged once the reply is done. */
+  /** One entry per search, merged once the reply is done. */
   const foundBatches: FoundDocument[][] = []
+  if (promptSearch) foundBatches.push(promptSearch.documents)
   let searchesRunning = 0
   let toolMessage = ''
   const createNote = tool({
@@ -315,7 +333,9 @@ export async function runAgentCompletion(opts: {
   const result = streamText({
     model,
     system,
-    tools: { create_note: createNote, find_documents: findDocuments },
+    tools: promptSearch
+      ? { create_note: createNote }
+      : { create_note: createNote, find_documents: findDocuments },
     maxSteps: 4,
     messages: modelMessages,
   })
@@ -389,6 +409,8 @@ export async function runAgentCompletion(opts: {
   messages.push(assistantMsg)
   bundle.messages = messages
   bundle.selectedModel = opts.modelId
+  bundle.chatMode = opts.chatMode === 'document-search' ? 'document-search' : 'agent'
+  if (opts.documentSources) bundle.documentSources = opts.documentSources
   saveChat(opts.chatAbs, bundle)
   opts.push({
     chatId: opts.chatId,
@@ -443,4 +465,52 @@ function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim()) return error.message
   if (typeof error === 'string' && error.trim()) return error
   return 'The model request failed.'
+}
+
+/**
+ * Document Search mode runs its one search before the model is called, so the
+ * reply answers a list the app already holds and the card is on screen with it.
+ */
+async function searchForPrompt(
+  opts: {
+    chatId: string
+    userText: string
+    documentSources?: DocumentSources
+    push: StreamPush
+  },
+  env: Record<string, string>
+): Promise<DocumentSearchOutcome> {
+  const where = [
+    ...(opts.documentSources?.internetArchive === false ? [] : ['Internet Archive']),
+    ...(opts.documentSources?.internetSearch === false ? [] : ['the web']),
+  ].join(' and ')
+  const query = cleanQuery(opts.userText) || opts.userText.trim()
+  opts.push({ chatId: opts.chatId, chunk: '', status: `Searching ${where || 'the sources'} for “${query}”…` })
+  try {
+    return await searchOnlineDocuments({
+      query: opts.userText,
+      env,
+      sources: opts.documentSources,
+    })
+  } catch (error) {
+    return {
+      documents: [],
+      providers: [],
+      note: `The document search failed: ${errorMessage(error)}.`,
+    }
+  } finally {
+    opts.push({ chatId: opts.chatId, chunk: '', status: '' })
+  }
+}
+
+/** The result list the Document Search reply answers from, one line per document. */
+function searchResultsSection(outcome: DocumentSearchOutcome): string {
+  if (outcome.documents.length === 0) {
+    return `\n\nDocuments found for this prompt: none. ${outcome.note ?? 'The search returned nothing.'}`
+  }
+  const lines = outcome.documents.map((doc, index) => {
+    const detail = [doc.author, doc.year].filter(Boolean).join(', ')
+    return `${index + 1}. ${doc.title}${detail ? ` — ${detail}` : ''} (${doc.source}). ${doc.url}`
+  })
+  return `\n\nDocuments found for this prompt, ${outcome.documents.length} in all:\n${lines.join('\n')}`
 }

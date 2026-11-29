@@ -70,7 +70,7 @@ Favorites:
 - [x] It lists favorite notes, chats, files, and folders, in one list. A row shows the item’s icon, its label, and a filled star. When **All** is selected and the item belongs to a project, the project name is small type beside the label, as in §3.1.
 - [x] Drag the **Favorites** title to move it among the other modules. The order is saved under `sidebar.moduleOrder`.
 - [x] Clicking a row opens that note, chat, file, or folder.
-- [x] On the `…` menu of a chat, file, or folder, **Add to favorites** or **Remove from favorites** adds that item or takes it out. A note uses those same commands on its `…` menu and on its header star.
+- [x] On the `…` menu of a chat, file, or folder, **Add to favorites** or **Remove from favorites** adds that item or takes it out. A note uses those same commands on its `…` menu. The star beside **Add to chat** in the note header, a chat’s top bar, and the file viewer header adds or removes that note, chat, or file.
 - [x] With a project selected, Favorites lists the favorites in that project. **All** lists every favorite.
 
 Side Bar Footer:
@@ -149,7 +149,7 @@ Behavior:
 
 Lists:
 
-- [x] Three lists follow: notes, chats, and files in the project. An empty list says so. Clicking a note, chat, or file opens it.
+- [x] Three lists follow: notes, chats, and files in the project. An empty list says so. Clicking a note, chat, or file opens it. The chats list is ordered newest first, the same as the Chat module (§3.4.1).
 - [x] **New note** and **New chat** join this project.
 - [x] **Add file** and **Add folder** import into the library and add the import to this project.
 
@@ -248,9 +248,9 @@ Notes header bar:
 - [x] Breadcrumbs: The note’s breadcrumb trail is in the left of the header bar. 
   - [x]Each ancestor shows its icon then its name, with `/` between ancestors. After the last ancestor, `/`, then the open note’s icon and title. An ancestor opens that note. The open note’s title follows the title field; with no real title yet, it reads "New note". A note with no page above it shows only its own icon and title.
 - [x] The right of the header contains, in this order:
-    - [x] The favorite star button. Hovering it says “Add to favorites” or “Remove from favorites”.
     - [x] "Edited …" text
-    - [x] "Add to chat" button. It opens a chat in the right split pane and attaches this note. ⌘⇧L does the same while the note is focused.
+    - [x] The favorite star button, immediately left of **Add to chat**. Hovering it says “Add to favorites” or “Remove from favorites”.
+    - [x] "Add to chat" button. It is a bordered control with the chat icon and the label, more visible than the plain header text, and it turns indigo on hover. It opens a chat in the right split pane and attaches this note. ⌘⇧L does the same while the note is focused.
 
 Add icon or cover:
 
@@ -366,7 +366,7 @@ Subpage:
 
 ## 3.4 AI Chat
 
-One chat screen serves Home, every chat tab, and the side chat opened beside a note or a PDF. A chat is a reusable thread saved as a `.json` file under `chats/`. A prompt can carry notes, chats, files, PDFs, and quoted passages. Replies stream in as Markdown and can be edited, retried, or copied; the model can also write new notes into the library. A model is chosen from the active models in Settings.
+One chat screen serves Home, every chat tab, and the side chat opened beside a note or a PDF. A chat is a reusable thread saved as a `.json` file under `chats/`. A prompt can carry notes, chats, files, PDFs, and quoted passages. Replies stream in as Markdown and can be edited, retried, or copied; the model can also write new notes into the library. A model is chosen from the active models in Settings. A chip in the composer switches the chat between **Agent**, the default, and **Document Search**, which searches the sources the user checks and then answers from what that one search found (§3.4.1).
 
 ### 3.4.1 UI
 
@@ -375,7 +375,8 @@ Chat and its place in the app:
 - [x] A chat is a tab. With no tabs open, the canvas is the Home chat. A chat with no messages, Home included, shows **Where should we start?** with the composer centered under it. A chat with messages shows the thread in a centered column, with the composer pinned at the bottom.
 - [x] A new chat that has not been sent is a tab only. It has no row in the Chat module until the first send stores it (§3.4.2).
 - [x] A side chat opens in the right pane beside the note or PDF that sent it, named **Chat — {file name}** until its first send (§3.4.2). The file stays in the left pane.
-- [x] The chat canvas has no header. The tab and the sidebar row carry the chat name without `.json`. The row shows the chat icon and, in **All**, its project name. Its `…` menu is Rename, Duplicate, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete (§3.0, §3.1).
+- [x] A chat with messages has a slim top bar above the thread: the indigo chat icon and the chat name without `.json` on the left, and the favorite star immediately left of the bordered **Add to chat** button on the right (§3.4.2). Home and a chat that has not been sent have no top bar. The tab and the sidebar row carry the chat name without `.json`. The row shows the chat icon and, in **All**, its project name. Its `…` menu is Rename, Duplicate, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete (§3.0, §3.1).
+- [x] The Chat module lists its rows newest first: the chat file written most recently sits at the top, and each save — the first send and every later one — moves that row back to the top. A search narrows the rows but keeps that order (§3.2). The project home’s chats list follows the same order (§3.1).
 - [x] A chat tab shows the same icon as a chat row in the Chat module: the indigo chat icon, not a file icon. The tab and the row keep their own sizes for it.
 
 Thread:
@@ -388,17 +389,42 @@ Thread:
 - [x] A reply that made a note shows a note card with a file icon, the note title, and **Document · MD**. Clicking it opens that note in the other pane. The card stays pressed while the note is open.
 - [x] Selecting text in the thread opens a floating toolbar with **Reply** (⌘L) and **Copy**.
 - [x] While a reply runs, a spinner row reads **Generating response ({model})…**. While the model searches the web for documents, the row reads **Searching the web for “{query}”…** instead (§3.4.2).
-- [x] A reply that found PDFs online shows a document card under it: the count, **Opens in your browser**, and one row per document (§3.4.2). The card is centered in the thread, at most 28rem wide.
+- [x] A reply that found PDFs online shows a document card under it: the count, **Download all**, and one row per document (§3.4.2). The card is centered in the thread, at most 28rem wide.
 
 Composer:
 
-- [x] The composer is one rounded bar with a zinc border on the white canvas. Attachment chips and quote cards sit above a growing prompt field. The bottom row holds `+`, the model button, and a circular up-arrow send control.
+- [x] The composer is one rounded bar with a zinc border on the white canvas. Attachment chips and quote cards sit above a growing prompt field. The bottom row holds `+`, the mode chip, the model button, and a circular up-arrow send control. In **Document Search** the sources panel is attached to the bar without moving it (§ Document Search sources).
 - [x] A chip shows the item’s icon, name, and short type detail, with an X to remove it. A quote card shows the source and a two-line preview; it expands when the text is longer. An inline highlight is a blue pill in the prompt.
 - [x] `+` **Add** has **Note** and **PDF** rows. Each opens a list of workspace notes or PDFs; a list of more than eight has a filter. A check marks an item already on the prompt, and choosing a checked row removes it. Sending a whole PDF to a chat that already holds it from Add to Chat flashes the existing chip instead of adding a second one.
 - [x] The model button shows the active model’s name. Its **Models** menu groups models under their provider, leaves out a provider with no key, shows each context window, and marks **Recommended** and **Default**. The model this chat uses carries **In this chat**; a saved model that is no longer listed gets its own **In this chat** row. **Choose models…** opens Settings → Models. With no active model, the menu says **No models active.**
-- [x] Send is available when the prompt has text, an attachment, or a quote, and no reply is running.
+- [x] Send is available when the prompt has text, an attachment, or a quote, and no reply is running. In **Document Search** it also needs prompt text, since the prompt is the query, and at least one source checked; with both sources unchecked, Send shows **Choose a source for Document Search.** and runs nothing.
 - [x] A warning above the composer reads **The API key for {provider} is missing.** or **No models active. Choose models in Settings.**
 - [x] Dragging a note, chat, file, or PDF over the chat shows a dashed **Add to chat** overlay with **Drop notes, chats, or files**.
+
+Mode chip:
+
+- [x] The chip beside `+` shows the mode this chat is in: **Agent**, green with a chat icon, or **Document Search**, indigo with a search icon. The chip carries a chevron and the tooltip **Chat mode (Shift+Tab)**.
+- [x] Clicking the chip opens the **Chat mode** menu. It lists **Agent** — *Ask the model, with its tools* — and **Document Search** — *Search sources, then answer* — in that order, with a check on the current mode, and a footer line **Shift+Tab to switch**. Choosing a row switches the mode and closes the menu. Escape, or a click outside, closes it and leaves the mode as it was.
+- [x] Shift+Tab switches the mode to the other one while the chat screen has focus, including from the prompt field, and leaves the caret where it is. Tab alone, and Shift+Tab in another pane, do nothing.
+- [x] Agent is the default: Home opens in Agent, a new chat starts in Agent, and a chat file with no saved mode reads as Agent.
+- [x] The mode belongs to the chat, not the app. Two chats open side by side can sit in different modes, and reopening a chat shows the mode it was last in.
+
+Document Search sources:
+
+- [x] With **Document Search** selected, a **Sources** panel appears attached to the composer, in the centered new-chat composer as well as in a thread. In **Agent** the panel is not shown.
+- [x] The panel holds two checks, each row one click target, with a one-line detail under its name:
+  - **Internet Archive** — *Public-domain PDFs.* It is checked until the user unchecks it and is always available.
+  - **Internet Search** — *PDFs across the web, by Brave or Tavily.* It is checked by default.
+- [x] Without a Brave or Tavily key, **Internet Search** cannot be checked: the row is dimmed and disabled, its box reads unchecked, and a line under the rows reads **Add a Brave or Tavily API key to use Internet Search.** followed by a control that opens Settings → Search. Adding a key makes the row available again, and a check the user had set comes back.
+- [x] In **Document Search** the prompt field reads **Search for documents…**.
+
+Composer stays in place:
+
+- [x] Changing the mode never moves the composer. A switch between **Agent** and **Document Search**, by the chip or by Shift+Tab, leaves the rounded bar, its prompt field, its bottom row, and the title above a new chat at exactly the same place on screen, at the same width and height. Nothing is re-centred or pushed.
+- [x] A new chat’s composer floats in the middle of the canvas, so the panel hangs under the bar as an overlay, in the empty space below it. The bar and the **Where should we start?** title keep their exact place, and the panel neither reflows nor recentres them.
+- [x] A thread’s composer is pinned to the bottom edge of the window, where there is no room below the bar, so there the panel sits above the bar, attached to the composer. The thread gives up that height while the panel is open and takes it back when the mode returns to **Agent**; the bar does not move either way.
+- [x] With the thread following the bottom, a mode change keeps it at the bottom, so the visible messages do not shift when the panel opens or closes.
+- [x] The bar’s position is the same as it was before the mode existed: the panel is extra space next to the composer, never a reason for the composer to move.
 
 ### 3.4.2 UX
 
@@ -409,7 +435,7 @@ Starting and saving:
 - [x] The first send writes the chat file and keeps the prompt, model, attachments, and quoted passages. Each later send saves the thread again. On Home, that send creates the chat, opens it, and clears `homePending` in `.daedalus/workspace.json`.
 - [x] The first send names the chat after the first user message. The stored file name, the sidebar row, and the tab read the first few words of that message: its text flattened to one line, then cut at a word boundary to at most six words or 48 characters, whichever is shorter. `/`, `\`, and a leading `.` are dropped, so the chat is never a hidden file. The row and the tab leave out `.json`. A later message does not rename the chat, and Rename still sets any name the user types. When `chats/{name}.json` is already taken, the file is `{name} 2.json`, then `{name} 3.json`, and the row and the tab follow the file name.
 - [x] When the first message has no text, only attachments or quoted passages, the chat is named from the first attachment or quote source without its extension. With neither, it keeps the name it had before the first send: **AI Thread N**, with N the next chat number, or **Chat — {file name}** for a side chat.
-- [x] Opening a chat shows its thread even when no API key is set. The chat reopens with the model it last used and its project.
+- [x] Opening a chat shows its thread even when no API key is set. The chat reopens with the model it last used, its project, and its mode with its source checks.
 - [x] The row’s `…` menu holds Rename, Duplicate as `{name} copy.json`, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete. Duplicate opens the copy. Rename, duplicate, and delete keep the sidebar, the chat file, and any open tab in step.
 
 Sending and replies:
@@ -426,6 +452,7 @@ Attachments and passages:
 
 - [x] Dragging a note, chat, file, or PDF row from the sidebar, or dragging a file from the computer, adds a chip; nothing is sent. **Add** does the same for a workspace note or PDF. An item can be attached once. Removing its chip removes it from the next message. Backspace or Delete beside an inline highlight pill removes that pill.
 - [x] **Add to chat** on a note header (⌘⇧L) opens a new side chat with the whole note attached as a note card. Highlighting text and choosing **Add to Chat** (⌘L) in a note or PDF uses the side chat already open beside that file, or opens one; it attaches the file card and puts a highlight pill at the caret. The pill for a note reads `title:12-18`; a PDF pill carries its page and line range.
+- [x] **Add to chat** on a chat's top bar attaches that whole chat to a new chat. The source chat moves to the left pane, the new chat opens in the right pane, and the source chat sits in the new composer as a chat card. Nothing is sent. The control is the same bordered button as on a note header.
 - [x] A note card sends the note as context with the message. A PDF card is the PDF itself to Claude; with another provider, or for a PDF named in the prompt with no card, the app sends its text and may cut a very long PDF. A chat or other file card names the item to the model.
 - [x] Dropping a chat on another chat attaches it as a chip. Dropping a note, chat, or file on an open note inserts a link instead. A favorite row drags the same way as its item.
 - [x] A highlighted passage in the thread can be sent back as a quote card with **Reply** or ⌘L. Removing the card or deleting its pill removes the passage from the next message.
@@ -437,9 +464,23 @@ Notes written by the model:
 Documents found online:
 
 - [x] When the user asks to find, locate, or list documents, books, papers, or PDFs online — “Find online documents of the main advaita books” — the model calls `find_documents` with the subject, written as a catalog holds it rather than as the request was phrased. The app searches the web and shows what it finds on a card under the reply, horizontally centered in the thread: one row per document with a PDF icon, the title, a line of detail — the repository, the author, the year, and the file size — a two-line snippet when the search sent one, and an arrow. The reply itself carries one or two short sentences and names documents in prose if it helps; it does not paste the links.
-- [x] Each row is a link to the PDF itself and opens in the browser. Nothing is downloaded into the workspace, and the card is stored with the reply, so a chat reopened from `chats/` shows the same rows.
-- [x] Internet Archive answers with no key: the app keeps items whose PDF is public, drops lending-library items, and links to the file. `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY` in `.daedalus/.env` adds a web search on top, which reaches PDFs hosted outside the archive; those rows show the site as the source. A search that finds nothing, or whose providers all fail, says so in the reply, and the reply still saves.
+- [x] Each row is a link to the PDF itself and opens in the browser. The card is stored with the reply, so a chat reopened from `chats/` shows the same rows and the same download controls.
+- [x] Every row has a download control, and the card header has **Download all**. Both open a folder picker over the app: **Files** and every folder under `files/`, with chevrons that open a branch, the chosen folder marked with a check, **New folder** under the current pick, and **Saves to `files/…`**. **Download** saves there; **Cancel**, Escape, or the dimmed backdrop closes the picker and saves nothing. The picker is the app’s own list of `files/` folders, not the macOS save dialog, because the PDF belongs in the workspace library.
+- [x] **Download all** saves the rows that are not saved yet, three at a time. A row shows a spinner while its PDF is fetched, a green check when the copy is in the library, and a red warning with a short reason when the link fails. A status line under the list reads how many were saved and where, or how many failed. A saved row keeps its check, and its control downloads the PDF again as a new copy.
+- [x] A saved PDF takes its name from the server’s `Content-Disposition`, else the row’s title, else the link. A name already used in that folder gets the next numeric suffix (`Book.pdf`, `Book 2.pdf`, …). The PDF appears in the Files module at once and opens in the PDF reader like any library PDF (§3.5). It joins the project stored on that folder, or the project selected in the switcher when the folder has none (§3.1).
+- [x] A link that answers with an HTML page, a body that is not a PDF, an HTTP error, a body over 250 MB, or no answer within three minutes fails on that row and leaves the library untouched; the row still opens in the browser. The card writes no bytes on its own: only a download the user starts reaches the workspace.
+- [x] Internet Archive answers with no key: the app keeps items whose PDF is public, drops lending-library items, and links to the file. `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY` in `.daedalus/.env`, set in Settings → Search, adds a web search on top, which reaches PDFs hosted outside the archive; those rows show the site as the source. A search that finds nothing, or whose providers all fail, says so in the reply, and the reply still saves.
 - [x] The card holds at most twelve rows, one per link, even when the model searches more than once in a turn. Two documents that resolve to the same link make one row.
+- [x] Hovering a row tints it `zinc-50` → `zinc-100` and underlines the title; the arrow and the download control beside it turn indigo. The title, the detail line, the snippet, and the card header keep their colors, as on the note card the model writes (§3.4.1), so a passing pointer does not recolor the text. The arrow and the download control are the same size, in one column at the right of the row; each gets the same white background and indigo ring when hovered or focused. Hover belongs to the row alone: pointing at the reply above the card, at the card header, or at another row leaves every other row as it is. Keyboard focus draws the same tint plus an indigo ring inside the row, and underlines the title.
+
+Document Search mode:
+
+- [x] Send in **Document Search** runs one search before the model is called. The prompt is the query, trimmed the same way `find_documents` trims one, and only the checked sources answer: Internet Archive, the keyed web search, or both.
+- [x] While that search runs, the spinner row above the reply reads **Searching Internet Archive for “{query}”…**, **Searching the web for “{query}”…**, or both names joined with **and** when both are checked. It clears before the reply streams.
+- [x] The documents the search finds are the reply’s document card, the same card `find_documents` fills, with the same rows, download controls, and stored state. The model answers from that one list in one or two short sentences: what was found, and the documents that answer the prompt. It does not paste links, and it does not search a second time in that turn.
+- [x] A search that finds nothing still answers: the reply says plainly that nothing was found, keeps the search’s own reason in the thread, and saves. A provider that fails is named the same way.
+- [x] The mode changes only where the reply comes from. Attachments, quoted passages, the model menu, note creation, Edit, Retry, and Copy behave as in **Agent**.
+- [x] Changing the mode or a source check saves at once on a chat already written under `chats/`, so the chat reopens in that mode. On Home and in a chat that has not been sent yet, the change is kept until the first send writes the chat file with it.
 
 Cost and focus:
 
@@ -486,6 +527,7 @@ UX:
 - [x] **Add to project** lists the projects, checks the current one, and says **No projects yet** when there are none. **Remove from project** appears when the item belongs to one.
 - [x] A new folder or an added item joins the project stored on the folder it goes into; when that folder has none, it follows the project selected in the switcher (§3.1).
 - [x] Drag a file row into a chat to attach it as a chip, or onto an open note to insert a link. Folder rows do not drag. A file or folder cannot be moved to another folder by dragging.
+- [x] A PDF saved from a chat’s document card lands in the chosen folder under `files/` and appears in the tree without a reload; it opens in the PDF reader like any other library PDF (§3.4.2).
 - [x] Search and the project switcher filter the tree in place; §3.2 and §3.1 own those rules.
 
 ### Canvas: file viewer
@@ -494,8 +536,9 @@ UI:
 
 - [x] A library file opens in a tab labeled with its whole name, extension included. 
 - [x] File preview header:
-  - [x] The file preview header shows the file name, then its full local path.
-  - [x] The PDF reader header shows the file name. A toolbar under it holds, left to right: **Previous page**, `{page} / {pages}`, **Next page**, a divider, **Zoom out**, the zoom percentage, and **Zoom in**.
+  - [x] The file preview header shows the file name, then its full local path, then the favorite star immediately left of the bordered **Add to chat** button at the right.
+  - [x] The PDF reader header shows the file name and the favorite star immediately left of the **Add to chat** button at the right. A toolbar under it holds, left to right: **Previous page**, `{page} / {pages}`, **Next page**, a divider, **Zoom out**, the zoom percentage, and **Zoom in**.
+  - [x] **Add to chat** is the same bordered control as on a note header (§3.3). It opens a chat in the right split pane beside the file, with this file attached as a file card; a PDF attaches the whole PDF, the same as ⌘L with nothing selected. Nothing is sent. The button is disabled in the PDF reader until the PDF has loaded.
 
 - [x] File preview body:
   - [x] The preview is read-only. Nothing in it can be edited.
@@ -532,6 +575,7 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 - [x] The left rail is labeled Workspace and lists:
   - General
   - Models
+  - Search
   - Notes
   - Chat
 
@@ -546,7 +590,7 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 - [x] **Models** holds the provider API keys, written to `.daedalus/.env`.
 - [x] The rows are Anthropic (`ANTHROPIC_API_KEY`) and DeepSeek (`DEEPSEEK_API_KEY`). A key is masked. The eye shows it. The trash control clears it. A row with a key says **Configured**.
 - [x] Each change is written to `.daedalus/.env` as it is made. That file is what the chat uses to decide which providers have a key.
-- [x] `.daedalus/.env` also carries two optional search keys the Models page does not show: `BRAVE_SEARCH_API_KEY` and `TAVILY_API_KEY`. Either one widens the chat’s document search (§3.4.2); with neither, Internet Archive answers alone.
+- [x] The optional web search keys live in **Search** (§3.6), not here.
 
 #### Active models
 
@@ -588,6 +632,13 @@ The ids and context windows are the ones the providers publish in November 2026.
 - [x] DeepSeek lists two models. The menu id is the string the DeepSeek client sends.
   - [x] DeepSeek Flash (`deepseek-flash`), 1M tokens. It is served by DeepSeek-V4.1-Flash-1017.
   - [x] DeepSeek V4 Pro (`deepseek-v4-pro`), 1M tokens. It is served by DeepSeek-V4-Pro-0813.
+
+### Search
+
+- [x] **Search** holds the optional web search keys the chat uses to find documents online, written to `.daedalus/.env`.
+- [x] The rows are Brave Search (`BRAVE_SEARCH_API_KEY`) and Tavily (`TAVILY_API_KEY`). A key is masked. The eye shows it. The trash control clears it. A row with a key says **Configured**.
+- [x] Each change is written to `.daedalus/.env` as it is made. Either key widens the chat’s document search beyond Internet Archive (§3.4.2); with both, both answer; with neither, Internet Archive answers alone.
+- [x] A key is also what lets **Internet Search** be checked in the composer’s Document Search panel (§3.4.1). With neither key that row is disabled and says to add one here. The source choice itself is made in the composer, not in this panel.
 
 ### Notes
 
@@ -665,3 +716,17 @@ The ids and context windows are the ones the providers publish in November 2026.
 - [x] Which Files folders are open is stored in the workspace session (`expandedFolders` in `.daedalus/workspace.json`) and restored with the workspace.
 - [x] The file preview is served by the main process: images up to 8 MB, text up to 1 MB, and no bytes for any other type. It reads `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` as images and `.csv`, `.txt`, `.md`, `.json`, `.bib`, `.log` as text. A file over its ceiling is served like an unsupported type, so the preview shows the **Open it in Finder** message in §3.5.
 - [x] The PDF reader uses `pdfjs-dist` and builds its text layer with the page, so a selection made just after a zoom matches what is on screen.
+- [x] `file:download` saves one PDF for the document card. Its arguments are the link, the card title, a workspace-relative `files/…` folder, and the active project. The renderer sends a link and a library-relative folder path, never a filesystem path: the main process resolves the destination through `libraryParent` and `assertInside`, so a folder outside `files/` is refused.
+- [x] The main process fetches the link with Node `fetch`, follows redirects, and sends a browser-like `User-Agent`, because archive hosts and CDNs answer one more often than a bare Node client. It streams the body to a temp file under the OS temp folder and enforces a 250 MB ceiling and a three-minute timeout. A body whose `Content-Type` is HTML, or whose first 1024 bytes lack `%PDF-`, is refused, so a sign-in page or a JSON error never reaches the library.
+- [x] `ProjectStore.addDownloadedFile` copies the temp file into the chosen folder with `unusedName` collision handling and assigns the project tag through `.daedalus/files.json`. It does not suppress the file watcher, so `files:changed` sends the new list and the sidebar shows the PDF. The temp file is removed on success and on failure.
+- [x] The card runs its downloads three at a time and reports each row on its own. The IPC reply is `{ ok: true, file }` or `{ ok: false, error }`, so the row shows the main process’s sentence without Electron’s invoke prefix, and a failure leaves no partial file behind.
+
+## 4.4 Chat modes
+
+- [x] `ChatMode` is `agent | document-search` in `shared/types.ts`. `chatModeFrom` reads a stored value and falls back to `agent`; `documentSourcesFrom` reads the two source flags and fills a missing one with its default; `effectiveDocumentSources` turns Internet Search off when the workspace has no Brave or Tavily key, so a saved check can never run a search with no key. `CHAT_MODES` and `nextChatMode` are what Shift+Tab walks.
+- [x] A chat file holds `chatMode` and `documentSources` beside `selectedModel`. `project.ts` reads them when it lists the workspace, and `serializeChatToJson` writes them back, so Rename, Add to project, and Remove from project keep them.
+- [x] `chat:writeMode` saves a mode or a source check at once. It reads the stored bundle, sets the two fields, and writes it back, so the thread is never rewritten or dropped by a toggle. A draft and Home keep the choice in memory; the first send writes it with the new chat, and `chat:send` writes both fields again with every reply.
+- [x] `searchOnlineDocuments` takes an optional `sources`. Absent, every repository the workspace can reach answers. `internetArchive: false` leaves Internet Archive out and `internetSearch: false` leaves Brave and Tavily out; with neither, no request is sent and the outcome says no source is selected. Brave and Tavily both answer when both keys are set.
+- [x] In Document Search the main process runs that search once, before the model call, and puts the results in the system prompt: one line per document with its title, author, year, repository, and URL, or the search’s reason when the list is empty. `find_documents` is not offered in that mode, so a turn cannot search twice; `create_note` is. The documents join the same `FoundDocument` merge `find_documents` uses, so the card and its download controls are unchanged.
+- [x] `ChatComposer` places the sources panel by the `popoverDirection` it already uses for its menus. With `'down'`, the centered new-chat composer, the panel is absolute under the bar (`top-full mt-2`), so the vertically centred block keeps its height and neither the bar nor the title re-centres. With `'up'`, a composer pinned in a thread, the panel is in flow above the bar inside the bottom-anchored footer, so the bar keeps its box and only the thread loses that height. `DocumentSourcesPanel` takes the placement in `className` and has no fixed height.
+- [x] `AIChatScreen` re-anchors a thread to the bottom when the mode changes and the reader was following the bottom, so opening or closing the panel does not leave the last message clipped.

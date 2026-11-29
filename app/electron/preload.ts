@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { FilePreview, ProjectState, WorkstationState, WorkspaceFile } from '../shared/types'
+import type { ChatMode, DocumentSources, DocumentDownloadRequest, DocumentDownloadResponse, FilePreview, ProjectState, WorkstationState, WorkspaceFile } from '../shared/types'
 
 const api = {
   isElectron: true as const,
@@ -67,6 +67,12 @@ const api = {
     parent?: string,
     projectFolder?: string | null
   ): Promise<WorkspaceFile[]> => ipcRenderer.invoke(IPC.fileImport, kind, parent, projectFolder),
+  downloadDocument: (
+    request: DocumentDownloadRequest,
+    parentRel?: string,
+    projectFolder?: string | null
+  ): Promise<DocumentDownloadResponse> =>
+    ipcRenderer.invoke(IPC.fileDownload, request, parentRel, projectFolder),
   previewFile: (fileId: string): Promise<FilePreview> =>
     ipcRenderer.invoke(IPC.filePreview, fileId),
   readFileBytes: (fileId: string): Promise<Uint8Array> =>
@@ -88,6 +94,10 @@ const api = {
   writeEnv: (patch: Record<string, string | null>) => ipcRenderer.invoke(IPC.envWrite, patch),
   providerStatus: () => ipcRenderer.invoke(IPC.envProviderStatus),
   chatSend: (payload: unknown) => ipcRenderer.invoke(IPC.chatSend, payload),
+  writeChatMode: (
+    fileId: string,
+    payload: { chatMode: ChatMode; documentSources: DocumentSources }
+  ): Promise<WorkspaceFile[]> => ipcRenderer.invoke(IPC.chatWriteMode, fileId, payload),
   onChatStream: (cb: (data: unknown) => void) => {
     const handler = (_: Electron.IpcRendererEvent, data: unknown) => cb(data)
     ipcRenderer.on(IPC.chatStream, handler)

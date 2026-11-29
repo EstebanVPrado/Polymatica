@@ -15,9 +15,15 @@ import {
   attachmentDetail,
   ChatAttachment,
   ChatMessage,
+  ChatMode,
   ChatQuote,
   ChatSelectionRef,
   composerParts,
+  chatModeFrom,
+  documentSourcesFrom,
+  effectiveDocumentSources,
+  DEFAULT_DOCUMENT_SOURCES,
+  DocumentSources,
   CHATS_FOLDER,
   DAEDALUS_FOLDER,
   INITIAL_LLM_PROVIDERS,
@@ -57,6 +63,7 @@ import {
   modelsForWorkspace,
   type ModelOption,
 } from '@shared/models';
+import type { FoundDocument } from '@shared/documents';
 import { noteBlocksMatch, noteChatDocument, noteHasUserContent, serializeBlocksToMarkdown } from '@shared/markdown';
 import {
   companionFolderForParent,
@@ -433,7 +440,7 @@ function rewriteDraftLinks(blocks: NoteBlock[], ids: Map<string, string>): NoteB
 }
 
 function chatNameForSource(fileName: string): string {
-  const stem = fileName.replace(/\.(pdf|md)$/i, '').replace(/[\\/]/g, ' ').trim() || 'Chat';
+  const stem = fileName.replace(/\.(pdf|md|json)$/i, '').replace(/[\\/]/g, ' ').trim() || 'Chat';
   const clipped = stem.length > 48 ? stem.slice(0, 48).trim() : stem;
   return `Chat — ${clipped}.json`;
 }
@@ -1488,6 +1495,9 @@ export function App() {
     });
   }, [layout]);
   const [homeModelId, setHomeModelId] = useState('');
+  const [homeChatMode, setHomeChatMode] = useState<ChatMode>('agent');
+  const [homeDocumentSources, setHomeDocumentSources] =
+    useState<DocumentSources>(DEFAULT_DOCUMENT_SOURCES);
   React.useEffect(() => {
     if (homeModelId && availableModels.some((model) => model.id === homeModelId)) return;
     setHomeModelId(workspaceDefaultModelId ?? '');
@@ -1523,12 +1533,17 @@ export function App() {
   const [settings, setSettings] = useState<WorkspaceSettings>({
     vaultPath: '~/Documents/DaedalusVault',
     providers: INITIAL_LLM_PROVIDERS,
+    searchKeys: { brave: '', tavily: '' },
     activeModelIds: null,
     defaultModelId: null,
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
   const vaultPath = settings.vaultPath;
+  /** Brave or Tavily answers only when the workspace has a key (§3.6). */
+  const internetSearchAvailable = Boolean(
+    settings.searchKeys.brave.trim() || settings.searchKeys.tavily.trim()
+  );
 
   const enterProject = useCallback(async (root: string) => {
     if (!window.daedalus) return;
@@ -1567,6 +1582,10 @@ export function App() {
         ...current,
         vaultPath: opened.root,
         providers: env.providers,
+        searchKeys: {
+          brave: env.text?.BRAVE_SEARCH_API_KEY ?? '',
+          tavily: env.text?.TAVILY_API_KEY ?? '',
+        },
         activeModelIds: env.activeModelIds,
         defaultModelId: env.defaultModelId,
       }));
@@ -1577,6 +1596,8 @@ export function App() {
           env.defaultModelId
         ) ?? ''
       );
+      setHomeChatMode('agent');
+      setHomeDocumentSources(DEFAULT_DOCUMENT_SOURCES);
       setSearchQuery('');
       const meta = parseWorkspaceMetadata(
         opened.files.find((file) => file.type === 'workspace')?.textContent
@@ -2123,6 +2144,43 @@ export function App() {
           name: source.name,
           detail,
           fileId: source.id,
+        },
+      },
+      { newChat: true }
+    );
+  };
+
+  /** §3.5: the file viewer attaches the open library file to a new chat. */
+  const handleAddFileToChat = async (source: WorkspaceFile) => {
+    await injectIntoSourceChat(
+      source,
+      {
+        attachment: {
+          id: `vault:${source.id}`,
+          kind: 'file',
+          name: source.name,
+          detail: attachmentDetail('file', source.name),
+          fileId: source.id,
+          icon: source.icon || undefined,
+        },
+      },
+      { newChat: true }
+    );
+  };
+
+  /** §3.4: a chat attaches to a new chat as a chat card. */
+  const handleAddChatToChat = async (source: WorkspaceFile) => {
+    const name = source.name.replace(/\.json$/i, '').trim() || 'Chat';
+    await injectIntoSourceChat(
+      source,
+      {
+        attachment: {
+          id: `vault:${source.id}`,
+          kind: 'chat',
+          name,
+          detail: attachmentDetail('chat', name),
+          fileId: source.id,
+          icon: source.icon || undefined,
         },
       },
       { newChat: true }
@@ -2886,6 +2944,8 @@ export function App() {
               ),
               messages: existing.messages ? structuredClone(existing.messages) : [],
               selectedModel: existing.selectedModel,
+              chatMode: existing.chatMode,
+              documentSources: existing.documentSources,
             };
       openDraftFile(copy);
       return;
@@ -3164,6 +3224,27 @@ export function App() {
     }
   };
 
+  /**
+   * Save a PDF from a reply's document card into the Files library.
+   *
+   * The card picks the destination in its own tree; this only carries the link
+   * and the active project across the bridge. The main process writes the file
+   * and the workspace watcher refreshes the sidebar, so no list is adopted here.
+   */
+  const handleDownloadDocument = async (
+    document: FoundDocument,
+    folder: string
+  ): Promise<WorkspaceFile> => {
+    if (!window.daedalus) throw new Error('Downloads need the desktop app.');
+    const response = await window.daedalus.downloadDocument(
+      { url: document.url, name: document.title },
+      folder,
+      activeLibraryProject()
+    );
+    if (!response.ok) throw new Error(response.error);
+    return response.file;
+  };
+
   /** Delete a note, every note nested under it, and the subpage cards that open them. */
   const deleteNoteTree = async (target: WorkspaceFile) => {
     const library = filesRef.current;
@@ -3324,6 +3405,14 @@ export function App() {
   ) => {
     if (!window.daedalus) return;
     const liveFiles = filesRef.current;
+    const homeChat = chatFileId === HOME_CHAT_ID;
+    const chatFile = liveFiles.find((f) => f.id === chatFileId);
+    /** The mode and sources this send uses, clamped to the keys the workspace has. */
+    const sendChatMode: ChatMode = homeChat ? homeChatMode : chatModeFrom(chatFile?.chatMode);
+    const sendSources = effectiveDocumentSources(
+      homeChat ? homeDocumentSources : documentSourcesFrom(chatFile?.documentSources),
+      internetSearchAvailable
+    );
     if (rewindBeforeMessageId) {
       setFiles((prev) =>
         prev.map((f) => {
@@ -3357,6 +3446,8 @@ export function App() {
       quotes,
       newNotePosition: readNewNotePosition(),
       rewindBeforeMessageId,
+      chatMode: sendChatMode,
+      documentSources: sendSources,
     })) as { files?: WorkspaceFile[]; noteId?: string };
     if (result.files) adoptDiskFilesRef.current(result.files);
     if (result.noteId) {
@@ -3373,6 +3464,45 @@ export function App() {
       prev.map((f) => (f.id === chatFileId ? { ...f, selectedModel: modelId } : f))
     );
     pushLog();
+  };
+
+  /**
+   * The mode and its source checks (§3.4). Home keeps them in memory until its
+   * first send creates a chat; a stored chat saves them at once, so reopening the
+   * chat shows the same chip; a draft keeps them until it is written.
+   */
+  const persistChatMode = (chatFileId: string, mode: ChatMode, sources: DocumentSources) => {
+    if (isDraftFileId(chatFileId) || !window.daedalus) return;
+    void window.daedalus
+      .writeChatMode(chatFileId, { chatMode: mode, documentSources: sources })
+      .then((next) => adoptDiskFilesRef.current(next as WorkspaceFile[]))
+      .catch(() => {
+        /* The next send writes the mode again with the thread. */
+      });
+  };
+
+  const handleChangeChatMode = (chatFileId: string, mode: ChatMode) => {
+    const existing = filesRef.current.find((f) => f.id === chatFileId);
+    const sources = documentSourcesFrom(existing?.documentSources);
+    if (chatFileId === HOME_CHAT_ID) {
+      setHomeChatMode(mode);
+      return;
+    }
+    setFiles((prev) => prev.map((f) => (f.id === chatFileId ? { ...f, chatMode: mode } : f)));
+    persistChatMode(chatFileId, mode, sources);
+  };
+
+  const handleChangeDocumentSources = (chatFileId: string, sources: DocumentSources) => {
+    const existing = filesRef.current.find((f) => f.id === chatFileId);
+    const mode = chatModeFrom(existing?.chatMode);
+    if (chatFileId === HOME_CHAT_ID) {
+      setHomeDocumentSources(sources);
+      return;
+    }
+    setFiles((prev) =>
+      prev.map((f) => (f.id === chatFileId ? { ...f, documentSources: sources } : f))
+    );
+    persistChatMode(chatFileId, mode, sources);
   };
 
   const handleComposeDraftChat = async (draftId: string, composed: ChatComposeDraft) => {
@@ -3395,6 +3525,8 @@ export function App() {
       schema: 'daedalus.chat.v1',
       file: created.name,
       selectedModel: composed.modelId,
+      chatMode: composed.chatMode ?? 'agent',
+      documentSources: composed.documentSources ?? DEFAULT_DOCUMENT_SOURCES,
       messages: [],
       ...(project ? { project } : {}),
     })) as WorkspaceFile[];
@@ -3439,6 +3571,8 @@ export function App() {
       schema: 'daedalus.chat.v1',
       file: created.name,
       selectedModel: draft.modelId,
+      chatMode: draft.chatMode ?? 'agent',
+      documentSources: draft.documentSources ?? DEFAULT_DOCUMENT_SOURCES,
       messages: [],
       ...(project ? { project } : {}),
     })) as WorkspaceFile[];
@@ -3474,6 +3608,8 @@ export function App() {
     localPath: '',
     messages: [],
     selectedModel: homeModelId,
+    chatMode: homeChatMode,
+    documentSources: homeDocumentSources,
   };
 
   const consumeLaunch = (chatId: string) => {
@@ -3495,6 +3631,8 @@ export function App() {
     patch.ACTIVE_MODELS =
       next.activeModelIds === null ? null : next.activeModelIds.join(',');
     patch.DEFAULT_MODEL = next.defaultModelId;
+    patch.BRAVE_SEARCH_API_KEY = next.searchKeys.brave.trim();
+    patch.TAVILY_API_KEY = next.searchKeys.tavily.trim();
     const result = await window.daedalus.writeEnv(patch);
     setSettings((s) => ({
       ...s,
@@ -3512,8 +3650,18 @@ export function App() {
       file={homeFile}
       allNotes={allNotes}
       pdfs={workspacePdfs}
+      files={files}
+      onDownloadDocument={handleDownloadDocument}
+      onCreateFolder={handleCreateFolder}
       onSendMessage={handleSendMessage}
       onChangeModel={handleChangeModel}
+      onChangeChatMode={handleChangeChatMode}
+      onChangeDocumentSources={handleChangeDocumentSources}
+      internetSearchAvailable={internetSearchAvailable}
+      onOpenSearchSettings={() => {
+        setSettingsSection('search');
+        setSettingsOpen(true);
+      }}
       onToggleCreatedFile={() => {}}
       availableModels={availableModels}
       configuredProviders={configuredProviders}
@@ -3548,11 +3696,22 @@ export function App() {
           viewKey={viewKey}
           onSendSelection={(text, options) => handleSendSelectionToChat(paneFile, text, options)}
           onSendPdf={(payload) => handleSendPdfToChat(paneFile, payload)}
+          isFavorite={sidebarFavoritePaths(workspaceMeta).includes(relativePathOf(paneFile))}
+          onToggleFavorite={() => handleToggleFavorite(relativePathOf(paneFile))}
         />
       );
     }
     if (paneFile.type === 'file') {
-      return <ProjectFilePreview key={paneFile.id} file={paneFile} viewKey={viewKey} />;
+      return (
+        <ProjectFilePreview
+          key={paneFile.id}
+          file={paneFile}
+          viewKey={viewKey}
+          onAddToChat={() => handleAddFileToChat(paneFile)}
+          isFavorite={sidebarFavoritePaths(workspaceMeta).includes(relativePathOf(paneFile))}
+          onToggleFavorite={() => handleToggleFavorite(relativePathOf(paneFile))}
+        />
+      );
     }
     if (paneFile.type === 'note') {
       const noteWorkspaceMeta = parseWorkspaceMetadata(
@@ -3591,8 +3750,18 @@ export function App() {
         file={paneFile}
         allNotes={allNotes}
         pdfs={workspacePdfs}
+        files={files}
+        onDownloadDocument={handleDownloadDocument}
+        onCreateFolder={handleCreateFolder}
         onSendMessage={handleSendMessage}
         onChangeModel={handleChangeModel}
+        onChangeChatMode={handleChangeChatMode}
+        onChangeDocumentSources={handleChangeDocumentSources}
+        internetSearchAvailable={internetSearchAvailable}
+        onOpenSearchSettings={() => {
+          setSettingsSection('search');
+          setSettingsOpen(true);
+        }}
         onCompose={
           isDraftFileId(paneFile.id)
             ? (composed) => handleComposeDraftChat(paneFile.id, composed)
@@ -3624,6 +3793,9 @@ export function App() {
         onLaunchSettled={() =>
           setChatLaunch((current) => (current?.chatId === paneFile.id ? null : current))
         }
+        onAddChatToChat={() => handleAddChatToChat(paneFile)}
+        isFavorite={sidebarFavoritePaths(workspaceMeta).includes(relativePathOf(paneFile))}
+        onToggleFavorite={() => handleToggleFavorite(relativePathOf(paneFile))}
       />
     );
   };

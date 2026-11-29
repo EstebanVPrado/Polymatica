@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Minus, Plus } from 'lucide-react';
 import { modShortcut, SelectionToolbar } from './SelectionToolbar';
+import { AddToChatButton } from './AddToChatButton';
+import { FavoriteButton } from './FavoriteButton';
 import { rememberFileViewPosition, savedFileViewPosition } from '../fileViewScroll';
 import {
   getDocument,
@@ -496,12 +498,17 @@ export function PdfViewer({
   viewKey,
   onSendSelection,
   onSendPdf,
+  isFavorite = false,
+  onToggleFavorite,
 }: {
   file: WorkspaceFile;
   /** Tab identity, so the left and right panes can hold this file apart. */
   viewKey: string;
   onSendSelection: (selection: ChatSelectionRef, options?: { newChat?: boolean }) => void;
   onSendPdf: (payload: PdfChatScope) => void;
+  /** Whether this library PDF is a favorite (§3.0). */
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const sendRef = useRef(onSendSelection);
@@ -983,8 +990,14 @@ export function PdfViewer({
 
   return (
     <div ref={rootRef} className="pdf-viewer flex h-full min-h-0 flex-col bg-white select-text">
-      <div className="border-b border-zinc-200 px-6 py-3">
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-6 py-3">
         <div className="truncate text-sm font-medium text-zinc-900">{file.name}</div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onToggleFavorite ? (
+            <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />
+          ) : null}
+          <AddToChatButton onClick={() => sendScopeRef.current('document')} disabled={!pdf} />
+        </div>
       </div>
 
       <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-1.5">

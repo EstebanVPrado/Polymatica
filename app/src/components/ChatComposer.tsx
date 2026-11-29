@@ -8,7 +8,9 @@ import {
   MessageSquare,
   Plus,
   ArrowUp,
+  Search,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   composerIsBlank,
@@ -18,11 +20,51 @@ import {
   quoteToken,
   removeQuoteToken,
   type ChatAttachment,
+  type ChatMode,
   type ChatQuote,
+  type DocumentSources,
   type WorkspaceFile,
 } from '@shared/types';
 import { groupModelsByProvider, type ModelOption } from '@shared/models';
 import { noteDisplayTitle } from '@shared/notePages';
+
+/**
+ * The two modes the chip switches between. Agent is the default; Document Search
+ * runs one search over the checked sources before the model answers (§3.4).
+ */
+const CHAT_MODE_OPTIONS: {
+  id: ChatMode;
+  label: string;
+  detail: string;
+  icon: LucideIcon;
+  textClass: string;
+  chipClass: string;
+}[] = [
+  {
+    id: 'agent',
+    label: 'Agent',
+    detail: 'Ask the model, with its tools',
+    icon: MessageSquare,
+    textClass: 'text-emerald-900',
+    chipClass: 'bg-emerald-200 text-emerald-900 hover:bg-emerald-300',
+  },
+  {
+    id: 'document-search',
+    label: 'Document Search',
+    detail: 'Search sources, then answer',
+    icon: Search,
+    textClass: 'text-indigo-900',
+    chipClass: 'bg-indigo-200 text-indigo-900 hover:bg-indigo-300',
+  },
+];
+
+function modeOption(mode: ChatMode) {
+  return CHAT_MODE_OPTIONS.find((option) => option.id === mode) ?? CHAT_MODE_OPTIONS[0];
+}
+
+function composerPlaceholder(mode: ChatMode): string {
+  return mode === 'document-search' ? 'Search for documents…' : 'How can I help you today?';
+}
 
 /** A PDF card, not a single-page chip. This card sends the whole file. */
 function isPdfCard(attachment: ChatAttachment): boolean {
@@ -697,6 +739,107 @@ export function ComposerInput({
   );
 }
 
+/**
+ * One check row in the Document Search source panel. The whole row is the click
+ * target, the same as the model rows in Settings → Models.
+ */
+function SourceRow({
+  label,
+  detail,
+  checked,
+  disabled = false,
+  onToggle,
+}: {
+  label: string;
+  detail: string;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-disabled={disabled || undefined}
+      disabled={disabled}
+      onClick={onToggle}
+      className={`flex w-full items-center justify-between gap-3 rounded-lg px-1.5 py-1 text-left transition ${
+        disabled ? 'cursor-default opacity-60' : 'cursor-pointer hover:bg-white'
+      }`}
+    >
+      <span className="min-w-0">
+        <span className="block text-xs font-medium text-zinc-800">{label}</span>
+        <span className="block text-[10px] text-zinc-400">{detail}</span>
+      </span>
+      <span
+        aria-hidden
+        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+          checked ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-zinc-300 bg-white'
+        }`}
+      >
+        {checked && <Check className="h-3 w-3" strokeWidth={3} />}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The sources Document Search may search. It belongs to the composer and only
+ * shows in Document Search mode (§3.4.1). Internet Search needs a Brave or Tavily
+ * key, so without one its row cannot be checked and the panel says where to add
+ * one. The panel never resizes the composer: the caller places it (§3.4.1).
+ */
+export function DocumentSourcesPanel({
+  sources,
+  internetSearchAvailable,
+  onChange,
+  onOpenSearchSettings,
+  className = '',
+}: {
+  sources: DocumentSources;
+  internetSearchAvailable: boolean;
+  onChange: (sources: DocumentSources) => void;
+  onOpenSearchSettings: () => void;
+  /** Placement and spacing, set by the composer for its view. */
+  className?: string;
+}) {
+  return (
+    <div className={`rounded-xl border border-zinc-200 bg-zinc-50/70 px-2.5 py-2 ${className}`}>
+      <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+        Sources
+      </div>
+      <div className="mt-1 space-y-0.5">
+        <SourceRow
+          label="Internet Archive"
+          detail="Public-domain PDFs."
+          checked={sources.internetArchive}
+          onToggle={() => onChange({ ...sources, internetArchive: !sources.internetArchive })}
+        />
+        <SourceRow
+          label="Internet Search"
+          detail="PDFs across the web, by Brave or Tavily."
+          checked={sources.internetSearch && internetSearchAvailable}
+          disabled={!internetSearchAvailable}
+          onToggle={() => onChange({ ...sources, internetSearch: !sources.internetSearch })}
+        />
+      </div>
+      {!internetSearchAvailable && (
+        <p className="mt-1.5 px-1.5 text-[11px] leading-4 text-zinc-500">
+          Add a Brave or Tavily API key to use Internet Search.{' '}
+          <button
+            type="button"
+            onClick={onOpenSearchSettings}
+            className="font-medium text-indigo-700 underline-offset-2 hover:underline cursor-pointer"
+          >
+            Open Settings → Search
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export interface ChatComposerProps {
   fileId: string;
   input: string;
@@ -725,6 +868,15 @@ export interface ChatComposerProps {
   defaultModelId: string | null;
   onChangeModel: (modelId: string) => void;
   onChooseModels: () => void;
+  /** Agent, or Document Search. Shown on the chip in the bottom row. */
+  chatMode: ChatMode;
+  onChangeChatMode: (mode: ChatMode) => void;
+  /** Sources saved on this chat. The panel under the bar checks them. */
+  documentSources: DocumentSources;
+  onChangeDocumentSources: (sources: DocumentSources) => void;
+  /** False with no Brave or Tavily key: Internet Search cannot be checked. */
+  internetSearchAvailable: boolean;
+  onOpenSearchSettings: () => void;
   popoverDirection?: 'up' | 'down';
   keyWarning: string | null;
 }
@@ -754,6 +906,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   defaultModelId,
   onChangeModel,
   onChooseModels,
+  chatMode,
+  onChangeChatMode,
+  documentSources,
+  onChangeDocumentSources,
+  internetSearchAvailable,
+  onOpenSearchSettings,
   popoverDirection = 'up',
   keyWarning,
 }) => {
@@ -762,12 +920,18 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [sourceQuery, setSourceQuery] = useState('');
   const [submenuSide, setSubmenuSide] = useState<'left' | 'right'>('right');
   const [showModelDropdown, setShowModelDropdown] = useState(false);
+  const [showModeDropdown, setShowModeDropdown] = useState(false);
   const addMenuRef = useRef<HTMLDivElement>(null);
   const addPanelRef = useRef<HTMLDivElement>(null);
+  const modeMenuRef = useRef<HTMLDivElement>(null);
   const sourceFilterRef = useRef<HTMLInputElement>(null);
 
   const popoverPositionClass = popoverDirection === 'down' ? 'top-11' : 'bottom-11';
   const modelGroups = groupModelsByProvider(models);
+  const mode = modeOption(chatMode);
+  const ModeIcon = mode.icon;
+  /** Internet Search reads as checked only when a key can run it. */
+  const webChecked = documentSources.internetSearch && internetSearchAvailable;
 
   const closeAddMenu = () => {
     setAddMenuOpen(false);
@@ -778,7 +942,26 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   useEffect(() => {
     closeAddMenu();
     setShowModelDropdown(false);
+    setShowModeDropdown(false);
   }, [fileId]);
+
+  useEffect(() => {
+    if (!showModeDropdown) return;
+    const onPointer = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Node && modeMenuRef.current?.contains(target)) return;
+      setShowModeDropdown(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowModeDropdown(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [showModeDropdown]);
 
   useEffect(() => {
     if (!addMenuOpen) return;
@@ -812,6 +995,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const closeMenus = () => {
     closeAddMenu();
     setShowModelDropdown(false);
+    setShowModeDropdown(false);
   };
 
   const openAddPanel = (panel: 'note' | 'pdf') => {
@@ -825,8 +1009,28 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     onSubmit();
   };
 
+  /**
+   * The sources panel never reflows the composer, so switching modes cannot move
+   * the prompt field (§3.4.1). A thread's composer is pinned to the bottom of the
+   * window, so the panel goes above the bar there and takes the thread's space. A
+   * new chat's composer floats in the middle of the canvas, so the panel hangs
+   * below the bar as an overlay and the bar keeps its exact place.
+   */
+  const sourcesPanel =
+    chatMode === 'document-search' ? (
+      <DocumentSourcesPanel
+        sources={documentSources}
+        internetSearchAvailable={internetSearchAvailable}
+        onChange={onChangeDocumentSources}
+        onOpenSearchSettings={onOpenSearchSettings}
+      />
+    ) : null;
+
   return (
-    <div className="w-full max-w-2xl mx-auto">
+    <div className="relative w-full max-w-2xl mx-auto">
+      {popoverDirection === 'up' && sourcesPanel && (
+        <div className="mb-1.5">{sourcesPanel}</div>
+      )}
       {keyWarning && (
         <div
           role="alert"
@@ -862,7 +1066,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           onRemoveQuote={onRemoveQuote}
           onCaret={onCaret}
           onSubmit={submit}
-          placeholder="How can I help you today?"
+          placeholder={composerPlaceholder(chatMode)}
           inputRef={inputRef}
           cursor={cursor}
           autoFocus={autoFocus}
@@ -881,6 +1085,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 if (addMenuOpen) closeAddMenu();
                 else setAddMenuOpen(true);
                 setShowModelDropdown(false);
+                setShowModeDropdown(false);
               }}
               className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
                 addMenuOpen
@@ -954,6 +1159,69 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             )}
           </div>
 
+          <div className="relative shrink-0" ref={modeMenuRef}>
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={showModeDropdown}
+              aria-label="Chat mode"
+              title="Chat mode (Shift+Tab)"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setShowModeDropdown((open) => !open);
+                setShowModelDropdown(false);
+                closeAddMenu();
+              }}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full pl-2.5 pr-2 text-[13px] font-medium leading-none transition cursor-pointer ${mode.chipClass}`}
+            >
+              <ModeIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span className="whitespace-nowrap">{mode.label}</span>
+              <ChevronDown className="h-3 w-3 shrink-0 opacity-80" strokeWidth={2.25} />
+            </button>
+
+            {showModeDropdown && (
+              <div
+                role="listbox"
+                aria-label="Chat mode"
+                className={`absolute ${popoverPositionClass} left-0 w-64 rounded-2xl bg-white border border-zinc-200 shadow-xl p-1.5 z-30`}
+              >
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Chat mode
+                </div>
+                {CHAT_MODE_OPTIONS.map((option) => {
+                  const selected = option.id === chatMode;
+                  const OptionIcon = option.icon;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        onChangeChatMode(option.id);
+                        setShowModeDropdown(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl text-left hover:bg-zinc-100 cursor-pointer"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <OptionIcon className={`h-3.5 w-3.5 shrink-0 ${option.textClass}`} strokeWidth={2} />
+                        <span className="min-w-0">
+                          <span className={`block text-xs font-medium ${option.textClass}`}>
+                            {option.label}
+                          </span>
+                          <span className="block text-[10px] text-zinc-400">{option.detail}</span>
+                        </span>
+                      </span>
+                      {selected && <Check className={`w-3.5 h-3.5 shrink-0 ${option.textClass}`} />}
+                    </button>
+                  );
+                })}
+                <div className="px-2.5 pt-1 pb-0.5 text-[10px] text-zinc-400">Shift+Tab to switch</div>
+              </div>
+            )}
+          </div>
+
           <div className="flex-1 min-w-2" />
 
           <div className="relative shrink-0">
@@ -964,6 +1232,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               onClick={() => {
                 setShowModelDropdown((open) => !open);
                 closeAddMenu();
+                setShowModeDropdown(false);
               }}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-200/60 transition cursor-pointer"
               title="Models"
@@ -1090,6 +1359,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </button>
         </div>
       </form>
+      {popoverDirection === 'down' && sourcesPanel && (
+        <div className="absolute inset-x-0 top-full mt-2 z-10">{sourcesPanel}</div>
+      )}
     </div>
   );
 };

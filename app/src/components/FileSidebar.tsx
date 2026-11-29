@@ -42,6 +42,7 @@ import {
   NOTES_FOLDER,
   REFS_FOLDER,
   canTagToProject,
+  compareChatsNewestFirst,
   containingProject,
   defaultFolderFor,
   isDraftFileId,
@@ -1553,7 +1554,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     file.name.toLowerCase().includes(searchQuery.toLowerCase());
   const chatFiles = files
     .filter((file) => isSidebarChat(file, projectFolders) && matchesQuery(file))
-    .filter((file) => matchesProjectFilter(file, activeProject, files));
+    .filter((file) => matchesProjectFilter(file, activeProject, files))
+    .sort(compareChatsNewestFirst);
   const noteFiles = files
     .filter((file) => isSidebarNote(file, projectFolders))
     .filter((file) => matchesProjectFilter(file, activeProject, files));

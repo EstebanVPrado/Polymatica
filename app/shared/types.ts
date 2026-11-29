@@ -57,6 +57,69 @@ export interface NoteBlock {
   depth?: number;
 }
 
+/**
+ * What a chat does with the prompt. Agent is the default: the model answers and
+ * may call its tools. Document Search searches the chosen sources first, and the
+ * model then answers from what that one search returned.
+ */
+export type ChatMode = 'agent' | 'document-search';
+
+/** Shift+Tab walks this list. */
+export const CHAT_MODES: ChatMode[] = ['agent', 'document-search'];
+
+export function nextChatMode(mode: ChatMode): ChatMode {
+  const index = CHAT_MODES.indexOf(mode);
+  return CHAT_MODES[(index + 1) % CHAT_MODES.length];
+}
+
+/** A chat file with no mode, or one this version does not know, is an Agent chat. */
+export function chatModeFrom(value: unknown): ChatMode {
+  return value === 'document-search' ? 'document-search' : 'agent';
+}
+
+/** Which repositories a Document Search prompt searches. */
+export interface DocumentSources {
+  /** Internet Archive. Needs no key. */
+  internetArchive: boolean;
+  /** Brave or Tavily, whichever the workspace has a key for. */
+  internetSearch: boolean;
+}
+
+export const DEFAULT_DOCUMENT_SOURCES: DocumentSources = {
+  internetArchive: true,
+  internetSearch: true,
+};
+
+/** Reads the sources stored on a chat file. A missing field takes the default. */
+export function documentSourcesFrom(value: unknown): DocumentSources {
+  if (!value || typeof value !== 'object') return { ...DEFAULT_DOCUMENT_SOURCES };
+  const raw = value as Record<string, unknown>;
+  return {
+    internetArchive:
+      typeof raw.internetArchive === 'boolean'
+        ? raw.internetArchive
+        : DEFAULT_DOCUMENT_SOURCES.internetArchive,
+    internetSearch:
+      typeof raw.internetSearch === 'boolean'
+        ? raw.internetSearch
+        : DEFAULT_DOCUMENT_SOURCES.internetSearch,
+  };
+}
+
+/**
+ * The sources a send really searches. Internet Search cannot run without a Brave
+ * or Tavily key, so it is off until one is set (§3.6).
+ */
+export function effectiveDocumentSources(
+  sources: DocumentSources,
+  internetSearchAvailable: boolean
+): DocumentSources {
+  return {
+    internetArchive: sources.internetArchive,
+    internetSearch: sources.internetSearch && internetSearchAvailable,
+  };
+}
+
 export interface SourceChip {
   id: string;
   kind: SourceKind;
@@ -315,7 +378,10 @@ export interface WorkspaceFile {
   type: 'note' | 'chat' | 'env' | 'workspace' | 'file' | 'folder';
   extension: string;
   icon: string;
+  /** Label shown for the last write, e.g. `Today` or `Just now`. */
   updatedAt: string;
+  /** Last write in milliseconds since epoch. Sorts lists chronologically. */
+  updatedAtMs?: number;
   localPath: string;
   // For notes (.md)
   blocks?: NoteBlock[];
@@ -329,6 +395,10 @@ export interface WorkspaceFile {
   // For chats (.json)
   messages?: ChatMessage[];
   selectedModel?: string;
+  /** Agent, or Document Search (§3.4). A missing field is `agent`. */
+  chatMode?: ChatMode;
+  /** Document Search sources saved on this chat. */
+  documentSources?: DocumentSources;
   // Plain text for .daedalus/.env and .daedalus/workspace.json
   textContent?: string;
 }
@@ -339,6 +409,18 @@ export interface FilePreview {
   dataUrl?: string;
   bytes: number;
 }
+
+/** One PDF from a chat's document card, queued to be saved into the library. */
+export interface DocumentDownloadRequest {
+  url: string;
+  /** Card title. The main process turns it into a file name. */
+  name?: string;
+}
+
+/** Reply to one download. A failure carries a sentence the card can show. */
+export type DocumentDownloadResponse =
+  | { ok: true; file: WorkspaceFile }
+  | { ok: false; error: string };
 
 export const DAEDALUS_FOLDER = '.daedalus';
 export const NOTES_FOLDER = 'notes';
@@ -586,6 +668,16 @@ export function isSidebarChat(
   // A chat that has not been sent yet has no file on disk, so it has no row.
   if (isDraftFileId(file.id)) return false;
   return file.folder === CHATS_FOLDER || file.folder === '';
+}
+
+/**
+ * Chat list order: newest first, by the chat file's last write. A file with no
+ * timestamp sorts last, and the name breaks a tie so the order stays stable.
+ */
+export function compareChatsNewestFirst(a: WorkspaceFile, b: WorkspaceFile): number {
+  const delta = (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
+  if (delta !== 0) return delta;
+  return sidebarChatLabel(a).localeCompare(sidebarChatLabel(b));
 }
 
 /** Effective project membership for a note (child pages inherit from the root page). */
@@ -1668,6 +1760,8 @@ export function serializeChatToJson(file: WorkspaceFile): string {
     messages: file.messages || [],
   };
   if (file.project) payload.project = file.project;
+  if (file.chatMode) payload.chatMode = file.chatMode;
+  if (file.documentSources) payload.documentSources = file.documentSources;
   return JSON.stringify(payload, null, 2);
 }
 

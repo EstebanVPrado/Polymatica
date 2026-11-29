@@ -15,8 +15,9 @@ import {
 } from './env'
 import { runAgentCompletion } from './chat'
 import { readPdfFile } from './pdfText'
-import type { ChatMessage, ChatQuote, LLMProviderConfig, ReferenceRecord, WorkspaceFile, WorkstationState } from '../shared/types'
-import { DAEDALUS_FOLDER, NOTES_FOLDER, parseWorkstationState, withClaimOnReferencesNote, createReferencesNote } from '../shared/types'
+import { downloadPdfToTemp } from './documentDownload'
+import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentSources, LLMProviderConfig, ReferenceRecord, WorkspaceFile, WorkstationState } from '../shared/types'
+import { DAEDALUS_FOLDER, FILES_FOLDER, NOTES_FOLDER, chatModeFrom, documentSourcesFrom, parseWorkstationState, withClaimOnReferencesNote, createReferencesNote } from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
 import { parseMarkdownToBlocks } from '../shared/markdown'
 import type { NewNotePosition } from '../shared/notePosition'
@@ -494,6 +495,23 @@ function registerIpc() {
     return projectStore.listFiles()
   })
 
+  /**
+   * Saves the composer's mode and its Document Search sources on the chat file
+   * without rewriting the thread, so a mode change cannot drop a message (§3.4).
+   */
+  ipcMain.handle(
+    IPC.chatWriteMode,
+    (_e, fileId: string, payload: { chatMode?: unknown; documentSources?: unknown }) => {
+      const abs = projectStore.resolve(fileId)
+      const bundle = JSON.parse(fs.readFileSync(abs, 'utf8')) as Record<string, unknown>
+      bundle.chatMode = chatModeFrom(payload?.chatMode)
+      bundle.documentSources = documentSourcesFrom(payload?.documentSources)
+      projectStore.expectOwnWrite(abs)
+      fs.writeFileSync(abs, JSON.stringify(bundle, null, 2) + '\n')
+      return projectStore.listFiles()
+    }
+  )
+
   ipcMain.handle(
     IPC.fileCreate,
     (
@@ -551,6 +569,52 @@ function registerIpc() {
     if (result.canceled || result.filePaths.length === 0) return projectStore.listFiles()
     return projectStore.importInto(result.filePaths, typeof parent === 'string' ? parent : '')
   })
+
+  /**
+   * Save one PDF the chat found into a folder in the Files library.
+   *
+   * The renderer sends a link and a library-relative folder path, never a
+   * filesystem path. The bytes stream to a temp file first, so a failed or
+   * partial fetch leaves the library untouched, and the watcher then shows the
+   * finished copy in Files.
+   */
+  ipcMain.handle(
+    IPC.fileDownload,
+    async (
+      _e,
+      request: DocumentDownloadRequest,
+      parentRel?: string,
+      projectFolder?: string | null
+    ) => {
+      if (!projectStore.projectRoot) return { ok: false, error: 'Open a workspace first.' }
+      const url = typeof request?.url === 'string' ? request.url.trim() : ''
+      if (!url) return { ok: false, error: 'That document has no link.' }
+      const fallbackName =
+        typeof request?.name === 'string' ? request.name.trim().slice(0, 300) : undefined
+      const folder = typeof parentRel === 'string' && parentRel.trim() ? parentRel : FILES_FOLDER
+      const project =
+        typeof projectFolder === 'string' && projectFolder.trim() ? projectFolder.trim() : null
+
+      let prepared: { tempPath: string; fileName: string } | null = null
+      try {
+        prepared = await downloadPdfToTemp({ url, fallbackName })
+        const file = projectStore.addDownloadedFile(
+          prepared.tempPath,
+          prepared.fileName,
+          folder,
+          project
+        )
+        return { ok: true, file }
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : 'The download failed.',
+        }
+      } finally {
+        if (prepared) await fs.promises.rm(prepared.tempPath, { force: true }).catch(() => {})
+      }
+    }
+  )
 
   ipcMain.handle(IPC.filePreview, (_e, fileId: string) => projectStore.preview(fileId))
 
@@ -647,6 +711,8 @@ function registerIpc() {
         quotes?: ChatQuote[]
         rewindBeforeMessageId?: string
         newNotePosition?: NewNotePosition
+        chatMode?: ChatMode
+        documentSources?: DocumentSources
       }
     ) => {
       const newNotePosition: NewNotePosition =
@@ -677,6 +743,8 @@ function registerIpc() {
         contextNoteIds: payload.contextNoteIds,
         attachments: payload.attachments,
         quotes: payload.quotes,
+        chatMode: chatModeFrom(payload.chatMode),
+        documentSources: documentSourcesFrom(payload.documentSources),
         pdfs,
         readPdfText: async (fileId) => readPdfFile(projectStore.resolve(fileId)),
         readPdfBytes: async (fileId) => fs.readFileSync(projectStore.resolve(fileId)),

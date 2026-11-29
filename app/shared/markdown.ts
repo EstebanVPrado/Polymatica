@@ -1,6 +1,6 @@
 import type { NoteBlock, ReferenceRecord, WorkspaceFile } from './types'
 import { normalizeLegacyDepth } from './noteBlockTree'
-import { serializeReferencesToMarkdown } from './types'
+import { DAEDALUS_FOLDER, serializeReferencesToMarkdown } from './types'
 
 /** Written when the user has removed every block, so an empty note is not refilled. */
 const EMPTY_NOTE_MARKER = '<!-- daedalus-empty -->'
@@ -237,6 +237,16 @@ function parseImageTitle(title: string): { imageWidth?: number; imageAlign?: 'le
   return out
 }
 
+/**
+ * Caption of an image block read from Markdown. Notes written before captions
+ * were optional saved `![image](path)` for an image with no caption, so that
+ * placeholder is dropped for the images the app itself stores.
+ */
+function imageCaptionFromAlt(alt: string, assetPath: string): string {
+  if (alt === 'image' && assetPath.startsWith(`${DAEDALUS_FOLDER}/assets/`)) return ''
+  return alt
+}
+
 function blockToMarkdown(b: NoteBlock, depth = 0): string {
   switch (b.type) {
     case 'h1':
@@ -281,7 +291,9 @@ function blockToMarkdown(b: NoteBlock, depth = 0): string {
       return `> [!toggle] ${b.content}${kids ? `\n${kids}` : ''}`
     }
     case 'image':
-      return `![${b.content || 'image'}](${b.assetPath || ''}${imageTitleAttr(b)})`
+      // The alt text is the caption. An image with no caption keeps an empty
+      // alt, because any placeholder word would be read back as a caption.
+      return `![${b.content ?? ''}](${b.assetPath || ''}${imageTitleAttr(b)})`
     case 'file':
       return `[📎 ${b.content || 'File'}](${b.assetPath || ''})`
     case 'bookmark':
@@ -588,7 +600,7 @@ function parseStandardMarkdown(text: string): NoteBlock[] {
         blocks.push({
           id: nextBlockId(),
           type: 'image',
-          content: m[1],
+          content: imageCaptionFromAlt(m[1], m[2]),
           assetPath: m[2],
           ...meta,
         })

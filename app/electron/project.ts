@@ -28,7 +28,7 @@ import {
   parseNoteFrontMatter,
   serializeBlocksToMarkdown,
 } from '../shared/markdown'
-import { parseProjectMarker, serializeChatToJson } from '../shared/types'
+import { chatModeFrom, documentSourcesFrom, parseProjectMarker, serializeChatToJson } from '../shared/types'
 import { companionDirRel, noteSiblings, parentNoteRel } from '../shared/notePages'
 import { orderForNewSibling, type NewNotePosition } from '../shared/notePosition'
 import { ensureProjectScaffold } from './seed'
@@ -168,6 +168,7 @@ export class ProjectStore {
       extension: path.extname(name),
       icon: '',
       updatedAt,
+      updatedAtMs: mtimeMs,
       localPath,
     }
     if (type === 'env' || type === 'workspace' || name === PROJECT_MARKER) {
@@ -189,6 +190,8 @@ export class ProjectStore {
         const data = JSON.parse(fs.readFileSync(abs, 'utf8'))
         base.messages = data.messages ?? []
         base.selectedModel = data.openRouterConfig?.activeModel ?? data.selectedModel
+        base.chatMode = chatModeFrom(data.chatMode)
+        base.documentSources = documentSourcesFrom(data.documentSources)
         if (typeof data.project === 'string' && data.project.trim()) {
           base.project = data.project.trim()
         }
@@ -209,6 +212,7 @@ export class ProjectStore {
       extension: '',
       icon: '',
       updatedAt: formatTime(mtimeMs),
+      updatedAtMs: mtimeMs,
       localPath: abs,
     }
   }
@@ -1226,6 +1230,37 @@ export class ProjectStore {
     const tag = this.projectForNewLibraryItem(parent, projectFolder) ?? null
     for (const rel of added) this.assignLibraryProject(rel, tag)
     return this.listFiles()
+  }
+
+  /**
+   * Copy a PDF the main process fetched into the library. The source lives
+   * outside the workspace, so the destination is resolved and checked here. The
+   * file watcher reports the new file, so an open Files module shows it at once.
+   */
+  addDownloadedFile(
+    sourceAbs: string,
+    fileName: string,
+    parentRel = '',
+    projectFolder?: string | null
+  ): WorkspaceFile {
+    if (!this.projectRoot) throw new Error('No project open')
+    const stat = fs.statSync(sourceAbs)
+    if (!stat.isFile()) throw new Error('The download was not a file')
+    const safe = path.basename(fileName.trim())
+    if (!safe || safe === '.' || safe === '..' || safe.startsWith('.')) {
+      throw new Error('Invalid file name')
+    }
+    const parent = this.libraryParent(parentRel)
+    const destDir = this.assertInside(path.join(this.projectRoot, parent))
+    fs.mkdirSync(destDir, { recursive: true })
+    if (!fs.statSync(destDir).isDirectory()) throw new Error('That folder is missing')
+    const savedName = unusedName(destDir, safe)
+    const dest = this.assertInside(path.join(destDir, savedName))
+    fs.copyFileSync(sourceAbs, dest)
+    const rel = `${parent}/${savedName}`
+    const tag = this.projectForNewLibraryItem(parent, projectFolder) ?? null
+    this.assignLibraryProject(rel, tag)
+    return this.libraryEntry(rel, dest, Date.now())
   }
 
   /** A workspace-relative folder, or '' for the workspace root. Rejects `.` and `..`. */

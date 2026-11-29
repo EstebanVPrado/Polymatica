@@ -6,23 +6,31 @@ import {
   Pencil,
   RefreshCw,
   Copy,
+  MessageSquare,
 } from 'lucide-react';
 import {
   attachmentDetail,
+  chatModeFrom,
+  documentSourcesFrom,
+  effectiveDocumentSources,
   expandQuoteTokens,
   insertQuoteToken,
+  nextChatMode,
   quoteToken,
   ChatAttachment,
   ChatMessage,
+  ChatMode,
   ChatQuote,
   ChatSelectionRef,
   CHAT_DROP_MIME,
   CHAT_DROP_TEXT_PREFIX,
+  DocumentSources,
   parseChatDropPayload,
   SourceChip,
   WorkspaceFile,
 } from '@shared/types';
 import { modelById, type ModelOption } from '@shared/models';
+import type { FoundDocument } from '@shared/documents';
 import {
   conversationCostTotals,
   conversationHasBillingData,
@@ -46,6 +54,8 @@ import {
   QuoteList,
 } from './ChatComposer';
 import { modShortcut, rangeAnchor, SelectionToolbar } from './SelectionToolbar';
+import { AddToChatButton } from './AddToChatButton';
+import { FavoriteButton } from './FavoriteButton';
 
 export function AssistantMarkdown({ text, source }: { text: string; source?: string }) {
   return (
@@ -142,6 +152,9 @@ export interface ChatComposeDraft {
   noteIds: string[];
   attachments: ChatAttachment[];
   quotes?: ChatQuote[];
+  /** The mode the composer was in, carried to the chat this draft creates. */
+  chatMode?: ChatMode;
+  documentSources?: DocumentSources;
 }
 
 /** A home-screen prompt that should start as soon as its chat file is on screen. */
@@ -291,6 +304,11 @@ interface AIChatScreenProps {
   file: WorkspaceFile;
   allNotes: WorkspaceFile[];
   pdfs: WorkspaceFile[];
+  /** The whole library, for the document card's folder picker. */
+  files?: WorkspaceFile[];
+  /** Saves a PDF a reply found into a folder in the Files library. */
+  onDownloadDocument?: (document: FoundDocument, folder: string) => Promise<WorkspaceFile>;
+  onCreateFolder?: (name: string, parent: string) => Promise<string | null>;
   onSendMessage: (
     chatFileId: string,
     userText: string,
@@ -302,6 +320,13 @@ interface AIChatScreenProps {
     quotes?: ChatQuote[]
   ) => void | Promise<void>;
   onChangeModel: (chatFileId: string, modelId: string) => void;
+  /** Agent, or Document Search (§3.4). */
+  onChangeChatMode: (chatFileId: string, mode: ChatMode) => void;
+  /** The source checks in the Document Search panel. */
+  onChangeDocumentSources: (chatFileId: string, sources: DocumentSources) => void;
+  /** False with no Brave or Tavily key: Internet Search cannot be checked. */
+  internetSearchAvailable: boolean;
+  onOpenSearchSettings: () => void;
   onToggleCreatedFile: (noteId: string) => void;
   openBesideNoteId?: string;
   availableModels: ModelOption[];
@@ -327,14 +352,26 @@ interface AIChatScreenProps {
   /** Return false when this chat's launch was already started. */
   onConsumeLaunch?: (chatId: string) => boolean;
   onLaunchSettled?: () => void;
+  /** Attach this whole chat to a new chat opened beside it (§3.4). */
+  onAddChatToChat?: () => void;
+  /** Whether this stored chat is a favorite (§3.0). */
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }
 
 export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   file,
   allNotes,
   pdfs,
+  files,
+  onDownloadDocument,
+  onCreateFolder,
   onSendMessage,
   onChangeModel,
+  onChangeChatMode,
+  onChangeDocumentSources,
+  internetSearchAvailable,
+  onOpenSearchSettings,
   onToggleCreatedFile,
   openBesideNoteId,
   availableModels,
@@ -351,6 +388,9 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   onConsumeInjection,
   onConsumeLaunch,
   onLaunchSettled,
+  onAddChatToChat,
+  isFavorite = false,
+  onToggleFavorite,
 }) => {
   const [input, setInput] = useState('');
   const [keyWarning, setKeyWarning] = useState<string | null>(null);
@@ -416,6 +456,30 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   /** Scroll offset of the turn put at the top; any other offset means the user scrolled. */
   const pinnedPromptTopRef = useRef<number | null>(null);
   attachmentsRef.current = attachments;
+
+  /** Agent, or Document Search. A saved chat with no mode is an Agent chat. */
+  const chatMode = chatModeFrom(file.chatMode);
+  const documentSources = documentSourcesFrom(file.documentSources);
+  const chatModeRef = useRef(chatMode);
+  chatModeRef.current = chatMode;
+  const changeModeRef = useRef(onChangeChatMode);
+  changeModeRef.current = onChangeChatMode;
+
+  /** Shift+Tab switches the mode while the chat screen has focus (§3.4.1). */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.repeat) return;
+      const root = screenRef.current;
+      const target = event.target;
+      if (!root || !(target instanceof Node) || !root.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      changeModeRef.current(file.id, nextChatMode(chatModeRef.current));
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [file.id]);
 
   const flashAttachmentChip = (id: string) => {
     setFlashAttachment((current) => ({ id, nonce: (current?.nonce ?? 0) + 1 }));
@@ -733,6 +797,11 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       });
   }, [file.id, launch?.chatId, launch?.text]);
 
+  /**
+   * A mode change adds or removes the sources panel, which takes or returns
+   * thread space without moving the composer. A reader who is following the
+   * bottom stays at the bottom through it (§3.4.1).
+   */
   useLayoutEffect(() => {
     if (isNewChat || scrollAnchorRef.current || !followBottomRef.current) return;
 
@@ -754,7 +823,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(innerFrame);
     };
-  }, [file.id, isNewChat, shownMessages.length, isStreaming, streamBuffer, showPending]);
+  }, [file.id, isNewChat, shownMessages.length, isStreaming, streamBuffer, showPending, chatMode]);
 
   /**
    * A send puts its own user turn at the top of the thread. Runs after that
@@ -854,6 +923,17 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       setKeyWarning(warning);
       return;
     }
+    const sendingSources = effectiveDocumentSources(documentSources, internetSearchAvailable);
+    if (chatMode === 'document-search') {
+      if (!text) {
+        setKeyWarning('Write what to search for.');
+        return;
+      }
+      if (!sendingSources.internetArchive && !sendingSources.internetSearch) {
+        setKeyWarning('Choose a source for Document Search.');
+        return;
+      }
+    }
     setKeyWarning(null);
 
     anchorPromptRef.current = true;
@@ -879,6 +959,8 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
           noteIds,
           attachments: sending,
           quotes: sendingQuotes,
+          chatMode,
+          documentSources: sendingSources,
         })
       )
         .then(() => {
@@ -1001,7 +1083,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
 
   const renderComposer = (popoverDirection: 'up' | 'down' = 'up') => {
     const canSend =
-      (input.trim().length > 0 || attachments.length > 0 || quotes.length > 0) &&
+      (chatMode === 'document-search' ? input.trim().length > 0 : input.trim().length > 0 || attachments.length > 0 || quotes.length > 0) &&
       !isStreaming &&
       !composing;
 
@@ -1033,6 +1115,12 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         defaultModelId={defaultModelId}
         onChangeModel={(modelId) => onChangeModel(file.id, modelId)}
         onChooseModels={onChooseModels}
+        chatMode={chatMode}
+        onChangeChatMode={(mode) => onChangeChatMode(file.id, mode)}
+        documentSources={documentSources}
+        onChangeDocumentSources={(sources) => onChangeDocumentSources(file.id, sources)}
+        internetSearchAvailable={internetSearchAvailable}
+        onOpenSearchSettings={onOpenSearchSettings}
         popoverDirection={popoverDirection}
         keyWarning={keyWarning}
       />
@@ -1071,6 +1159,20 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
           </div>
         </div>
       )}
+      {!isNewChat && onAddChatToChat ? (
+        <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-1.5">
+          <div className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-700">
+            <MessageSquare className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+            <span className="truncate">{file.name.replace(/\.json$/i, '')}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onToggleFavorite ? (
+              <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />
+            ) : null}
+            <AddToChatButton onClick={onAddChatToChat} />
+          </div>
+        </div>
+      ) : null}
       {isNewChat ? (
         /* Centered New Chat Screen: Title + Vertically & Horizontally Centered User Input */
         <div className="flex-1 flex flex-col items-center justify-center px-6 bg-white">
@@ -1261,7 +1363,12 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                           <AssistantMarkdown text={msg.content} source={msg.model || 'Assistant'} />
 
                           {msg.documents && msg.documents.length > 0 && (
-                            <DocumentResultsCard documents={msg.documents} />
+                            <DocumentResultsCard
+                              documents={msg.documents}
+                              files={files}
+                              onDownloadDocument={onDownloadDocument}
+                              onCreateFolder={onCreateFolder}
+                            />
                           )}
 
                           {msg.role === 'assistant' && canCopy && (

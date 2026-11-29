@@ -32,7 +32,6 @@ import {
   GripVertical,
   MessageSquare,
   Smile,
-  Star,
   Minus,
   Image as ImageIcon,
   Link,
@@ -72,6 +71,8 @@ import { BlockType, ChatSelectionRef, NoteBlock, ReferenceRecord, WorkspaceFile 
 import { ReferencesTable } from './ReferencesTable';
 import { EmojiPicker } from './EmojiPicker';
 import { modShortcut, rangeAnchor, SelectionToolbar } from './SelectionToolbar';
+import { AddToChatButton } from './AddToChatButton';
+import { FavoriteButton } from './FavoriteButton';
 import { NoteBlockNoteCanvas } from '../noteEditor/NoteBlockNoteCanvas';
 
 interface BlockNoteEditorProps {
@@ -2196,6 +2197,9 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     const root = editorRootRef.current;
     if (!root || !window.daedalus?.writeAsset) return;
     const onPaste = (event: ClipboardEvent) => {
+      // The BlockNote canvas inserts pasted images itself, through its own
+      // uploadFile. Handling the same paste here would add the picture twice.
+      if (inBlockNoteCanvas(event.target)) return;
       const items = event.clipboardData?.items;
       if (!items) return;
       for (const item of items) {
@@ -3154,33 +3158,17 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
             </span>
           </nav>
           <div className="flex shrink-0 items-center gap-1.5">
-            {onToggleFavorite ? (
-              <button
-                type="button"
-                onClick={onToggleFavorite}
-                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                className="inline-flex shrink-0 items-center rounded-md p-1 text-zinc-400 hover:bg-zinc-100 cursor-pointer"
-              >
-                <Star
-                  className={`h-3.5 w-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-zinc-400'}`}
-                />
-              </button>
-            ) : null}
             {file.updatedAt ? (
               <span className="min-w-0 truncate text-[11px] text-zinc-400">Edited {file.updatedAt}</span>
             ) : null}
+            {onToggleFavorite ? (
+              <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />
+            ) : null}
             {onAddNoteToChat ? (
-              <button
-                type="button"
+              <AddToChatButton
                 onClick={() => addWholeNoteRef.current()}
-                aria-label="Add to chat"
-                title={`Add to chat (${modShortcut('⇧L')})`}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer"
-              >
-                <MessageSquare className="h-3.5 w-3.5" />
-                Add to chat
-              </button>
+                shortcut="⇧L"
+              />
             ) : null}
           </div>
         </div>

@@ -5,6 +5,7 @@ import {
   MAX_FOUND_DOCUMENTS,
   type FoundDocument,
 } from '../shared/documents'
+import type { DocumentSources } from '../shared/types'
 
 const REQUEST_TIMEOUT_MS = 15_000
 const DEFAULT_LIMIT = 8
@@ -28,14 +29,18 @@ type FetchJson = (
 /**
  * Finds PDFs on the web for a chat.
  *
- * A keyed web search (Brave, or Tavily) answers when the workspace has one.
- * Internet Archive answers every time with no key: for public-domain books it
- * holds the PDF itself, so the card links straight to the file.
+ * A keyed web search (Brave, and Tavily when both keys are set) answers when the
+ * workspace has a key. Internet Archive answers every time with no key: for
+ * public-domain books it holds the PDF itself, so the card links straight to the
+ * file. `sources` narrows the search to the repositories the user checked; with
+ * no `sources`, every repository the workspace can reach answers.
  */
 export async function searchOnlineDocuments(input: {
   query: string
   limit?: number
   env: Record<string, string>
+  /** Repositories the user checked in the composer. Omitted means all of them. */
+  sources?: Pick<DocumentSources, 'internetArchive' | 'internetSearch'>
   /** Test seam. Production uses the global fetch. */
   fetchImpl?: typeof fetch
 }): Promise<DocumentSearchOutcome> {
@@ -49,15 +54,26 @@ export async function searchOnlineDocuments(input: {
   const jobs: { provider: string; run: () => Promise<FoundDocument[]> }[] = []
   const braveKey = (input.env.BRAVE_SEARCH_API_KEY ?? '').trim()
   const tavilyKey = (input.env.TAVILY_API_KEY ?? '').trim()
-  if (braveKey) {
+  const useWeb = input.sources?.internetSearch !== false
+  if (useWeb && braveKey) {
     jobs.push({ provider: 'brave', run: () => braveSearch({ key: braveKey, query, limit, fetchJson }) })
-  } else if (tavilyKey) {
+  }
+  if (useWeb && tavilyKey) {
     jobs.push({ provider: 'tavily', run: () => tavilySearch({ key: tavilyKey, query, limit, fetchJson }) })
   }
-  jobs.push({
-    provider: 'internetarchive',
-    run: () => archiveSearch({ query, limit, fetchJson }),
-  })
+  if (input.sources?.internetArchive !== false) {
+    jobs.push({
+      provider: 'internetarchive',
+      run: () => archiveSearch({ query, limit, fetchJson }),
+    })
+  }
+  if (jobs.length === 0) {
+    return {
+      documents: [],
+      providers: [],
+      note: 'No search source is selected. Check Internet Archive, or add a Brave or Tavily key in Settings → Search.',
+    }
+  }
 
   const settled = await Promise.allSettled(jobs.map((job) => job.run()))
   const documents: FoundDocument[] = []

@@ -35,6 +35,10 @@ import {
 } from '@shared/conversationCost';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
+import { remarkInlineMathBoundaries, remarkStandaloneDisplayMath } from './markdownMath';
 import {
   AttachmentRow,
   ChatComposer,
@@ -45,15 +49,16 @@ import {
 } from './ChatComposer';
 import { modShortcut, rangeAnchor, SelectionToolbar } from './SelectionToolbar';
 
-function AssistantMarkdown({ text, source }: { text: string; source?: string }) {
+export function AssistantMarkdown({ text, source }: { text: string; source?: string }) {
   return (
     <div
       data-chat-text={source ? 'true' : undefined}
       data-quote-source={source}
-      className="max-w-full select-text cursor-text space-y-3 text-sm leading-relaxed text-zinc-800 [&_a]:text-indigo-700 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 [&_blockquote]:pl-3 [&_blockquote]:text-zinc-600 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.85em] [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-zinc-900 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-zinc-900 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-zinc-900 [&_li]:pl-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-zinc-100 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_td]:border [&_td]:border-zinc-200 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:pl-5"
+      className="max-w-full select-text cursor-text space-y-3 text-sm leading-relaxed text-zinc-800 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-1 [&_a]:text-indigo-700 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 [&_blockquote]:pl-3 [&_blockquote]:text-zinc-600 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.85em] [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-zinc-900 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-zinc-900 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-zinc-900 [&_li]:pl-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-zinc-100 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_td]:border [&_td]:border-zinc-200 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:pl-5"
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkInlineMathBoundaries, remarkStandaloneDisplayMath]}
+        rehypePlugins={[rehypeKatex]}
         components={{
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer">
@@ -417,6 +422,10 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   const scrollAnchorRef = useRef<{ noteId: string; offset: number } | null>(null);
   const followBottomRef = useRef(true);
   const scrollingProgrammatically = useRef(false);
+  /** A send asked for its own user turn to be placed at the top of the thread. */
+  const anchorPromptRef = useRef(false);
+  /** Scroll offset of the turn put at the top; any other offset means the user scrolled. */
+  const pinnedPromptTopRef = useRef<number | null>(null);
   attachmentsRef.current = attachments;
 
   const flashAttachmentChip = (id: string) => {
@@ -733,12 +742,17 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
 
   useLayoutEffect(() => {
     followBottomRef.current = true;
+    anchorPromptRef.current = false;
+    pinnedPromptTopRef.current = null;
   }, [file.id]);
 
   useLayoutEffect(() => {
     const current = launchRef.current;
     if (!current || current.chatId !== file.id) return;
     if (!consumeLaunchRef.current?.(file.id)) return;
+    anchorPromptRef.current = true;
+    followBottomRef.current = false;
+    pinnedPromptTopRef.current = null;
     void Promise.resolve(
       sendRef.current(
         file.id,
@@ -782,6 +796,28 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       cancelAnimationFrame(innerFrame);
     };
   }, [file.id, isNewChat, shownMessages.length, isStreaming, isLiteratureSearching, streamBuffer, showPending]);
+
+  /**
+   * A send puts its own user turn at the top of the thread. Runs after that
+   * turn is on screen, so its height is final; the reply then grows below it
+   * and follow-the-bottom stays off until the user scrolls (§3.3.2).
+   */
+  useLayoutEffect(() => {
+    if (!anchorPromptRef.current) return;
+    const scroller = threadRef.current;
+    if (!scroller) return;
+    const turns = scroller.querySelectorAll<HTMLElement>('[data-chat-user-turn]');
+    const turn = turns[turns.length - 1];
+    if (!turn) return;
+    anchorPromptRef.current = false;
+    followBottomRef.current = false;
+    const top =
+      turn.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scrollingProgrammatically.current = true;
+    scroller.scrollTop = top;
+    scrollingProgrammatically.current = false;
+    pinnedPromptTopRef.current = scroller.scrollTop;
+  }, [file.id, shownMessages.length, showPending, showLaunchBubble, isStreaming, streamBuffer]);
 
   const addAttachments = (incoming: ChatAttachment[]) => {
     if (incoming.length === 0) return;
@@ -862,6 +898,10 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     }
     setKeyWarning(null);
 
+    anchorPromptRef.current = true;
+    followBottomRef.current = false;
+    pinnedPromptTopRef.current = null;
+
     const noteIds: string[] = [];
     for (const attachment of attachments) {
       if (attachment.kind === 'note' && attachment.fileId && !noteIds.includes(attachment.fileId)) {
@@ -891,6 +931,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
           setQuotes([]);
         })
         .catch((error: unknown) => {
+          anchorPromptRef.current = false;
           for (const attachment of sending) {
             if (attachment.previewUrl) keepPreviewUrls.current.delete(attachment.previewUrl);
           }
@@ -1099,6 +1140,11 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
             onScroll={(event) => {
               if (scrollingProgrammatically.current) return;
               const scroller = event.currentTarget;
+              const pinnedTop = pinnedPromptTopRef.current;
+              if (pinnedTop != null) {
+                if (Math.abs(scroller.scrollTop - pinnedTop) <= 2) return;
+                pinnedPromptTopRef.current = null;
+              }
               const distanceFromBottom =
                 scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
               followBottomRef.current = distanceFromBottom < 80;
@@ -1132,6 +1178,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                 return (
                   <div
                     key={msg.id}
+                    data-chat-user-turn={isUser ? 'true' : undefined}
                     className={`group flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                   >
                     {isUser ? (
@@ -1396,7 +1443,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
               })}
 
               {showPending || showLaunchBubble ? (
-                <div className="flex flex-col items-end">
+                <div data-chat-user-turn="true" className="flex flex-col items-end">
                   <div
                     data-chat-text="true"
                     data-quote-source="You"

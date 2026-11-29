@@ -15,6 +15,8 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
+/** How long the fingers must rest before a pinch is drawn at its new scale. */
+const PINCH_COMMIT_MS = 160;
 
 export type PdfChatScope = {
   scope: 'page' | 'document';
@@ -104,6 +106,78 @@ function restoreScrollAnchor(
   if (Math.abs(scroller.scrollTop - top) < 1) return;
   scroller.scrollTop = top;
 }
+
+/** Keeps a zoom in the range the toolbar buttons obey. */
+function clampZoom(zoom: number): number {
+  const bounded = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+  return Math.round(bounded * 1000) / 1000;
+}
+
+/** A point inside one page, in page fractions, so it survives a zoom. */
+type PdfPagePoint = { page: number; xRatio: number; yRatio: number };
+
+/** That page point, with where the fingers sat on the scroller. */
+type PendingPagePoint = PdfPagePoint & { offsetX: number; offsetY: number };
+
+/** The page point under the fingers. Read before a pinch scales anything. */
+function pagePointAt(
+  scroller: HTMLElement,
+  clientX: number,
+  clientY: number
+): PdfPagePoint | null {
+  const pages = scroller.querySelectorAll<HTMLElement>('[data-pdf-page]');
+  for (const pageEl of pages) {
+    const rect = pageEl.getBoundingClientRect();
+    if (
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top ||
+      clientY > rect.bottom
+    ) {
+      continue;
+    }
+    return {
+      page: Number(pageEl.dataset.pdfPage) || 1,
+      xRatio: rect.width > 0 ? (clientX - rect.left) / rect.width : 0,
+      yRatio: rect.height > 0 ? (clientY - rect.top) / rect.height : 0,
+    };
+  }
+  return null;
+}
+
+/** §3.4: put that page point back under the fingers once the zoom is drawn. */
+function restorePagePoint(
+  scroller: HTMLElement,
+  point: PendingPagePoint
+): boolean {
+  const pageEl = scroller.querySelector<HTMLElement>(`[data-pdf-page="${point.page}"]`);
+  if (!pageEl) return false;
+  scroller.scrollLeft = Math.max(
+    0,
+    pageEl.offsetLeft + point.xRatio * pageEl.offsetWidth - point.offsetX
+  );
+  scroller.scrollTop = Math.max(
+    0,
+    pageEl.offsetTop + point.yRatio * pageEl.offsetHeight - point.offsetY
+  );
+  return true;
+}
+
+/** One pinch gesture, from the first wheel event to the rest that ends it. */
+type PinchZoom = {
+  startZoom: number;
+  /** How far this gesture has scaled the reader, from 1 at its start. */
+  ratio: number;
+  /** The fingers, in the page stack's own coordinates: the scale origin. */
+  originX: number;
+  originY: number;
+  /** The fingers, in the scroller's coordinates, to restore the page point. */
+  offsetX: number;
+  offsetY: number;
+  point: PdfPagePoint | null;
+  frame: number;
+  commitTimer: number;
+};
 
 function typingOutside(root: HTMLElement | null): boolean {
   const active = document.activeElement;
@@ -255,13 +329,33 @@ function PdfPageCanvas({
   pdf,
   pageNumber,
   scale,
+  width,
+  height,
 }: {
   pdf: PDFDocumentProxy;
   pageNumber: number;
   scale: number;
+  width: number;
+  height: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * A zoom lands as a new page box before the bitmap at that scale is drawn.
+   * Stretch the page that is on screen to the new box before this frame
+   * paints, so the reader sees the old page grow or shrink rather than the
+   * white sheet under it.
+   */
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const textLayerEl = textRef.current;
+    if (!canvas || !textLayerEl) return;
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    textLayerEl.style.width = `${width}px`;
+    textLayerEl.style.height = `${height}px`;
+  }, [width, height]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -276,19 +370,20 @@ function PdfPageCanvas({
       const page = await pdf.getPage(pageNumber);
       if (cancelled) return;
       const viewport = page.getViewport({ scale });
-      const context = canvas.getContext('2d');
-      if (!context) return;
       const pixelRatio = window.devicePixelRatio || 1;
-      canvas.width = Math.floor(viewport.width * pixelRatio);
-      canvas.height = Math.floor(viewport.height * pixelRatio);
-      canvas.style.width = `${viewport.width}px`;
-      canvas.style.height = `${viewport.height}px`;
-      textLayerEl.replaceChildren();
-      textLayerEl.style.width = `${viewport.width}px`;
-      textLayerEl.style.height = `${viewport.height}px`;
+
+      // Draw the new scale into a private canvas. The page keeps the bitmap it
+      // already shows (stretched by the layout effect above) until this one is
+      // finished, so a zoom never blinks through a blank sheet on the way.
+      const pending = document.createElement('canvas');
+      pending.width = Math.floor(viewport.width * pixelRatio);
+      pending.height = Math.floor(viewport.height * pixelRatio);
+      if (!pending.width || !pending.height) return;
+      const pendingContext = pending.getContext('2d');
+      if (!pendingContext) return;
 
       const task = page.render({
-        canvasContext: context,
+        canvasContext: pendingContext,
         viewport,
         transform: pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0],
       });
@@ -301,16 +396,33 @@ function PdfPageCanvas({
       }
       if (cancelled) return;
 
+      // Sizing a canvas clears it, so the new size and its bitmap land in one
+      // task: the browser paints the finished page, never the cleared canvas.
+      canvas.width = pending.width;
+      canvas.height = pending.height;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      context.drawImage(pending, 0, 0);
+      // A page at a high zoom is a large bitmap, so drop the second one now
+      // rather than wait for it to be collected.
+      pending.width = 0;
+      pending.height = 0;
+
+      // The text layer is invisible, but a selection made mid-zoom wants spans
+      // that match the page. Build them aside and swap them in when ready.
+      const layerHost = document.createElement('div');
       const textLayer = new TextLayer({
         textContentSource: page.streamTextContent({
           includeMarkedContent: true,
           disableNormalization: true,
         }),
-        container: textLayerEl,
+        container: layerHost,
         viewport,
       });
       textHolder.current = textLayer;
       await textLayer.render();
+      if (cancelled) return;
+      textLayerEl.replaceChildren(...layerHost.childNodes);
     })().catch((error: unknown) => {
       if (cancelled || isBenignPdfError(error)) return;
     });
@@ -366,7 +478,15 @@ function PdfPage({
       className="pdf-page relative mx-auto bg-white shadow-[0_1px_4px_rgba(0,0,0,0.14)]"
       style={{ width, height, ['--scale-factor' as string]: String(scale) }}
     >
-      {visible ? <PdfPageCanvas pdf={pdf} pageNumber={pageNumber} scale={scale} /> : null}
+      {visible ? (
+        <PdfPageCanvas
+          pdf={pdf}
+          pageNumber={pageNumber}
+          scale={scale}
+          width={width}
+          height={height}
+        />
+      ) : null}
     </div>
   );
 }
@@ -395,10 +515,33 @@ export function PdfViewer({
     scrollerRef.current = el;
     setScroller(el);
   }, []);
+  /** The stack of pages. A pinch scales it until the new zoom is drawn. */
+  const pagesRef = useRef<HTMLDivElement | null>(null);
+  const pinchRef = useRef<PinchZoom | null>(null);
+  /** True while the stack still carries a committed pinch's temporary scale. */
+  const pinchScaleRef = useRef(false);
+  /** Where the fingers were, so that page point stays under them. */
+  const pendingPointRef = useRef<PendingPagePoint | null>(null);
+
+  /** Draw the live gesture's scale on the page stack, or drop it when it ended. */
+  const paintPinchScale = useCallback(() => {
+    const stack = pagesRef.current;
+    if (!stack) return;
+    const pinch = pinchRef.current;
+    if (!pinch) {
+      stack.style.transform = '';
+      stack.style.transformOrigin = '';
+      return;
+    }
+    stack.style.transformOrigin = `${pinch.originX}px ${pinch.originY}px`;
+    stack.style.transform = `scale(${pinch.ratio})`;
+  }, []);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fitScale, setFitScale] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const [pageLayout, setPageLayout] = useState<{
     scale: number;
     boxes: Array<{ width: number; height: number }>;
@@ -586,12 +729,131 @@ export function PdfViewer({
     return () => scroller.removeEventListener('scroll', onScroll);
   }, [scroller, pageLayout, viewKey, file.id]);
 
+  /**
+   * §3.4: two fingers on the trackpad zoom the open PDF. Chromium reports a
+   * pinch as a wheel event with ctrlKey set. The page stack is scaled where it
+   * is while the fingers move, so the zoom follows the gesture without drawing
+   * every page again on each frame; the new zoom is committed, and the pages
+   * drawn at it, once the fingers rest.
+   */
+  useEffect(() => {
+    if (!scroller) return;
+
+    const commitPinch = () => {
+      const pinch = pinchRef.current;
+      if (!pinch) return;
+      pinchRef.current = null;
+      if (pinch.frame) cancelAnimationFrame(pinch.frame);
+      const nextZoom = clampZoom(pinch.startZoom * pinch.ratio);
+      const anchor = scrollAnchor(scroller);
+      if (anchor) {
+        scrollAnchorRef.current = anchor;
+        rememberFileViewPosition(viewKey, file.id, {
+          kind: 'page',
+          page: anchor.page,
+          ratio: anchor.ratio,
+        });
+      }
+      if (Math.abs(nextZoom - pinch.startZoom) < 0.001) {
+        pendingPointRef.current = null;
+        paintPinchScale();
+        return;
+      }
+      // The stack keeps this scale until the pages are laid out at the new
+      // zoom, so the reader never snaps back for a frame on its way there.
+      pinchScaleRef.current = true;
+      pendingPointRef.current = pinch.point
+        ? { ...pinch.point, offsetX: pinch.offsetX, offsetY: pinch.offsetY }
+        : null;
+      setZoom(nextZoom);
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * 16;
+      if (!delta) return;
+      // Keep Chromium's own page zoom out of it; this pinch zooms the file.
+      event.preventDefault();
+      const stack = pagesRef.current;
+      if (!stack) return;
+
+      let pinch = pinchRef.current;
+      if (!pinch) {
+        if (pinchScaleRef.current) {
+          pinchScaleRef.current = false;
+          paintPinchScale();
+        }
+        const stackRect = stack.getBoundingClientRect();
+        const bounds = scroller.getBoundingClientRect();
+        pinch = {
+          startZoom: zoomRef.current,
+          ratio: 1,
+          originX: event.clientX - stackRect.left,
+          originY: event.clientY - stackRect.top,
+          offsetX: event.clientX - bounds.left,
+          offsetY: event.clientY - bounds.top,
+          point: pagePointAt(scroller, event.clientX, event.clientY),
+          frame: 0,
+          commitTimer: 0,
+        };
+        pinchRef.current = pinch;
+      }
+      const lowest = MIN_ZOOM / pinch.startZoom;
+      const highest = MAX_ZOOM / pinch.startZoom;
+      pinch.ratio = Math.min(
+        highest,
+        Math.max(lowest, pinch.ratio * Math.exp(-delta * 0.01))
+      );
+      if (!pinch.frame) {
+        pinch.frame = requestAnimationFrame(() => {
+          const live = pinchRef.current;
+          if (live) live.frame = 0;
+          paintPinchScale();
+        });
+      }
+      window.clearTimeout(pinch.commitTimer);
+      pinch.commitTimer = window.setTimeout(commitPinch, PINCH_COMMIT_MS);
+    };
+
+    scroller.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      scroller.removeEventListener('wheel', onWheel);
+      const pinch = pinchRef.current;
+      if (!pinch) return;
+      window.clearTimeout(pinch.commitTimer);
+      if (pinch.frame) cancelAnimationFrame(pinch.frame);
+      pinchRef.current = null;
+    };
+  }, [scroller, viewKey, file.id, paintPinchScale]);
+
   useLayoutEffect(() => {
     if (!scroller || !pageLayout) return;
+    // A committed pinch is drawn at its new scale: drop the temporary one
+    // before this frame paints, so the zoom does not bounce on the way.
+    if (pinchScaleRef.current) {
+      pinchScaleRef.current = false;
+      paintPinchScale();
+    }
+    const pendingPoint = pendingPointRef.current;
+    if (pendingPoint) {
+      pendingPointRef.current = null;
+      if (restorePagePoint(scroller, pendingPoint)) {
+        const anchor = scrollAnchor(scroller);
+        if (anchor) {
+          scrollAnchorRef.current = anchor;
+          rememberFileViewPosition(viewKey, file.id, {
+            kind: 'page',
+            page: anchor.page,
+            ratio: anchor.ratio,
+          });
+        }
+        return;
+      }
+    }
     const anchor = scrollAnchorRef.current;
     if (!anchor) return;
     restoreScrollAnchor(scroller, anchor);
-  }, [scroller, pageLayout]);
+  }, [scroller, pageLayout, paintPinchScale, viewKey, file.id]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -782,7 +1044,7 @@ export function PdfViewer({
         {error && <p className="px-6 py-8 text-sm text-zinc-500">{error}</p>}
         {!error && !pdf && <p className="px-6 py-8 text-sm text-zinc-400">Opening PDF…</p>}
         {pdf && pageLayout && pageLayout.boxes.length === pdf.numPages && (
-          <div className="flex flex-col gap-4 px-6 py-5">
+          <div ref={pagesRef} className="flex flex-col gap-4 px-6 py-5">
             {pageLayout.boxes.map((box, index) => (
               <PdfPage
                 key={`${file.id}-${index + 1}`}

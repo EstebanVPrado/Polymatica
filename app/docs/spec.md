@@ -159,7 +159,7 @@ Polymatica has a Note editor.
 
 - [x] Create a note: In the Notes module, `+` or ⌘N creates a note. The row appears immediately, before the note is saved.
 - [x] Create a subpage: On a note row, hover `+` creates a subpage under that note. The subpage appears at once, before it is saved.
-- [x] New note position: A new note, including a subpage, is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → General. See §3.5.
+- [x] New note position: A new note, including a subpage, is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → Notes. See §3.5.
 - [x] Open a note:
   - [x] Open note by clicking a note row: opens the note editor for that row.
   - [x] In the `…` menu, **Open in new split pane**: opens the note in the split pane.
@@ -373,7 +373,7 @@ Modes:
 
 Cost and focus:
 
-- [x] **Show chat cost** is off until turned on in Settings → General. On, each reply shows its model, tokens, and estimated price, and the thread shows **This chat**. Prices are estimates from token counts and published list prices, not a provider invoice.
+- [x] **Show chat cost** is off until turned on in Settings → Chat. On, each reply shows its model, tokens, and estimated price, and the thread shows **This chat**. Prices are estimates from token counts and published list prices, not a provider invoice.
 - [x] The price under a reply uses the model that answered that turn, so a later model change does not rewrite earlier prices.
 - [x] A new chat, Home, and a side chat put the caret in the composer when they open.
 
@@ -384,18 +384,23 @@ Side bar: file tree
 
 Canvas: file viewer
 - [x] A file tab keeps its own scroll position. When the user scrolls a file in a tab — a PDF, or another preview with a scroll container — opens another tab, and comes back, the viewer restores the scroll offset it had. Each open tab keeps its own position, so the same file open in the left and right panes can sit at two places at once. A PDF restores its page anchor (the page and the offset within that page), so a zoom change or a pane resize keeps the reader in the same place. The last active scroll offset is remembered per file: closing the tab keeps it, and opening that file again, in a new tab, returns the viewer to that offset.
+- [x] Pinch to zoom: When the user pinches with two fingers on a Mac trackpad over an open file in the file viewer, the viewer zooms out and in continuously with the gesture, without the toolbar buttons.
+- [x] A zoom does not flash: the toolbar buttons and a pinch both keep the page already on screen, stretched to the new size, until the page drawn at that scale replaces it. The reader never sees a blank or white page between the two, and the text layer arrives with the page, so a selection made just after a zoom matches what is on screen.
 
 ## 3.5 Settings
 
-The gear in the footer and ⌘, open this dialog over the app. It is not a tab. The X, the dimmed backdrop, and Escape close it. ⌘, and the gear close it when it is already open. The left rail is labeled Workspace and lists **General** and **Models**. The dialog opens on **General**.
+The gear in the footer and ⌘, open this dialog over the app. It is not a tab. The X, the dimmed backdrop, and Escape close it. ⌘, and the gear close it when it is already open. 
+- [x] The left rail is labeled Workspace and lists:
+  - General
+  - Models
+  - Notes
+  - Chat
 
 ### General
 
-- [x] **General** edits the workspace name and emoji, written to `workspace.json`. **Show chat cost** is a switch on this machine (`localStorage`). Off hides the thread total and the model, token, and price line under each reply. On shows them. There is no Cost button in the chat.
+- [x] **General** edits the workspace name and emoji, written to `workspace.json`.
 - [x] **Name** is the name on the sidebar profile button. Enter, leaving the field, or closing the dialog writes the trimmed name onto the active workspace in `.daedalus/workspace.json`. A blank name is ignored and the field returns to the stored name. The first letter is stored as the initial.
 - [x] **Icon** shows the workspace emoji, or that initial when there is no emoji. The button opens the emoji picker. A choice is written at once. **Remove** clears the emoji. **Random** picks one and leaves the picker open. Escape, or a click outside the picker, closes the picker and leaves the dialog open.
-- [x] **Show chat cost** is off until it is turned on. The choice is `polymatica.showConversationCost` in `localStorage` on this machine, not in the workspace. On, a thread that has billing data shows **This chat** with the estimated price and token total, and each assistant reply shows its model, token count, and price. The price is estimated from token counts and published list prices. The time under a reply stays either way.
-- [x] **New note position** is a choice of **Top** or **Bottom**. **Top** is the default. **Top** inserts a new note at the top of its siblings. **Bottom** inserts it at the bottom. The choice is `polymatica.newNotePosition` in `localStorage` on this machine. Missing, or anything other than `bottom`, is **Top**. See §3.2.
 
 ### Models
 
@@ -436,13 +441,23 @@ The user picks the model that a new chat starts on. Without a pick, the chat kee
 The ids and context windows are the ones the providers publish in November 2026. Prices are not shown.
 
 - [x] Anthropic lists four models. A menu id keeps the `anthropic/` prefix; the text after the prefix is the string the Anthropic client sends.
-  - [x] Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`), 1M tokens. Its row carries **Recommended**.
+  - [x] Claude Sonnet 5.5 (`anthropic/claude-sonnet-5-5`), 1M tokens.
   - [x] Claude Opus 5.5 (`anthropic/claude-opus-5-5`), 1M tokens.
   - [x] Claude Haiku 5.5 (`anthropic/claude-haiku-5-5`), 1M tokens.
   - [x] Claude Fable 5.2 (`anthropic/claude-fable-5-2`), 1M tokens.
 - [x] DeepSeek lists two models. The menu id is the string the DeepSeek client sends.
   - [x] DeepSeek Flash (`deepseek-flash`), 1M tokens. It is served by DeepSeek-V4.1-Flash-1017.
   - [x] DeepSeek V4 Pro (`deepseek-v4-pro`), 1M tokens. It is served by DeepSeek-V4-Pro-0813.
+
+### Notes
+
+- [x] **Notes** holds the note settings, stored on this machine.
+- [x] **New note position** is a choice of **Top** or **Bottom**. **Top** is the default. **Top** inserts a new note at the top of its siblings. **Bottom** inserts it at the bottom. The choice is `polymatica.newNotePosition` in `localStorage` on this machine. Missing, or anything other than `bottom`, is **Top**. See §3.2.
+
+### Chat
+
+- [x] **Chat** holds the chat display settings, stored on this machine.
+- [x] **Show chat cost** is off until it is turned on. The choice is `polymatica.showConversationCost` in `localStorage` on this machine, not in the workspace. On, a thread that has billing data shows **This chat** with the estimated price and token total, and each assistant reply shows its model, token count, and price. The price is estimated from token counts and published list prices. The time under a reply stays either way. There is no Cost button in the chat.
 
 ## 3.6 Search
 The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in place. Typing narrows those four lists. The project switcher, the open canvas, and Settings stay as they are.

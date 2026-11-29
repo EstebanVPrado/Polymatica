@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Check, ChevronDown, Eye, EyeOff, Smile, Trash2, X } from 'lucide-react';
+import {
+  Box,
+  Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  FileText,
+  MessageSquare,
+  Smile,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { LLMProviderConfig, providerIsConfigured } from '@shared/types';
 import {
   catalogModelIds,
@@ -40,7 +51,7 @@ interface SettingsPageProps {
   onCloseSettings?: () => void;
 }
 
-export type SettingsSection = 'general' | 'models';
+export type SettingsSection = 'general' | 'models' | 'notes' | 'chat';
 
 const SECTIONS: {
   id: SettingsSection;
@@ -49,6 +60,8 @@ const SECTIONS: {
 }[] = [
   { id: 'general', label: 'General', icon: Smile },
   { id: 'models', label: 'Models', icon: Box },
+  { id: 'notes', label: 'Notes', icon: FileText },
+  { id: 'chat', label: 'Chat', icon: MessageSquare },
 ];
 
 const fieldClass =
@@ -307,64 +320,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           </button>
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-zinc-200 py-3">
-                        <div className="min-w-0 flex-1 basis-52">
-                          <div className="text-sm text-zinc-900">Show chat cost</div>
-                          <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
-                            Estimated price and token counts on each chat. Remembered on this machine.
-                          </p>
-                        </div>
-                        <div className="flex w-full items-center @2xl:w-96 @2xl:shrink-0">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={showChatCost}
-                            aria-label="Show chat cost"
-                            onClick={() => writeShowConversationCost(!showChatCost)}
-                            className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors ${
-                              showChatCost ? 'bg-zinc-900' : 'bg-zinc-300'
-                            }`}
-                          >
-                            <span
-                              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                                showChatCost ? 'translate-x-4' : 'translate-x-0'
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-zinc-200 py-3">
-                        <div className="min-w-0 flex-1 basis-52">
-                          <div className="text-sm text-zinc-900">New note position</div>
-                          <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
-                            Where a new note is inserted among its siblings. Remembered on this machine.
-                          </p>
-                        </div>
-                        <div className="flex w-full items-center @2xl:w-96 @2xl:shrink-0">
-                          <div
-                            role="radiogroup"
-                            aria-label="New note position"
-                            className="inline-flex rounded-md border border-zinc-200 bg-zinc-50 p-0.5"
-                          >
-                            {(['top', 'bottom'] as const).map((value) => (
-                              <button
-                                key={value}
-                                type="button"
-                                role="radio"
-                                aria-checked={notePosition === value}
-                                onClick={() => writeNewNotePosition(value)}
-                                className={`cursor-pointer rounded px-2.5 py-1 text-xs ${
-                                  notePosition === value
-                                    ? 'bg-white font-medium text-zinc-900 shadow-sm'
-                                    : 'text-zinc-500 hover:text-zinc-800'
-                                }`}
-                              >
-                                {value === 'top' ? 'Top' : 'Bottom'}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
                     </div>
                     {emojiOpen && (
                       <AnchoredEmojiPicker
@@ -506,13 +461,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                             : 'cursor-not-allowed text-zinc-400'
                                         }`}
                                       >
-                                        <span className="flex min-w-0 flex-1 items-center gap-2">
-                                          <span className="truncate text-sm">{model.name}</span>
-                                          {model.badge && (
-                                            <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[9px] font-medium text-amber-700">
-                                              {model.badge}
-                                            </span>
-                                          )}
+                                        <span className="min-w-0 flex-1 truncate text-sm">
+                                          {model.name}
                                         </span>
                                         <span className="shrink-0 text-xs text-zinc-400">
                                           {model.contextWindow}
@@ -691,6 +641,82 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               Reset
                             </button>
                           )}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {section === 'notes' && (
+                  <>
+                    <h1 className="text-base font-semibold text-zinc-900">Notes</h1>
+                    <p className="mt-1 text-sm text-zinc-500">How notes are created in this workspace.</p>
+                    <div className="mt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-zinc-200 py-3">
+                        <div className="min-w-0 flex-1 basis-52">
+                          <div className="text-sm text-zinc-900">New note position</div>
+                          <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
+                            Where a new note is inserted among its siblings. Remembered on this machine.
+                          </p>
+                        </div>
+                        <div className="flex w-full items-center @2xl:w-96 @2xl:shrink-0">
+                          <div
+                            role="radiogroup"
+                            aria-label="New note position"
+                            className="inline-flex rounded-md border border-zinc-200 bg-zinc-50 p-0.5"
+                          >
+                            {(['top', 'bottom'] as const).map((value) => (
+                              <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={notePosition === value}
+                                onClick={() => writeNewNotePosition(value)}
+                                className={`cursor-pointer rounded px-2.5 py-1 text-xs ${
+                                  notePosition === value
+                                    ? 'bg-white font-medium text-zinc-900 shadow-sm'
+                                    : 'text-zinc-500 hover:text-zinc-800'
+                                }`}
+                              >
+                                {value === 'top' ? 'Top' : 'Bottom'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {section === 'chat' && (
+                  <>
+                    <h1 className="text-base font-semibold text-zinc-900">Chat</h1>
+                    <p className="mt-1 text-sm text-zinc-500">How chats are displayed in this workspace.</p>
+                    <div className="mt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-zinc-200 py-3">
+                        <div className="min-w-0 flex-1 basis-52">
+                          <div className="text-sm text-zinc-900">Show chat cost</div>
+                          <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
+                            Estimated price and token counts on each chat. Remembered on this machine.
+                          </p>
+                        </div>
+                        <div className="flex w-full items-center @2xl:w-96 @2xl:shrink-0">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={showChatCost}
+                            aria-label="Show chat cost"
+                            onClick={() => writeShowConversationCost(!showChatCost)}
+                            className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors ${
+                              showChatCost ? 'bg-zinc-900' : 'bg-zinc-300'
+                            }`}
+                          >
+                            <span
+                              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                                showChatCost ? 'translate-x-4' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
                         </div>
                       </div>
                     </div>

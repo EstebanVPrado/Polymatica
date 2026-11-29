@@ -50,7 +50,7 @@ General Behavior:
 
 Search:
 
-- [x] Search sits in an elevated field at the top. Its behavior is in §3.6.
+- [x] Search sits in an elevated field at the top. Its behavior is in §3.2.
 
 Project Switcher:
 
@@ -80,7 +80,7 @@ Side Bar Footer:
   - [x] **New workspace** asks whether to open a folder that already exists or to create one. Create asks for a name, an optional emoji, and a parent folder, then scaffolds `.daedalus/` and opens it. Open uses the native folder picker and remembers the folder.
   - [x] **Log out** closes the active workspace and returns to the welcome screen.
 - [x] **Send feedback** is the mail button in the footer, beside Settings. It opens the mail app to devs@polymatica.com with the subject “Polymatica feedback”.
-- [x] Settings is the gear in the footer (⌘,). It is a dialog over the app. Its behavior is in §3.5.
+- [x] Settings is the gear in the footer (⌘,). It is a dialog over the app. Its behavior is in §3.6.
 
 ## 3.1 Projects
 
@@ -153,7 +153,41 @@ Lists:
 - [x] **New note** and **New chat** join this project.
 - [x] **Add file** and **Add folder** import into the library and add the import to this project.
 
-## 3.2 Notes
+## 3.2 Search
+The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in place. Typing narrows those four lists. The project switcher, the open canvas, and Settings stay as they are.
+
+### Field
+- [x] ⌘K focuses the field from anywhere in the app. Clicking the field does the same. The query stays until it is cleared. An empty field shows the modules as they are, including which rows are collapsed.
+
+### What it matches
+- [x] The query is a case-insensitive substring of the name shown in the sidebar. A note matches on its title, without `.md`. A chat matches on its title. A file or folder matches on its name.
+- [x] The body of a note, the messages of a chat, and the contents of a file are not searched.
+- [x] The project selected in the switcher still applies. With a project selected, search looks through the notes, chats, and files in that project. **All** searches the library. See §3.1.
+
+### Notes
+- [x] A matching note stays in its place in the tree. A parent stays, and that branch opens, when a child title matches.
+- [x] A note that does not match, and has no matching child, is hidden. The open note stays in the editor.
+- [x] With nothing to show, Notes says **No notes found**.
+
+### Chat
+- [x] Chat lists the chats whose title matches. A chat that does not match is hidden.
+- [x] With nothing to show, Chat says **No chats found**.
+
+### Files
+- [x] Files lists the files and folders whose name matches. A folder stays when something inside it matches. A folder that does not match, and has nothing inside it that matches, is hidden.
+- [x] A folder opens when its own name does not match and something inside it does.
+- [x] A folder whose own name matches stays in the list and opens, even when it holds no matching item. It reads **Empty folder**.
+- [x] With nothing to show, Files says **No files found**
+
+### Favorites
+- [x] Favorites lists the favorite notes, chats, files, and folders whose name matches. One that does not match is hidden.
+- [x] With nothing to show, Favorites says **No favorites found**.
+
+### Opening a result
+- [x] Clicking a note, chat, or file opens it. The query stays, so the lists stay filtered. Clearing the field restores the lists and the stored collapse state.
+- [x] A collapsed module stays collapsed. Its rows are filtered when the module is open.
+
+## 3.3 Notes
 
 Polymatica has a Note editor.
 
@@ -175,7 +209,7 @@ Polymatica has a Note editor.
 
 - [x] Create a note: In the Notes module, `+` or ⌘N creates a note. The row appears immediately, before the note is saved.
 - [x] Create a subpage: On a note row, hover `+` creates a subpage under that note. The subpage appears at once, before it is saved.
-- [x] New note position: A new note, including a subpage, is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → Notes. See §3.5.
+- [x] New note position: A new note, including a subpage, is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → Notes. See §3.6.
 - [x] Open a note:
   - [x] Open note by clicking a note row: opens the note editor for that row.
   - [x] In the `…` menu, **Open in new split pane**: opens the note in the split pane.
@@ -310,17 +344,17 @@ Subpage:
 ### Others: 
 - [x] Sync sidebar, tabs, and note editor: When the user creates, renames, nests, reorders, favorites, duplicates, or deletes a note, then the side bar note tree and any open tab update together.
 
-## 3.3 AI Chat
+## 3.4 AI Chat
 
 One chat screen serves Home, every chat tab, and the side chat opened beside a note or a PDF. A chat is a reusable thread saved as a `.json` file under `chats/`. A prompt can carry notes, chats, files, PDFs, and quoted passages. Replies stream in as Markdown and can be edited, retried, or copied; the model can also write new notes into the library. The composer runs three modes, **Chat**, **Literature Review**, and **Polymath**, on a model chosen from the active models in Settings.
 
-### 3.3.1 UI
+### 3.4.1 UI
 
 Chat and its place in the app:
 
 - [x] A chat is a tab. With no tabs open, the canvas is the Home chat. A chat with no messages, Home included, shows **Where should we start?** with the composer centered under it. A chat with messages shows the thread in a centered column, with the composer pinned at the bottom.
-- [x] A new chat that has not been sent is a tab only. It has no row in the Chat module until the first send stores it (§3.3.2).
-- [x] A side chat opens in the right pane beside the note or PDF that sent it, named **Chat — {file name}** until its first send (§3.3.2). The file stays in the left pane.
+- [x] A new chat that has not been sent is a tab only. It has no row in the Chat module until the first send stores it (§3.4.2).
+- [x] A side chat opens in the right pane beside the note or PDF that sent it, named **Chat — {file name}** until its first send (§3.4.2). The file stays in the left pane.
 - [x] The chat canvas has no header. The tab and the sidebar row carry the chat name without `.json`. The row shows the chat icon and, in **All**, its project name. Its `…` menu is Rename, Duplicate, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete (§3.0, §3.1).
 - [x] A chat tab shows the same icon as a chat row in the Chat module: the indigo chat icon, not a file icon. The tab and the row keep their own sizes for it.
 
@@ -329,7 +363,7 @@ Thread:
 - [x] A user prompt is a soft gray bubble on the right. Its attachment chips, quote cards, and inline highlight pills sit above the prompt text.
 - [x] An assistant reply is open text on the white canvas, with no bubble, avatar, or icon. It renders Markdown: headings, lists, tables, quotes, links, and fenced code.
 - [x] A reply renders LaTeX math inside its Markdown: an expression wrapped in `$…$` is typeset inline within the surrounding text, and one wrapped in `$$…$$` on its own lines, or alone in a paragraph, or written as a `\begin{…}` … `\end{…}` environment, is typeset as a display block. A display block is horizontally centered in the thread; one wider than the thread keeps its left edge in view and scrolls sideways. The delimiters are not shown. The inline form needs its `$` against the expression on both sides, and a closing `$` may not run into a digit, so a pair of amounts in prose — “costs $5 and $12” — stays text. An expression that does not parse is drawn as its raw TeX in red instead of breaking the reply.
-- [x] Under a reply, small type shows the model, the token count, and the estimated price, then the timestamp. The model, tokens, and price appear only with **Show chat cost** on (§3.5); the timestamp always shows. With billing data and **Show chat cost** on, the top right of the thread shows **This chat** with the estimated total price and tokens.
+- [x] Under a reply, small type shows the model, the token count, and the estimated price, then the timestamp. The model, tokens, and price appear only with **Show chat cost** on (§3.6); the timestamp always shows. With billing data and **Show chat cost** on, the top right of the thread shows **This chat** with the estimated total price and tokens.
 - [x] Each user prompt and each assistant reply has Copy, which confirms with a check for a moment. The latest turn keeps its actions visible; older turns show them on hover. A user prompt also has Edit and Retry.
 - [x] A reply that made a note shows a note card with a file icon, the note title, and **Document · MD**. Clicking it opens that note in the other pane. The card stays pressed while the note is open.
 - [x] Selecting text in the thread opens a floating toolbar with **Reply** (⌘L) and **Copy**.
@@ -351,7 +385,7 @@ Literature Review card:
 
 - [x] A source-suggestion reply shows **Suggested sources — select what to include**: a checklist of titles with authors, year, and URL, and **Approve & run search**, disabled until at least one source is checked.
 
-### 3.3.2 UX
+### 3.4.2 UX
 
 Starting and saving:
 
@@ -400,7 +434,7 @@ Cost and focus:
 - [x] The price under a reply uses the model that answered that turn, so a later model change does not rewrite earlier prices.
 - [x] A new chat, Home, and a side chat put the caret in the composer when they open.
 
-## 3.4 Files
+## 3.5 Files
 
 The Files module is the workspace library. It holds the files and folders under `files/`, whatever their extension, and those items stay in the workspace library. A file opens in a viewer: a PDF in the PDF reader, every other file in the file preview. Files and folders can be favorites and can belong to a project (§3.1). Notes and chats are not created here.
 
@@ -417,7 +451,7 @@ UI:
 - [x] When **All** is selected and the file or folder belongs to a project, the project name sits in small type beside its name. A file inside a folder that already carries that same project shows no extra name, as in §3.1.
 - [x] The open file’s row is filled. A row stays filled while its `…` menu is open. A row being dragged is at 40% opacity.
 - [x] An expanded folder with nothing inside shows an italic **Empty folder** row.
-- [ ] An empty library shows **No files yet**. The search empty state stays **No files found** (§3.6).
+- [ ] An empty library shows **No files yet**. The search empty state stays **No files found** (§3.2).
 - [ ] The Files module header has a hover `+` whose menu is **New folder**, a divider, **Add file**, and **Add folder**. There is no **New file**.
 - [ ] A folder row’s `+` opens the same three commands for that folder. It offers no note or chat commands.
 - [x] The row `…` menu is **Rename**, **Add to favorites** or **Remove from favorites**, **Add to project** (with its project list, or **No projects yet**) or **Remove from project**, **Copy path**, and **Delete**. There is no Duplicate and no color list.
@@ -438,32 +472,46 @@ UX:
 - [x] **Add to project** lists the projects, checks the current one, and says **No projects yet** when there are none. **Remove from project** appears when the item belongs to one.
 - [x] A new folder or an added item joins the project stored on the folder it goes into; when that folder has none, it follows the project selected in the switcher (§3.1).
 - [x] Drag a file row into a chat to attach it as a chip, or onto an open note to insert a link. Folder rows do not drag. A file or folder cannot be moved to another folder by dragging.
-- [x] Search and the project switcher filter the tree in place; §3.6 and §3.1 own those rules.
+- [x] Search and the project switcher filter the tree in place; §3.2 and §3.1 own those rules.
 
 ### Canvas: file viewer
 
 UI:
 
 - [x] A library file opens in a tab labeled with its whole name, extension included. 
+- [x] File preview header:
+  - [x] The file preview header shows the file name, then its full local path.
+  - [x] The PDF reader header shows the file name. A toolbar under it holds, left to right: **Previous page**, `{page} / {pages}`, **Next page**, a divider, **Zoom out**, the zoom percentage, and **Zoom in**.
+
+- [x] File preview body:
+  - [x] The preview is read-only. Nothing in it can be edited.
+  - [x] An image shows inline, scaled to the pane width. 
+  - [x] A text file shows as raw monospace text: line breaks and indentation are kept, and a long line wraps inside the pane instead of scrolling sideways. 
+  - [x] Markdown and JSON are not rendered.
+  - [x] The type comes from the file’s extension, matched without case. §4.3 owns the extension lists and the size ceilings.
+  - [x] A file the preview does not cover — another type, or an image or text file over its ceiling (8 MB, 1 MB) — shows no content and reads **This file is stored in the project folder. Open it in Finder to view it with another app.**
+
+- [x] PDF file viewer:
   - [x] A `.pdf` opens the PDF reader; every other library file opens the file preview.
-- [x] File preview header: The file preview header shows the file name, then its full local path.
-- [x] The file preview body shows an image inline, or plain text in a monospace, pre-wrapped block. §4.3 lists the types and size limits.
-- [x] A file the preview cannot show reads **This file is stored in the project folder. Open it in Finder to view it with another app.**
-- [x] The file preview is read-only. Nothing in it can be edited.
-- [x] The PDF reader header shows the file name. A toolbar under it holds, left to right: **Previous page**, `{page} / {pages}`, **Next page**, a divider, **Zoom out**, the zoom percentage, and **Zoom in**.
-- [x] The PDF pages sit in one continuous, scrollable stack on a gray background, each page framed with a small gap between pages.
-- [x] While a PDF loads, the reader says **Opening PDF…**. A PDF that cannot be read says **Restart Polymatica to open this PDF.** or **Could not open this PDF.**
+  - [x] The PDF pages sit in one continuous, scrollable stack on a gray background, each page framed with a small gap between pages.
+  - [x] While a PDF loads, the reader says **Opening PDF…**. A PDF that cannot be read says **Restart Polymatica to open this PDF.** or **Could not open this PDF.**
 
 UX:
-- [x] A file tab keeps its own scroll position. When the user scrolls a file in a tab — a PDF, or another preview with a scroll container — opens another tab, and comes back, the viewer restores the scroll offset it had. Each open tab keeps its own position, so the same file open in the left and right panes can sit at two places at once. A PDF restores its page anchor (the page and the offset within that page), so a zoom change or a pane resize keeps the reader in the same place. The last active scroll offset is remembered per file: closing the tab keeps it, and opening that file again, in a new tab, returns the viewer to that offset.
-- [x] Pinch to zoom: When the user pinches with two fingers on a Mac trackpad over an open file in the file viewer, the viewer zooms out and in continuously with the gesture, without the toolbar buttons.
-- [x] A zoom does not flash: the toolbar buttons and a pinch both keep the page already on screen, stretched to the new size, until the page drawn at that scale replaces it. The reader never sees a blank or white page between the two, and a selection made just after a zoom matches what is on screen.
-- [x] PDF navigation: the page counter follows the scroll, and **Previous page** and **Next page** move the reader one page and update the counter.
-- [x] PDF zoom: the page is fitted to the pane width at 100%. **Zoom out** and **Zoom in** step by 25% within 50% and 300%. Clicking the percentage resets it to 100%.
-- [x] A new tab on a PDF starts at fit width; zoom is not remembered. Scroll position and the PDF page anchor are remembered, as above.
-- [x] Selecting PDF text shows **Add to Chat** with ⌘L. ⌘L sends the selection to the side chat. With nothing selected and the PDF focused, ⌘L attaches the whole PDF as a file card in a new chat. §3.3 owns the chat side, the card, and the pill.
+- [x] Scrolling:
+  - [x] A file tab keeps its own scroll position. When the user scrolls a file in a tab — a PDF, or another preview with a scroll container — opens another tab, and comes back, the viewer restores the scroll offset it had. Each open tab keeps its own position, so the same file open in the left and right panes can sit at two places at once. A PDF restores its page anchor (the page and the offset within that page), so a zoom change or a pane resize keeps the reader in the same place. 
+  - [x] The last active scroll offset is remembered per file: closing the tab keeps it, and opening that file again, in a new tab, returns the viewer to that offset.
 
-## 3.5 Settings
+- [x] Zoom in and out:
+  - [x] Pinch to zoom: When the user pinches with two fingers on a Mac trackpad over an open file in the file viewer, the viewer zooms out and in continuously with the gesture, without the toolbar buttons.
+  - [x] A zoom does not flash: the toolbar buttons and a pinch both keep the page already on screen, stretched to the new size, until the page drawn at that scale replaces it. The reader never sees a blank or white page between the two, and a selection made just after a zoom matches what is on screen.
+  - [x] PDF zoom: the page is fitted to the pane width at 100%. **Zoom out** and **Zoom in** step by 25% within 50% and 300%. Clicking the percentage resets it to 100%.
+
+- [x] PDF viewer:
+  - [x] PDF navigation: the page counter follows the scroll, and **Previous page** and **Next page** move the reader one page and update the counter.
+  - [x] A new tab on a PDF starts at fit width; zoom is not remembered. Scroll position and the PDF page anchor are remembered, as above.
+  - [x] Selecting PDF text shows **Add to Chat** with ⌘L. ⌘L sends the selection to the side chat. With nothing selected and the PDF focused, ⌘L attaches the whole PDF as a file card in a new chat. §3.4 owns the chat side, the card, and the pill.
+
+## 3.6 Settings
 
 The gear in the footer and ⌘, open this dialog over the app. It is not a tab. The X, the dimmed backdrop, and Escape close it. ⌘, and the gear close it when it is already open. 
 - [x] The left rail is labeled Workspace and lists:
@@ -528,46 +576,12 @@ The ids and context windows are the ones the providers publish in November 2026.
 ### Notes
 
 - [x] **Notes** holds the note settings, stored on this machine.
-- [x] **New note position** is a choice of **Top** or **Bottom**. **Top** is the default. **Top** inserts a new note at the top of its siblings. **Bottom** inserts it at the bottom. The choice is `polymatica.newNotePosition` in `localStorage` on this machine. Missing, or anything other than `bottom`, is **Top**. See §3.2.
+- [x] **New note position** is a choice of **Top** or **Bottom**. **Top** is the default. **Top** inserts a new note at the top of its siblings. **Bottom** inserts it at the bottom. The choice is `polymatica.newNotePosition` in `localStorage` on this machine. Missing, or anything other than `bottom`, is **Top**. See §3.3.
 
 ### Chat
 
 - [x] **Chat** holds the chat display settings, stored on this machine.
 - [x] **Show chat cost** is off until it is turned on. The choice is `polymatica.showConversationCost` in `localStorage` on this machine, not in the workspace. On, a thread that has billing data shows **This chat** with the estimated price and token total, and each assistant reply shows its model, token count, and price. The price is estimated from token counts and published list prices. The time under a reply stays either way. There is no Cost button in the chat.
-
-## 3.6 Search
-The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in place. Typing narrows those four lists. The project switcher, the open canvas, and Settings stay as they are.
-
-### Field
-- [x] ⌘K focuses the field from anywhere in the app. Clicking the field does the same. The query stays until it is cleared. An empty field shows the modules as they are, including which rows are collapsed.
-
-### What it matches
-- [x] The query is a case-insensitive substring of the name shown in the sidebar. A note matches on its title, without `.md`. A chat matches on its title. A file or folder matches on its name.
-- [x] The body of a note, the messages of a chat, and the contents of a file are not searched.
-- [x] The project selected in the switcher still applies. With a project selected, search looks through the notes, chats, and files in that project. **All** searches the library. See §3.1.
-
-### Notes
-- [x] A matching note stays in its place in the tree. A parent stays, and that branch opens, when a child title matches.
-- [x] A note that does not match, and has no matching child, is hidden. The open note stays in the editor.
-- [x] With nothing to show, Notes says **No notes found**.
-
-### Chat
-- [x] Chat lists the chats whose title matches. A chat that does not match is hidden.
-- [x] With nothing to show, Chat says **No chats found**.
-
-### Files
-- [x] Files lists the files and folders whose name matches. A folder stays when something inside it matches. A folder that does not match, and has nothing inside it that matches, is hidden.
-- [x] A folder opens when its own name does not match and something inside it does.
-- [x] A folder whose own name matches stays in the list and opens, even when it holds no matching item. It reads **Empty folder**.
-- [x] With nothing to show, Files says **No files found**
-
-### Favorites
-- [x] Favorites lists the favorite notes, chats, files, and folders whose name matches. One that does not match is hidden.
-- [x] With nothing to show, Favorites says **No favorites found**.
-
-### Opening a result
-- [x] Clicking a note, chat, or file opens it. The query stays, so the lists stay filtered. Clearing the field restores the lists and the stored collapse state.
-- [x] A collapsed module stays collapsed. Its rows are filtered when the module is open.
 
 # 4. Tech
 
@@ -622,11 +636,11 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 
 ## 4.3 Files
 - [x] The library is the `files/` folder at the workspace root. Every entry below it is a library file or folder. A new folder or an import is refused unless its parent is `files/` or a folder inside it.
-- [ ] File type follows location, not extension. A `.md` or `.json` in `files/` stays a library file: it is not read as a note or a chat. The note rule in §4.1 (`notes/` or the workspace root) and the chat rule in §3.3 (`chats/`) are unchanged.
+- [ ] File type follows location, not extension. A `.md` or `.json` in `files/` stays a library file: it is not read as a note or a chat. The note rule in §4.1 (`notes/` or the workspace root) and the chat rule in §3.4 (`chats/`) are unchanged.
 - [ ] A file or folder dragged from Finder is copied into the target folder. The **Add file** picker allows more than one file; **Add folder** copies a directory tree. A name already present gets ` 2`, ` 3`, … before the extension.
 - [x] Library project membership is stored in `.daedalus/files.json`, with schema `daedalus.files.v1` and a `projects` object keyed by workspace-relative path (`files/…`). A tag on a folder applies to every entry inside it; a child with its own tag wins, and an empty string marks a child as explicitly untagged.
 - [x] Renaming or deleting a library item retargets or drops its `.daedalus/files.json` entry, its stored favorite (§4.1), and any note link that points at it.
 - [x] Deleting a folder removes it recursively, drops every favorite and project entry under it, and closes the open tabs of every item inside it.
 - [x] Which Files folders are open is stored in the workspace session (`expandedFolders` in `.daedalus/workspace.json`) and restored with the workspace.
-- [x] The file preview is served by the main process: images up to 8 MB, text up to 1 MB, and no bytes for any other type. It reads `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` as images and `.csv`, `.txt`, `.md`, `.json`, `.bib`, `.log` as text.
+- [x] The file preview is served by the main process: images up to 8 MB, text up to 1 MB, and no bytes for any other type. It reads `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` as images and `.csv`, `.txt`, `.md`, `.json`, `.bib`, `.log` as text. A file over its ceiling is served like an unsupported type, so the preview shows the **Open it in Finder** message in §3.5.
 - [x] The PDF reader uses `pdfjs-dist` and builds its text layer with the page, so a selection made just after a zoom matches what is on screen.

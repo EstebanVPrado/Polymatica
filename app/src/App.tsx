@@ -3490,7 +3490,7 @@ export function App() {
   };
 
   const handleComposeDraftChat = async (draftId: string, composed: ChatComposeDraft) => {
-    if (!window.daedalus) throw new Error('Open the Polymatica AI window to start a chat.');
+    if (!window.daedalus) throw new Error('Open the Polymatica window to start a chat.');
     if (!composeHasSend(composed)) {
       throw new Error('Write a message before saving the chat.');
     }
@@ -3542,7 +3542,7 @@ export function App() {
   };
 
   const handleBeginChatFromHome = async (draft: ChatComposeDraft) => {
-    if (!window.daedalus) throw new Error('Open the Polymatica AI window to start a chat.');
+    if (!window.daedalus) throw new Error('Open the Polymatica window to start a chat.');
     if (!composeHasSend(draft)) {
       throw new Error('Write a message before saving the chat.');
     }
@@ -4225,13 +4225,23 @@ export function App() {
     void window.daedalus?.closeProject();
   };
 
-  if (gate !== 'workspace') {
+  // A remembered workspace opens asynchronously at launch. Keep the window on a
+  // neutral surface until boot says whether a workspace is coming back, so the
+  // welcome screen does not flash before the workspace that replaces it.
+  if (gate === 'loading') {
+    return (
+      <div className="relative h-screen w-screen bg-white">
+        <div className="app-drag-region absolute inset-x-0 top-0 h-10" />
+      </div>
+    );
+  }
+
+  if (gate === 'projects') {
     return (
       <WelcomeScreen
         projects={projects}
         defaultDirectory={defaultDirectory}
         error={projectError}
-        loading={gate === 'loading'}
         onOpenProject={async (root) => {
           setProjectError(null);
           await enterProject(root);
@@ -4239,20 +4249,20 @@ export function App() {
         onCreateProject={async (name, directory) => {
           setProjectError(null);
           if (!window.daedalus) {
-            throw new Error('Open the Polymatica AI window to choose a folder.');
+            throw new Error('Open the Polymatica window to choose a folder.');
           }
           await window.daedalus.createProject(name, directory);
         }}
         onPickFolder={async () => {
           setProjectError(null);
           if (!window.daedalus) {
-            throw new Error('Open the Polymatica AI window to choose a folder.');
+            throw new Error('Open the Polymatica window to choose a folder.');
           }
           await window.daedalus.pickProject();
         }}
         onChooseDirectory={async () => {
           if (!window.daedalus) {
-            throw new Error('Open the Polymatica AI window to choose a folder.');
+            throw new Error('Open the Polymatica window to choose a folder.');
           }
           return window.daedalus.chooseDirectory();
         }}
@@ -4264,7 +4274,7 @@ export function App() {
         }}
         onRemoveProject={async (root) => {
           if (!window.daedalus) {
-            throw new Error('Open the Polymatica AI window to remove a workspace from the list.');
+            throw new Error('Open the Polymatica window to remove a workspace from the list.');
           }
           const state = await window.daedalus.forgetProject(root);
           setProjects(state.projects);

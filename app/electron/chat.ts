@@ -158,8 +158,8 @@ export async function runAgentCompletion(opts: {
     opts.mode === 'polymath'
       ? polymathSystem(opts.contextSummary)
       : opts.contextSummary
-        ? `You are Polymatica AI. The user attached context:\n${opts.contextSummary}`
-        : 'You are Polymatica AI, a concise research assistant.'
+        ? `You are Polymatica. The user attached context:\n${opts.contextSummary}`
+        : 'You are Polymatica, a concise research assistant.'
   const source = documents.trim()
     ? `\n\nDocuments the user pointed at. Use this text as the source:\n${documents.trim()}`
     : ''

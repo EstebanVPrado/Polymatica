@@ -416,7 +416,7 @@ export const UserNameDropdown = ({ onLogout, metadataJson }) => {
                     setKnownProjects([]);
                     setActiveRoot('');
                     if (addMode === 'open') {
-                        setAddError('Open the Polymatica AI window to choose a folder.');
+                        setAddError('Open the Polymatica window to choose a folder.');
                     }
                     setProjectsLoading(false);
                 }
@@ -446,7 +446,7 @@ export const UserNameDropdown = ({ onLogout, metadataJson }) => {
     }, [addMode]);
     const openExisting = async (root) => {
         if (!window.daedalus) {
-            setAddError('Open the Polymatica AI window to choose a folder.');
+            setAddError('Open the Polymatica window to choose a folder.');
             return;
         }
         if (root === activeRoot) {
@@ -466,7 +466,7 @@ export const UserNameDropdown = ({ onLogout, metadataJson }) => {
     };
     const pickExisting = async () => {
         if (!window.daedalus) {
-            setAddError('Open the Polymatica AI window to choose a folder.');
+            setAddError('Open the Polymatica window to choose a folder.');
             return;
         }
         setAddError(null);
@@ -485,7 +485,7 @@ export const UserNameDropdown = ({ onLogout, metadataJson }) => {
     };
     const chooseCreateDirectory = async () => {
         if (!window.daedalus) {
-            setAddError('Open the Polymatica AI window to choose a folder.');
+            setAddError('Open the Polymatica window to choose a folder.');
             return;
         }
         setAddError(null);
@@ -504,7 +504,7 @@ export const UserNameDropdown = ({ onLogout, metadataJson }) => {
         if (!trimmed)
             return;
         if (!window.daedalus) {
-            setAddError('Open the Polymatica AI window to choose a folder.');
+            setAddError('Open the Polymatica window to choose a folder.');
             return;
         }
         if (!draftDirectory) {

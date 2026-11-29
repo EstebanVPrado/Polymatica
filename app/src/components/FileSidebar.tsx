@@ -770,7 +770,7 @@ export const UserNameDropdown: React.FC<{
           setKnownProjects([]);
           setActiveRoot('');
           if (addMode === 'open') {
-            setAddError('Open the Polymatica AI window to choose a folder.');
+            setAddError('Open the Polymatica window to choose a folder.');
           }
           setProjectsLoading(false);
         }
@@ -797,7 +797,7 @@ export const UserNameDropdown: React.FC<{
 
   const openExisting = async (root: string) => {
     if (!window.daedalus) {
-      setAddError('Open the Polymatica AI window to choose a folder.');
+      setAddError('Open the Polymatica window to choose a folder.');
       return;
     }
     if (root === activeRoot) {
@@ -817,7 +817,7 @@ export const UserNameDropdown: React.FC<{
 
   const pickExisting = async () => {
     if (!window.daedalus) {
-      setAddError('Open the Polymatica AI window to choose a folder.');
+      setAddError('Open the Polymatica window to choose a folder.');
       return;
     }
     setAddError(null);
@@ -834,7 +834,7 @@ export const UserNameDropdown: React.FC<{
 
   const chooseCreateDirectory = async () => {
     if (!window.daedalus) {
-      setAddError('Open the Polymatica AI window to choose a folder.');
+      setAddError('Open the Polymatica window to choose a folder.');
       return;
     }
     setAddError(null);
@@ -851,7 +851,7 @@ export const UserNameDropdown: React.FC<{
     const trimmed = draftName.trim();
     if (!trimmed) return;
     if (!window.daedalus) {
-      setAddError('Open the Polymatica AI window to choose a folder.');
+      setAddError('Open the Polymatica window to choose a folder.');
       return;
     }
     if (!draftDirectory) {

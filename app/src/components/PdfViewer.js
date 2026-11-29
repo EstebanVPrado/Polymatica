@@ -326,7 +326,7 @@ export function PdfViewer({ file, onSendSelection, onSendPdf, }) {
         setSelectable(null);
         setMenu(null);
         if (!window.daedalus?.readFileBytes) {
-            setError('Restart Polymatica AI to open this PDF.');
+            setError('Restart Polymatica to open this PDF.');
             return;
         }
         void (async () => {

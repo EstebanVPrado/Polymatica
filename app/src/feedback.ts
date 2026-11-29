@@ -1,6 +1,6 @@
 /** Opens the user’s mail app, addressed to the Polymatica developers. */
 export const FEEDBACK_MAILTO =
-  'mailto:devs@polymatica.com?subject=Polymatica%20AI%20feedback';
+  'mailto:devs@polymatica.com?subject=Polymatica%20feedback';
 
 export function openFeedback(event?: { preventDefault(): void }) {
   event?.preventDefault();

@@ -2,15 +2,15 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const APP_NAME = 'Polymatica AI';
+const APP_NAME = 'Polymatica';
 const BUNDLE_ID = 'com.polymatica.ai';
-const LEGACY_APP_NAMES = ['Daedalus'];
+const LEGACY_APP_NAMES = ['Daedalus', 'Polymatica AI'];
 // Bump when the clone's patched metadata changes, so an existing clone is rebuilt.
-const PATCH_REV = '3';
+const PATCH_REV = '4';
 
 // The Dock label is the .app bundle's name. `app.setName()` only changes the
 // process and menu name, and `electron .` launches Electron.app, so the tile
-// stays "Electron". Print the path of a Polymatica AI.app clone to stdout.
+// stays "Electron". Print the path of a Polymatica.app clone to stdout.
 function main() {
   const electronExecutable = require('electron');
   if (process.platform !== 'darwin') {
@@ -30,7 +30,7 @@ function main() {
   }
 
   const bin = path.join(dest, 'Contents', 'MacOS', 'Electron');
-  if (!fs.existsSync(bin)) throw new Error(`Polymatica AI executable missing: ${bin}`);
+  if (!fs.existsSync(bin)) throw new Error(`Polymatica executable missing: ${bin}`);
   process.stdout.write(`${bin}\n`);
 }
 

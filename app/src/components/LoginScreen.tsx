@@ -99,7 +99,7 @@ export function WelcomeScreen({
 
         <div className="absolute top-12 right-12 left-20 z-10 max-w-xl text-white xl:top-14">
           <p className="text-5xl font-semibold tracking-[-0.03em] text-balance drop-shadow-sm xl:text-6xl">
-            Polymatica AI
+            Polymatica
           </p>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-white/85 xl:text-base">
             Local-first workspace for notes, research, and AI
@@ -113,7 +113,7 @@ export function WelcomeScreen({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
         <div className="pt-12 pr-6 pl-20 sm:pr-8 lg:hidden">
-          <p className="text-3xl font-semibold tracking-[-0.03em]">Polymatica AI</p>
+          <p className="text-3xl font-semibold tracking-[-0.03em]">Polymatica</p>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
             Local-first workspace for notes, research, and AI
           </p>

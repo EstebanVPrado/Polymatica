@@ -235,7 +235,7 @@ function createWindow() {
     height: 860,
     minWidth: 920,
     minHeight: 600,
-    title: 'Polymatica AI',
+    title: 'Polymatica',
     backgroundColor: '#ffffff',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 13 },
@@ -341,9 +341,41 @@ function workspacePath(): string {
   return path.join(projectStore.projectRoot, '.daedalus', 'workspace.json')
 }
 
-// Menu bar and process name. The Dock label is the Polymatica AI.app bundle
+// Menu bar and process name. The Dock label is the Polymatica.app bundle
 // launched by electron/run-daedalus.sh, not this call.
-app.setName('Polymatica AI')
+app.setName('Polymatica')
+
+// Electron names the userData folder after the app, and it creates that folder
+// before this module runs. The app shipped as "Polymatica AI", so move the old
+// folder's contents over once, before anything reads them, to keep the
+// remembered workspaces, the session, and the renderer’s localStorage.
+function migrateUserDataFromFormerName() {
+  const current = app.getPath('userData')
+  const previous = path.join(app.getPath('appData'), 'Polymatica AI')
+  if (current === previous || !fs.existsSync(previous)) return
+  for (const entry of fs.readdirSync(previous)) {
+    const from = path.join(previous, entry)
+    const to = path.join(current, entry)
+    if (fs.existsSync(to)) continue
+    try {
+      fs.renameSync(from, to)
+    } catch {
+      try {
+        fs.cpSync(from, to, { recursive: true })
+        fs.rmSync(from, { recursive: true, force: true })
+      } catch {
+        // Leave this entry in the old folder.
+      }
+    }
+  }
+  try {
+    if (fs.readdirSync(previous).length === 0) fs.rmdirSync(previous)
+  } catch {
+    // The old folder still holds something, or is in use. Leave it.
+  }
+}
+
+migrateUserDataFromFormerName()
 
 function dockIconPath() {
   // Compiled main lives in dist-electron/electron; the PNG stays at app/build.

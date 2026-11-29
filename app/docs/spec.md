@@ -1,11 +1,11 @@
-This document is the requirements specification documentation for the minimal viable product (MVP) of Polymatica AI.
+This document is the requirements specification documentation for the minimal viable product (MVP) of Polymatica.
 
 # 1. Product
 
 The MVP is a product with a small set of functional features, not a product with a lot of half baked features.
 
 What?
-Polymatica AI is an app that I am building for myself to do research in theoretical physics and philosophy of physics, as well as for business and coding. 
+Polymatica is an app that I am building for myself to do research in theoretical physics and philosophy of physics, as well as for business and coding. 
 
 For whom?
 People like myself who do research. Academics, scientists, engineers, investigative journalists, business people, etc.
@@ -14,6 +14,8 @@ People like myself who do research. Academics, scientists, engineers, investigat
 
 ## 2.1 Welcome Screen
 
+- [x] A workspace that was open last time reopens on launch. While it opens, the window shows the plain app background, not the welcome screen, so the welcome screen never flashes before the main screen. The welcome screen appears only when no workspace comes back.
+
 ## 2.2 Main Screen
 
 The main screen consists of two main components a Side Bar and a Canvas
@@ -21,6 +23,20 @@ The main screen consists of two main components a Side Bar and a Canvas
 ### 2.2.1 Side bar
 
 ### 2.2.2 Canvas
+
+## 2.3 Name
+
+The product and the desktop app are named **Polymatica**. The app shipped earlier as “Polymatica AI”; the name is now shortened, and everything the user sees reads **Polymatica**.
+
+- [x] The window title, the macOS app menu, and the process name read **Polymatica**.
+- [x] The welcome screen reads **Polymatica**.
+- [x] The page title reads **Polymatica — Local AI Workspace**.
+- [x] The macOS app bundle is `Polymatica.app`: the development clone that `electron/run-daedalus.sh` launches, and the packaged build, both carry the display name and bundle name **Polymatica**. An earlier `Polymatica AI.app` clone is removed.
+- [x] The packaged build uses `productName` **Polymatica**. Identifiers that are not the display name stay as they are: the bundle id is `com.polymatica.ai`, the npm package is `polymatica-ai`, and a workspace keeps its `.daedalus/` folder.
+- [x] The chat system prompt calls the assistant **Polymatica**: `You are Polymatica. …`.
+- [x] The feedback mail goes to `devs@polymatica.com` with the subject **Polymatica feedback**. See §3.0.
+- [x] A message that sends the user to the desktop window says **Open the Polymatica window…**, and the PDF viewer says **Restart Polymatica to open this PDF.**
+- [x] The app’s data folder is `~/Library/Application Support/Polymatica`. Electron creates it empty before the main process runs. On the first launch under the new name, the entries of the former `Polymatica AI` folder move into it once, so the remembered workspaces, the session, and the renderer’s `localStorage` are kept. An entry already present under the new name is not overwritten.
 
 # 3. Product Behavior
 
@@ -63,7 +79,7 @@ Side Bar Footer:
 - [x] The profile button: a button showing the open workspace’s emoji, or its initial, and its name. Clicking it opens a menu above that row. The menu lists workspaces, **New workspace**, and **Log out**. It does not show the workspace path or a plan line.
   - [x] **New workspace** asks whether to open a folder that already exists or to create one. Create asks for a name, an optional emoji, and a parent folder, then scaffolds `.daedalus/` and opens it. Open uses the native folder picker and remembers the folder.
   - [x] **Log out** closes the active workspace and returns to the welcome screen.
-- [x] **Send feedback** is the mail button in the footer, beside Settings. It opens the mail app to devs@polymatica.com with the subject “Polymatica AI feedback”.
+- [x] **Send feedback** is the mail button in the footer, beside Settings. It opens the mail app to devs@polymatica.com with the subject “Polymatica feedback”.
 - [x] Settings is the gear in the footer (⌘,). It is a dialog over the app. Its behavior is in §3.5.
 
 ## 3.1 Projects
@@ -386,10 +402,18 @@ Cost and focus:
 
 ## 3.4 Files
 
-Side bar: file tree
+### Side bar: file tree
+
+UI:
+
+UX:
 - [x] Folders start collapsed.
 
-Canvas: file viewer
+### Canvas: file viewer
+
+UI:
+
+UX:
 - [x] A file tab keeps its own scroll position. When the user scrolls a file in a tab — a PDF, or another preview with a scroll container — opens another tab, and comes back, the viewer restores the scroll offset it had. Each open tab keeps its own position, so the same file open in the left and right panes can sit at two places at once. A PDF restores its page anchor (the page and the offset within that page), so a zoom change or a pane resize keeps the reader in the same place. The last active scroll offset is remembered per file: closing the tab keeps it, and opening that file again, in a new tab, returns the viewer to that offset.
 - [x] Pinch to zoom: When the user pinches with two fingers on a Mac trackpad over an open file in the file viewer, the viewer zooms out and in continuously with the gesture, without the toolbar buttons.
 - [x] A zoom does not flash: the toolbar buttons and a pinch both keep the page already on screen, stretched to the new size, until the page drawn at that scale replaces it. The reader never sees a blank or white page between the two, and the text layer arrives with the page, so a selection made just after a zoom matches what is on screen.

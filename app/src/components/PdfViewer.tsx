@@ -624,7 +624,7 @@ export function PdfViewer({
     setMenu(null);
 
     if (!window.daedalus?.readFileBytes) {
-      setError('Restart Polymatica AI to open this PDF.');
+      setError('Restart Polymatica to open this PDF.');
       return;
     }
 

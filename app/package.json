@@ -1,9 +1,9 @@
 {
   "name": "polymatica-ai",
-  "productName": "Polymatica AI",
+  "productName": "Polymatica",
   "private": true,
   "version": "0.1.0",
-  "description": "Polymatica AI — Local-first macOS AI Workspace",
+  "description": "Polymatica — Local-first macOS AI Workspace",
   "main": "dist-electron/electron/main.js",
   "scripts": {
     "dev": "vite",
@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "com.polymatica.ai",
-    "productName": "Polymatica AI",
+    "productName": "Polymatica",
     "files": [
       "dist/**/*",
       "dist-electron/**/*",

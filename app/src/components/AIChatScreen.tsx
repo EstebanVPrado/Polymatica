@@ -36,6 +36,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { remarkInlineMathBoundaries, remarkStandaloneDisplayMath } from './markdownMath';
+import { DocumentResultsCard } from './DocumentResultsCard';
 import {
   AttachmentRow,
   ChatComposer,
@@ -309,6 +310,8 @@ interface AIChatScreenProps {
   defaultModelId: string | null;
   onChooseModels: () => void;
   streamBuffer?: string;
+  /** What the running reply is doing, such as a web search. */
+  streamStatus?: string;
   /** Focus the prompt. Used on the home screen and on a chat the user just created. */
   autoFocusInput?: boolean;
   /** Called after that initial focus, so it is not repeated on later visits. */
@@ -339,6 +342,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   defaultModelId,
   onChooseModels,
   streamBuffer,
+  streamStatus,
   autoFocusInput = false,
   onAutoFocusInput,
   onCompose,
@@ -1256,6 +1260,10 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                       <div className="w-full space-y-3 text-sm text-zinc-800 leading-relaxed">
                           <AssistantMarkdown text={msg.content} source={msg.model || 'Assistant'} />
 
+                          {msg.documents && msg.documents.length > 0 && (
+                            <DocumentResultsCard documents={msg.documents} />
+                          )}
+
                           {msg.role === 'assistant' && canCopy && (
                             <div className={actionRowClass(msg.id === lastAssistantMessageId)}>
                               {copyButton(msg.id, msg.content)}
@@ -1374,7 +1382,9 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
               {(isStreaming || showLaunchBubble) && (
                 <div className="flex items-center gap-3 text-xs text-indigo-700 px-2 py-2">
                   <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-                  <span>{`Generating response (${activeModelLabel || 'model'})…`}</span>
+                  <span>
+                    {streamStatus || `Generating response (${activeModelLabel || 'model'})…`}
+                  </span>
                 </div>
               )}
             </div>

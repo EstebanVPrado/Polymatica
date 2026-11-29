@@ -1,3 +1,5 @@
+import type { FoundDocument } from './documents';
+
 export type BlockType =
   | 'h1'
   | 'h2'
@@ -300,6 +302,8 @@ export interface ChatMessage {
   quotes?: ChatQuote[];
   sourceChips?: SourceChip[];
   createdFileId?: string;
+  /** PDFs the assistant found online. Rendered as a card under the reply. */
+  documents?: FoundDocument[];
 }
 
 export interface WorkspaceFile {

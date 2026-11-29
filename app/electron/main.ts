@@ -684,8 +684,8 @@ function registerIpc() {
           const note = projectStore.createNoteDocument(title, markdown, project, newNotePosition)
           return { id: note.id, name: note.name.replace(/\.md$/i, '') }
         },
-        push: ({ chatId, chunk, done, error }) => {
-          mainWindow?.webContents.send(IPC.chatStream, { chatId, chunk, done, error })
+        push: ({ chatId, chunk, done, error, status }) => {
+          mainWindow?.webContents.send(IPC.chatStream, { chatId, chunk, done, error, status })
         },
       })
       return { files: projectStore.listFiles(), noteId: completion.noteId }

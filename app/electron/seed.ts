@@ -21,6 +21,9 @@ const ENV_TEMPLATE = [
   'AZURE_OPENAI_API_VERSION=2024-10-21',
   'GOOGLE_API_KEY=',
   'DEEPSEEK_API_KEY=',
+  '# Optional. A web search key lets the chat find PDFs beyond Internet Archive.',
+  'BRAVE_SEARCH_API_KEY=',
+  'TAVILY_API_KEY=',
   '',
 ].join('\n')
 

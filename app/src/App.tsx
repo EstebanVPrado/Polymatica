@@ -1145,6 +1145,7 @@ export function App() {
   const [activeModelIds, setActiveModelIds] = useState<string[] | null>(null);
   const [storedDefaultModelId, setStoredDefaultModelId] = useState<string | null>(null);
   const [chatStreams, setChatStreams] = useState<Record<string, string>>({});
+  const [chatStatuses, setChatStatuses] = useState<Record<string, string>>({});
   const [projectRoot, setProjectRoot] = useState('');
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [defaultDirectory, setDefaultDirectory] = useState('');
@@ -1655,11 +1656,26 @@ export function App() {
       });
       offFiles = api.onFilesChanged((next) => adoptDiskFilesRef.current(next as WorkspaceFile[]));
       offStream = api.onChatStream((raw) => {
-        const data = raw as { chatId: string; chunk: string; done?: boolean };
+        const data = raw as { chatId: string; chunk: string; done?: boolean; status?: string };
+        if (data.status !== undefined) {
+          setChatStatuses((prev) => {
+            if (!data.status) {
+              if (!(data.chatId in prev)) return prev;
+              const { [data.chatId]: _, ...rest } = prev;
+              return rest;
+            }
+            return { ...prev, [data.chatId]: data.status };
+          });
+        }
         if (data.done) {
           void api.listFiles().then((next) => {
             adoptDiskFilesRef.current(next as WorkspaceFile[]);
             setChatStreams((prev) => {
+              const { [data.chatId]: _, ...rest } = prev;
+              return rest;
+            });
+            setChatStatuses((prev) => {
+              if (!(data.chatId in prev)) return prev;
               const { [data.chatId]: _, ...rest } = prev;
               return rest;
             });
@@ -3594,6 +3610,7 @@ export function App() {
           setSettingsOpen(true);
         }}
         streamBuffer={chatStreams[paneFile.id]}
+        streamStatus={chatStatuses[paneFile.id]}
         autoFocusInput={initialFocusId === paneFile.id}
         onAutoFocusInput={() =>
           setInitialFocusId((current) => (current === paneFile.id ? null : current))

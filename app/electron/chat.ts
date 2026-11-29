@@ -13,8 +13,10 @@ import {
 } from '../shared/chatNote'
 import { STATIC_MODELS } from '../shared/models'
 import { usageBillingFields } from '../shared/conversationCost'
+import { foundDocumentsReply, mergeFoundDocuments, type FoundDocument } from '../shared/documents'
 import { anthropicModel } from './anthropic'
 import { documentContextForChat, type WorkspacePdf } from './chatSources'
+import { searchOnlineDocuments } from './documentSearch'
 import { readEnvFile } from './env'
 
 const CREATE_NOTE_INSTRUCTIONS = `You can create a note in the user's workspace with the create_note tool.
@@ -31,7 +33,25 @@ type CreateNoteArgs = {
   markdown: string
 }
 
-export type StreamPush = (payload: { chatId: string; chunk: string; done?: boolean; error?: string }) => void
+const FIND_DOCUMENTS_INSTRUCTIONS = `You can find PDFs online with the find_documents tool.
+
+When the user asks you to find, locate, list, or get documents, books, papers, or PDFs online, call find_documents in this turn. Put the subject in query, without the word PDF, written the way a catalog holds it: "Advaita Vedanta classics" rather than "the main advaita books". One call covers the whole request; call it again only when the user names a clearly separate second subject.
+
+After the tool returns, reply in one or two short sentences, such as "Here are free PDF copies of the main Advaita classics." You may name the documents in prose. Do not paste the links or the URLs into your reply, because the app shows them on a card under it. If the tool found nothing, say so plainly and suggest a shorter or wider query. Do not call this tool for an ordinary question that does not ask for documents.`
+
+type FindDocumentsArgs = {
+  query: string
+  limit?: number
+}
+
+export type StreamPush = (payload: {
+  chatId: string
+  chunk: string
+  done?: boolean
+  error?: string
+  /** Rework label for the running reply, such as a search in progress. */
+  status?: string
+}) => void
 
 export type CreatedNote = { id: string; name: string }
 
@@ -162,9 +182,12 @@ export async function runAgentCompletion(opts: {
     pdfCards.size > 0
       ? '\n\nA PDF card on a user message is the complete PDF file, attached to that message. Read that file. It is not an excerpt, and it was not cut off.'
       : ''
-  const system = `${base}\n\n${CREATE_NOTE_INSTRUCTIONS}${pdfNote}${source}`
+  const system = `${base}\n\n${CREATE_NOTE_INSTRUCTIONS}\n\n${FIND_DOCUMENTS_INSTRUCTIONS}${pdfNote}${source}`
 
   const createdNote: { current: CreatedNote | null } = { current: null }
+  /** One entry per find_documents call, merged once the reply is done. */
+  const foundBatches: FoundDocument[][] = []
+  let searchesRunning = 0
   let toolMessage = ''
   const createNote = tool({
     description:
@@ -217,6 +240,60 @@ export async function runAgentCompletion(opts: {
     },
   })
 
+  const findDocuments = tool({
+    description:
+      'Search the web for free PDF copies of books, papers, or documents and show them as cards in the chat. Use this when the user asks to find, locate, list, or get documents, books, papers, or PDFs online, for example "find online documents of the main advaita books". After it returns, write one or two short sentences and leave the links to the cards.',
+    parameters: jsonSchema<FindDocumentsArgs>({
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'What to search for, as a catalog would hold it, for example "Advaita Vedanta classics" or "Bhagavad Gita Shankara bhasya". Not a URL, and without the word PDF.',
+        },
+        limit: {
+          type: 'number',
+          description: 'How many documents to fetch. Default 8, at most 12.',
+        },
+      },
+      required: ['query'],
+    }),
+    execute: async (args) => {
+      const query = typeof args?.query === 'string' ? args.query.trim() : ''
+      if (!query) return { found: 0, error: 'Give the search a query.' }
+      const limit =
+        typeof args?.limit === 'number' && Number.isFinite(args.limit)
+          ? Math.round(args.limit)
+          : undefined
+      opts.push({ chatId: opts.chatId, chunk: '', status: `Searching the web for “${query}”…` })
+      searchesRunning += 1
+      try {
+        const outcome = await searchOnlineDocuments({ query, limit, env })
+        foundBatches.push(outcome.documents)
+        return {
+          found: outcome.documents.length,
+          ...(outcome.documents.length > 0
+            ? { documents: outcome.documents.map((doc) => ({
+                title: doc.title,
+                url: doc.url,
+                source: doc.source,
+              })) }
+            : {}),
+          ...(outcome.providers.length > 0 ? { searched: outcome.providers } : {}),
+          ...(outcome.note ? { note: outcome.note } : {}),
+        }
+      } catch (error) {
+        return { found: 0, error: errorMessage(error) }
+      } finally {
+        searchesRunning = Math.max(0, searchesRunning - 1)
+        if (searchesRunning === 0) {
+          opts.push({ chatId: opts.chatId, chunk: '', status: '' })
+        }
+      }
+    },
+  })
+
   let full = ''
   let failed: string | null = null
   const modelMessages: CoreMessage[] = []
@@ -238,7 +315,7 @@ export async function runAgentCompletion(opts: {
   const result = streamText({
     model,
     system,
-    tools: { create_note: createNote },
+    tools: { create_note: createNote, find_documents: findDocuments },
     maxSteps: 4,
     messages: modelMessages,
   })
@@ -275,9 +352,16 @@ export async function runAgentCompletion(opts: {
   }
 
   const created = createdNote.current
+  const found = foundBatches.reduce<FoundDocument[]>(
+    (all, batch) => mergeFoundDocuments(all, batch),
+    []
+  )
   const content = created
     ? assistantTextForCreatedNote(full, toolMessage)
-    : full.trim() || failed || 'The model returned an empty reply.'
+    : full.trim() ||
+      (found.length > 0 ? foundDocumentsReply(found) : '') ||
+      failed ||
+      'The model returned an empty reply.'
 
   let billing: Pick<ChatMessage, 'usage' | 'tokens' | 'cost'> | null = null
   try {
@@ -299,6 +383,7 @@ export async function runAgentCompletion(opts: {
     content,
     timestamp: 'Just now',
     createdFileId: created?.id,
+    ...(found.length > 0 ? { documents: found } : {}),
     ...(billing ?? {}),
   }
   messages.push(assistantMsg)

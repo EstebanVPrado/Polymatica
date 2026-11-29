@@ -154,17 +154,21 @@ Lists:
 - [x] **Add file** and **Add folder** import into the library and add the import to this project.
 
 ## 3.2 Search
+
 The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in place. Typing narrows those four lists. The project switcher, the open canvas, and Settings stay as they are.
 
 ### Field
+
 - [x] ⌘K focuses the field from anywhere in the app. Clicking the field does the same. The query stays until it is cleared. An empty field shows the modules as they are, including which rows are collapsed.
 
 ### What it matches
+
 - [x] The query is a case-insensitive substring of the name shown in the sidebar. A note matches on its title, without `.md`. A chat matches on its title. A file or folder matches on its name.
 - [x] The body of a note, the messages of a chat, and the contents of a file are not searched.
 - [x] The project selected in the switcher still applies. With a project selected, search looks through the notes, chats, and files in that project. **All** searches the library. See §3.1.
 
 ### Notes
+
 - [x] A matching note stays in its place in the tree. A parent stays, and that branch opens, when a child title matches.
 - [x] A note that does not match, and has no matching child, is hidden. The open note stays in the editor.
 - [x] With nothing to show, Notes says **No notes found**.
@@ -174,16 +178,19 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 - [x] With nothing to show, Chat says **No chats found**.
 
 ### Files
+
 - [x] Files lists the files and folders whose name matches. A folder stays when something inside it matches. A folder that does not match, and has nothing inside it that matches, is hidden.
 - [x] A folder opens when its own name does not match and something inside it does.
 - [x] A folder whose own name matches stays in the list and opens, even when it holds no matching item. It reads **Empty folder**.
 - [x] With nothing to show, Files says **No files found**
 
 ### Favorites
+
 - [x] Favorites lists the favorite notes, chats, files, and folders whose name matches. One that does not match is hidden.
 - [x] With nothing to show, Favorites says **No favorites found**.
 
 ### Opening a result
+
 - [x] Clicking a note, chat, or file opens it. The query stays, so the lists stay filtered. Clearing the field restores the lists and the stored collapse state.
 - [x] A collapsed module stays collapsed. Its rows are filtered when the module is open.
 
@@ -234,6 +241,7 @@ Polymatica has a Note editor.
 #### UI:
 
 Notes header bar:
+
 - [x] When a note is open, a bar spans the top of the canvas, above the note column. 
   - [x] The bar’s background is white, the same as the canvas. Its bottom border is transparent.
   - [x] It stays put when the note scrolls.
@@ -245,31 +253,37 @@ Notes header bar:
     - [x] "Add to chat" button. It opens a chat in the right split pane and attaches this note. ⌘⇧L does the same while the note is focused.
 
 Add icon or cover:
+
 - [x] Add icon button: If a note has no icon and the title is hovered, on top of the title, show an "Add icon" button.
   - [x] [to-do: describe what happens, the user flow, when the user clicks this add icon button]
 - [x] Add cover button: If a note has no cover and the title is hovered, on the title, show a "Add cover" button, beside the "Add icon" button.
   - [x] [to-do: describe what happens, the user flow, when the user clicks this add cover button]
 
 Note Title:
+
 - [x] Title field: When a note is open, at the top of the note column, a growing field at 40px, bold, with line height 1.2. 
   - [x] A long title wraps inside the column.
 
-Note Body: 
+Note Body:
+
 - [x] Heading and text size: When a note is open, in the body, a heading 1 is 30px, a heading 2 is 24px, and a heading 3 is 20px. Headings are semibold, with line height 1.3. Heading 1 has 1.08em above it, heading 2 has 1.1em, and heading 3 has 1em. A text block is 16px, regular, with line height 1.5.
 - [x] Note body: When a new note opens, under the title, one empty paragraph, with no heading and no starter sentence.
 - [x] Title and body alignment: When a note is open, the left edge of the title text lines up with the left edge of the body text. The `+` and the drag handle sit to the left of the body, and they do not push the body text to the right of the title.
 
 Block Controls:
+
 - [x] Block controls: When the user hovers a block, on that block, `+` and a drag handle.
   - [x] Style the `+` and drag handle like in "/docs/block_controls.png".
 - [x] Active block: When the block holds the caret, on that block, a light gray background, with `+` and the handle visible.
 
 Tables:
+
 - [x] Table: In the note column, a table whose cell text wraps inside the borders, whose row grows to fit, and whose columns take width from their content.
 
 #### UX:
 
 --- Note Icon and Cover UX: ---
+
 - [x] Store an icon: When the user clicks the "Add icon" button, an icon menu appears and the user can select an icon. The icon is shown on the note and in the sidebar.
 - [x] Add Cover: When a user clicks "Add cover" add gradient preset cover. 
   - [x] If the page has a cover, show the options: "Remove", "Upload Image".
@@ -278,6 +292,7 @@ Tables:
 - [x] Close a blank note: When the title is still **New note** and the body is only empty paragraphs, and the user closes the tab, then the note drops from the sidebar.
 
 --- Note Title UX: ---
+
 - [x] New note title: When a new note is created by any means, then the sidebar, the tab, and the breadcrumb show **New note**, the note has no icon, and the title field is empty with the placeholder **New note**.
 - [x] Rename from the title: When the user presses Enter in the title field, or leaves the title field, then the note is renamed from the typed title.
   - [x] Same names: When the user gives a note the same name as another note, then the name is kept.
@@ -285,6 +300,7 @@ Tables:
 - [x] Enter moves the caret to the body: When the user presses Enter in the title field, the user caret is navigated to a new block in the first position of block list.
 
 --- Typing UX in the note editor: ---
+
 - [x] Markdown shortcuts: When the user types `#` , `##` , `###` , `-` , `1.` , `[]` , `>` , or ````` at the start of a block, then the block converts.
 - [x] Keep the caret stable: When the user is typing in a block, then the caret stays in that block.
 - [x] Use the slash menu:
@@ -299,6 +315,7 @@ Tables:
 Custom Blocks are: Callout, toggle, divider, and subpage are custom blocks.
 
 Callout:
+
 - [x] Implement callout based on image '/docs/callout.png'.
 - [x] Callout block keystroke behavior:
   - [x] When the user presses Shift+Enter in a callout, then a line break is inserted.
@@ -307,7 +324,8 @@ Callout:
     - [x] If the line is not empty: insert line break.
   - [x] Backspace to text: When the caret is at the start of a callout, and the user presses Backspace, then the block turns into text.
 
-Toggle: Based on Notion toggles.
+Toggle (Based on Notion toggles):
+
 - [x] A toggle has a chevron and a title. Nested blocks sit under the title. The chevron shows or hides the nested blocks. A new toggle starts open.
 - [x] Toggle keyboard behavior:
   - [x] Enter:
@@ -318,9 +336,11 @@ Toggle: Based on Notion toggles.
   - [x] Backspace to text: When the caret is at the start of a toggle, and the user presses Backspace, then the block turns into text.
 
 Divider:
+
 - [x] The `/` menu shows a "Divider" block: a horizontal line.
 
 Subpage:
+
 - [x] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
 - [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row.
 - [x] Subpage link: Inside a block, a subpage hyperlink shows the note’s emoji, then the note’s title. The title is underlined. A note with no emoji shows the page icon. A note with no name shows **New note**.
@@ -367,7 +387,8 @@ Thread:
 - [x] Each user prompt and each assistant reply has Copy, which confirms with a check for a moment. The latest turn keeps its actions visible; older turns show them on hover. A user prompt also has Edit and Retry.
 - [x] A reply that made a note shows a note card with a file icon, the note title, and **Document · MD**. Clicking it opens that note in the other pane. The card stays pressed while the note is open.
 - [x] Selecting text in the thread opens a floating toolbar with **Reply** (⌘L) and **Copy**.
-- [x] While a reply runs, a spinner row reads **Generating response ({model})…**.
+- [x] While a reply runs, a spinner row reads **Generating response ({model})…**. While the model searches the web for documents, the row reads **Searching the web for “{query}”…** instead (§3.4.2).
+- [x] A reply that found PDFs online shows a document card under it: the count, **Opens in your browser**, and one row per document (§3.4.2). The card is centered in the thread, at most 28rem wide.
 
 Composer:
 
@@ -413,6 +434,13 @@ Notes written by the model:
 
 - [x] When the user asks for a note, page, or table, the model calls `create_note`. The note is written under `notes/`, takes the chat’s project (§3.1), opens beside the chat, and appears as a card. The reply carries a short confirmation, not the note body. The chat does not edit an existing note.
 
+Documents found online:
+
+- [x] When the user asks to find, locate, or list documents, books, papers, or PDFs online — “Find online documents of the main advaita books” — the model calls `find_documents` with the subject, written as a catalog holds it rather than as the request was phrased. The app searches the web and shows what it finds on a card under the reply, horizontally centered in the thread: one row per document with a PDF icon, the title, a line of detail — the repository, the author, the year, and the file size — a two-line snippet when the search sent one, and an arrow. The reply itself carries one or two short sentences and names documents in prose if it helps; it does not paste the links.
+- [x] Each row is a link to the PDF itself and opens in the browser. Nothing is downloaded into the workspace, and the card is stored with the reply, so a chat reopened from `chats/` shows the same rows.
+- [x] Internet Archive answers with no key: the app keeps items whose PDF is public, drops lending-library items, and links to the file. `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY` in `.daedalus/.env` adds a web search on top, which reaches PDFs hosted outside the archive; those rows show the site as the source. A search that finds nothing, or whose providers all fail, says so in the reply, and the reply still saves.
+- [x] The card holds at most twelve rows, one per link, even when the model searches more than once in a turn. Two documents that resolve to the same link make one row.
+
 Cost and focus:
 
 - [x] **Show chat cost** is off until turned on in Settings → Chat. On, each reply shows its model, tokens, and estimated price, and the thread shows **This chat**. Prices are estimates from token counts and published list prices, not a provider invoice.
@@ -443,6 +471,7 @@ UI:
 - [x] Files rows show no star. A favorite file or folder is marked in the Favorites module (§3.0).
 
 UX:
+
 - [x] Open a file: clicking a file row opens it in a viewer tab. A file already open is selected in its existing tab. Clicking a folder row, or its chevron, expands or collapses it. A folder never opens a tab.
 - [x] Folders start collapsed. Folders left open come back open when the workspace opens again.
 - [x] Create a folder: **New folder**, from the module header or a folder row, creates `New Folder 1`, then `New Folder 2`, in that place. The parent opens, and the new folder’s name sits in the rename field with the text selected.
@@ -482,6 +511,7 @@ UI:
   - [x] While a PDF loads, the reader says **Opening PDF…**. A PDF that cannot be read says **Restart Polymatica to open this PDF.** or **Could not open this PDF.**
 
 UX:
+
 - [x] Scrolling:
   - [x] A file tab keeps its own scroll position. When the user scrolls a file in a tab — a PDF, or another preview with a scroll container — opens another tab, and comes back, the viewer restores the scroll offset it had. Each open tab keeps its own position, so the same file open in the left and right panes can sit at two places at once. A PDF restores its page anchor (the page and the offset within that page), so a zoom change or a pane resize keeps the reader in the same place. 
   - [x] The last active scroll offset is remembered per file: closing the tab keeps it, and opening that file again, in a new tab, returns the viewer to that offset.
@@ -516,6 +546,7 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 - [x] **Models** holds the provider API keys, written to `.daedalus/.env`.
 - [x] The rows are Anthropic (`ANTHROPIC_API_KEY`) and DeepSeek (`DEEPSEEK_API_KEY`). A key is masked. The eye shows it. The trash control clears it. A row with a key says **Configured**.
 - [x] Each change is written to `.daedalus/.env` as it is made. That file is what the chat uses to decide which providers have a key.
+- [x] `.daedalus/.env` also carries two optional search keys the Models page does not show: `BRAVE_SEARCH_API_KEY` and `TAVILY_API_KEY`. Either one widens the chat’s document search (§3.4.2); with neither, Internet Archive answers alone.
 
 #### Active models
 
@@ -573,6 +604,7 @@ The ids and context windows are the ones the providers publish in November 2026.
 ## 4.1 Notes
 
 ### Note model
+
 - [x] A note is a `.md` file under `notes/`, or a legacy `.md` file at the workspace root. Labels omit `.md`.
 - [x] Ordinary prose serializes as Markdown: headings, paragraphs, lists, to-dos, callouts, quotes, toggles, code fences, dividers, tables, images, bookmarks, columns, subpages, and link chips.
 - [x] A nested list item is a real child block, up to five levels.
@@ -586,6 +618,7 @@ The ids and context windows are the ones the providers publish in November 2026.
 - [x] The editor is the BlockNote library. The note canvas uses `@blocknote/core`, `@blocknote/react`, and `@blocknote/mantine` with a Polymatica adapter to the on-disk `NoteBlock` model.
 
 ### Note tree
+
 - [x] A note created from the sidebar is placed at `notes/`. Nothing is written under `notes/` until the note has a real title or body. Typing a real title in the title field, or a real body in the note, creates the file. Closing a tab while the title is still **New note** and the body is only empty paragraphs writes nothing.
 - [x] When a note has no child pages, clearing the title and the body removes the file.
 - [x] When the file still has a generated `New note` name, clearing the title leaves that file name as it is.
@@ -600,11 +633,13 @@ The ids and context windows are the ones the providers publish in November 2026.
 - [x] Deleting a nested note removes its subpage block from the parent file. Deleting a note deletes every note nested under it.
 
 ### Editor
+
 - [x] The save that runs when the user presses Enter in the title field does not remount the editor.
 - [x] When a save runs, or the same Markdown reloads, the caret does not move or drop.
 - [x] With the block menu open, Delete or Backspace deletes the block before the grip’s focus timeout has run.
 
 ## 4.2 Models
+
 - [x] The catalog is `STATIC_MODELS` in `shared/models.ts`. It holds the four Anthropic models and the two DeepSeek models above, and nothing else.
 - [x] Every id in the catalog is one the chat can call. `modelFromId` in `electron/chat.ts` maps each id to its provider client and to the model string that client receives: the text after `anthropic/` for Anthropic, the id itself for DeepSeek. An id it cannot map does not belong in the catalog.
 - [x] The Anthropic client is built for the model the chat chose.
@@ -620,6 +655,7 @@ The ids and context windows are the ones the providers publish in November 2026.
 - [x] Settings opens on **General**. **Choose models** in the chat menu opens it on **Models**.
 
 ## 4.3 Files
+
 - [x] The library is the `files/` folder at the workspace root. Every entry below it is a library file or folder. A new folder or an import is refused unless its parent is `files/` or a folder inside it.
 - [ ] File type follows location, not extension. A `.md` or `.json` in `files/` stays a library file: it is not read as a note or a chat. The note rule in §4.1 (`notes/` or the workspace root) and the chat rule in §3.4 (`chats/`) are unchanged.
 - [ ] A file or folder dragged from Finder is copied into the target folder. The **Add file** picker allows more than one file; **Add folder** copies a directory tree. A name already present gets ` 2`, ` 3`, … before the extension.

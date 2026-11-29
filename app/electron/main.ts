@@ -568,10 +568,6 @@ function registerIpc() {
 
   ipcMain.handle(IPC.fileReadBytes, (_e, fileId: string) => projectStore.readBytes(fileId))
 
-  ipcMain.handle(IPC.fileReveal, (_e, fileId: string) => {
-    shell.showItemInFolder(projectStore.resolve(fileId))
-  })
-
   ipcMain.handle(IPC.fileDelete, (_e, fileId: string) => {
     projectStore.deleteFile(fileId)
     return projectStore.listFiles()

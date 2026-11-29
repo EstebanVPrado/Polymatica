@@ -109,13 +109,13 @@ Project Menu:
 A project is a property of each note, chat, file, and folder. An item has one project, or none. Creating the item sets it. After that, only **Add to project** and **Remove from project** change it. Nesting a note does not, and neither does the folder a file sits in.
 
 - [x] A new note or chat from the sidebar, a shortcut, New Tab, or the first send on home joins the project selected in the switcher. With **All** selected, it belongs to none.
-- [x] A new file, new folder, added file, added folder, or added PDF does the same.
+- [x] A new folder, an added file, an added folder, or an added PDF does the same.
 - [x] With **All** selected, a note written from a chat that belongs to a project joins that chat’s project. Saving again, changing the chat’s mode, editing the note, or duplicating the note or the chat keeps the membership it already has.
 - [x] A note written from a chat takes that chat’s project when the switcher is a different project. That covers Add to Chat and notes the model writes, including literature review notes.
 - [x] A new subpage under a note that stores a project joins that project.
 - [x] A new subpage under a note that belongs to none, including through any page above it, follows the switcher.
 - [x] A project stored only on a page above the parent does not count. The subpage follows the switcher in that case.
-- [x] A new file or folder inside a folder copies the project stored on that folder. When the folder has none, the new item follows the switcher. A project on a folder above that one does not count.
+- [x] A new folder, or an added file or folder, inside a folder copies the project stored on that folder. When the folder has none, the new item follows the switcher. A project on a folder above that one does not count.
 - [x] Moving a note out from under another note leaves the project it already has.
 - [x] Dragging a note onto another note leaves the project it already has.
 - [x] **Add to project**, on the `…` menu of a note, chat, file, or folder, lists the projects. The project the item already belongs to is checked and cannot be chosen again. With no projects, the menu says **No projects yet**. **Remove from project** appears when the item belongs to one.
@@ -402,21 +402,66 @@ Cost and focus:
 
 ## 3.4 Files
 
+The Files module is the workspace library. It holds the files and folders under `files/`, whatever their extension, and those items stay in the workspace library. A file opens in a viewer: a PDF in the PDF reader, every other file in the file preview. Files and folders can be favorites and can belong to a project (§3.1). Notes and chats are not created here.
+
 ### Side bar: file tree
 
 UI:
 
+- [x] The Files module shows the library tree under `files/`. Its top-level rows are the files and folders directly inside `files/`, and a folder opens into its own children, to any depth. It shows the library only: not `notes/`, `chats/`, `projects/`, `.daedalus/`, or the workspace root.
+- [ ] Every file and folder under `files/` is listed, whatever its extension.
+- [x] A name that starts with `.` is not listed.
+- [x] At every level, folders come first, then files, each sorted by name.
+- [x] A folder row shows a chevron (right when collapsed, down when open), a closed or open folder icon, its name, a hover `+`, and a hover `…`.
+- [x] A file row shows an empty gap where a folder chevron would sit, an icon, its whole name with the extension, and a hover `…`. A `.pdf` uses a filled page icon; every other file uses the page icon.
+- [x] When **All** is selected and the file or folder belongs to a project, the project name sits in small type beside its name. A file inside a folder that already carries that same project shows no extra name, as in §3.1.
+- [x] The open file’s row is filled. A row stays filled while its `…` menu is open. A row being dragged is at 40% opacity.
+- [x] An expanded folder with nothing inside shows an italic **Empty folder** row.
+- [ ] An empty library shows **No files yet**. The search empty state stays **No files found** (§3.6).
+- [ ] The Files module header has a hover `+` whose menu is **New folder**, a divider, **Add file**, and **Add folder**. There is no **New file**.
+- [ ] A folder row’s `+` opens the same three commands for that folder. It offers no note or chat commands.
+- [x] The row `…` menu is **Rename**, **Add to favorites** or **Remove from favorites**, **Add to project** (with its project list, or **No projects yet**) or **Remove from project**, **Copy path**, and **Delete**. There is no Duplicate and no color list.
+- [x] Files rows show no star. A favorite file or folder is marked in the Favorites module (§3.0).
+
 UX:
-- [x] Folders start collapsed.
+- [x] Open a file: clicking a file row opens it in a viewer tab. A file already open is selected in its existing tab. Clicking a folder row, or its chevron, expands or collapses it. A folder never opens a tab.
+- [x] Folders start collapsed. Folders left open come back open when the workspace opens again.
+- [x] Create a folder: **New folder**, from the module header or a folder row, creates `New Folder 1`, then `New Folder 2`, in that place. The parent opens, and the new folder’s name sits in the rename field with the text selected.
+- [ ] Add from Finder: dragging one or more files or folders from Finder over the Files module highlights the target folder, or the library root when the pointer is not over a folder row. Dropping copies them there. A dropped item takes the project rule in §3.1, and nothing opens.
+- [x] **Add file** opens the native picker, allows more than one file, and copies the selection into the module root or the chosen folder. **Add folder** copies a folder and everything inside it. Neither opens a tab.
+- [x] An added file or folder whose name is already used in that folder is saved with the next numeric suffix: `{name} 2.ext` or `{name} 2`.
+- [x] Rename: the field shows the whole name, extension included, with the text selected. Enter or leaving the field saves; Escape cancels; a blank name is ignored. The row, an open tab, and a stored favorite follow the rename.
+- [x] A file renamed to a name already used in its folder becomes `{name} 2.ext`.
+- [ ] A folder renamed to a name already used in its folder becomes `{name} 2`. A dot in a folder name is not treated as an extension, so `v1.2` becomes `v1.2 2`.
+- [ ] Delete asks first. A file asks `Delete “{name}”? This removes the file from your workspace.` A folder asks `Delete “{name}”? This removes the folder and everything inside it.` **Delete** removes it; **Cancel** keeps it. A deleted folder goes with all its contents, every open tab on the item or anything inside it closes, and its favorite and project entries are dropped.
+- [x] **Add to favorites** / **Remove from favorites** works on a file and on a folder. **Copy path** copies the workspace-relative path (`files/…`).
+- [x] **Add to project** lists the projects, checks the current one, and says **No projects yet** when there are none. **Remove from project** appears when the item belongs to one.
+- [x] A new folder or an added item joins the project stored on the folder it goes into; when that folder has none, it follows the project selected in the switcher (§3.1).
+- [x] Drag a file row into a chat to attach it as a chip, or onto an open note to insert a link. Folder rows do not drag. A file or folder cannot be moved to another folder by dragging.
+- [x] Search and the project switcher filter the tree in place; §3.6 and §3.1 own those rules.
 
 ### Canvas: file viewer
 
 UI:
 
+- [x] A library file opens in a tab labeled with its whole name, extension included. 
+  - [x] A `.pdf` opens the PDF reader; every other library file opens the file preview.
+- [x] File preview header: The file preview header shows the file name, then its full local path.
+- [x] The file preview body shows an image inline, or plain text in a monospace, pre-wrapped block. §4.3 lists the types and size limits.
+- [x] A file the preview cannot show reads **This file is stored in the project folder. Open it in Finder to view it with another app.**
+- [x] The file preview is read-only. Nothing in it can be edited.
+- [x] The PDF reader header shows the file name. A toolbar under it holds, left to right: **Previous page**, `{page} / {pages}`, **Next page**, a divider, **Zoom out**, the zoom percentage, and **Zoom in**.
+- [x] The PDF pages sit in one continuous, scrollable stack on a gray background, each page framed with a small gap between pages.
+- [x] While a PDF loads, the reader says **Opening PDF…**. A PDF that cannot be read says **Restart Polymatica to open this PDF.** or **Could not open this PDF.**
+
 UX:
 - [x] A file tab keeps its own scroll position. When the user scrolls a file in a tab — a PDF, or another preview with a scroll container — opens another tab, and comes back, the viewer restores the scroll offset it had. Each open tab keeps its own position, so the same file open in the left and right panes can sit at two places at once. A PDF restores its page anchor (the page and the offset within that page), so a zoom change or a pane resize keeps the reader in the same place. The last active scroll offset is remembered per file: closing the tab keeps it, and opening that file again, in a new tab, returns the viewer to that offset.
 - [x] Pinch to zoom: When the user pinches with two fingers on a Mac trackpad over an open file in the file viewer, the viewer zooms out and in continuously with the gesture, without the toolbar buttons.
-- [x] A zoom does not flash: the toolbar buttons and a pinch both keep the page already on screen, stretched to the new size, until the page drawn at that scale replaces it. The reader never sees a blank or white page between the two, and the text layer arrives with the page, so a selection made just after a zoom matches what is on screen.
+- [x] A zoom does not flash: the toolbar buttons and a pinch both keep the page already on screen, stretched to the new size, until the page drawn at that scale replaces it. The reader never sees a blank or white page between the two, and a selection made just after a zoom matches what is on screen.
+- [x] PDF navigation: the page counter follows the scroll, and **Previous page** and **Next page** move the reader one page and update the counter.
+- [x] PDF zoom: the page is fitted to the pane width at 100%. **Zoom out** and **Zoom in** step by 25% within 50% and 300%. Clicking the percentage resets it to 100%.
+- [x] A new tab on a PDF starts at fit width; zoom is not remembered. Scroll position and the PDF page anchor are remembered, as above.
+- [x] Selecting PDF text shows **Add to Chat** with ⌘L. ⌘L sends the selection to the side chat. With nothing selected and the PDF focused, ⌘L attaches the whole PDF as a file card in a new chat. §3.3 owns the chat side, the card, and the pill.
 
 ## 3.5 Settings
 
@@ -513,6 +558,7 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 ### Files
 - [x] Files lists the files and folders whose name matches. A folder stays when something inside it matches. A folder that does not match, and has nothing inside it that matches, is hidden.
 - [x] A folder opens when its own name does not match and something inside it does.
+- [x] A folder whose own name matches stays in the list and opens, even when it holds no matching item. It reads **Empty folder**.
 - [x] With nothing to show, Files says **No files found**
 
 ### Favorites
@@ -573,3 +619,14 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 - [x] The price shown under an assistant reply still comes from the per-model rate table. `resolveBillingModelId` maps each catalog id to its own rate row, so a reply is estimated at the model that answered. No model row shows a rate.
 - [x] The composer menu header reads **Models**. It no longer reads "OpenRouter Models".
 - [x] Settings opens on **General**. **Choose models** in the chat menu opens it on **Models**.
+
+## 4.3 Files
+- [x] The library is the `files/` folder at the workspace root. Every entry below it is a library file or folder. A new folder or an import is refused unless its parent is `files/` or a folder inside it.
+- [ ] File type follows location, not extension. A `.md` or `.json` in `files/` stays a library file: it is not read as a note or a chat. The note rule in §4.1 (`notes/` or the workspace root) and the chat rule in §3.3 (`chats/`) are unchanged.
+- [ ] A file or folder dragged from Finder is copied into the target folder. The **Add file** picker allows more than one file; **Add folder** copies a directory tree. A name already present gets ` 2`, ` 3`, … before the extension.
+- [x] Library project membership is stored in `.daedalus/files.json`, with schema `daedalus.files.v1` and a `projects` object keyed by workspace-relative path (`files/…`). A tag on a folder applies to every entry inside it; a child with its own tag wins, and an empty string marks a child as explicitly untagged.
+- [x] Renaming or deleting a library item retargets or drops its `.daedalus/files.json` entry, its stored favorite (§4.1), and any note link that points at it.
+- [x] Deleting a folder removes it recursively, drops every favorite and project entry under it, and closes the open tabs of every item inside it.
+- [x] Which Files folders are open is stored in the workspace session (`expandedFolders` in `.daedalus/workspace.json`) and restored with the workspace.
+- [x] The file preview is served by the main process: images up to 8 MB, text up to 1 MB, and no bytes for any other type. It reads `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` as images and `.csv`, `.txt`, `.md`, `.json`, `.bib`, `.log` as text.
+- [x] The PDF reader uses `pdfjs-dist` and builds its text layer with the page, so a selection made just after a zoom matches what is on screen.

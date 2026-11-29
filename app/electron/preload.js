@@ -27,7 +27,6 @@ const api = {
     importFiles: (kind, parent) => ipcRenderer.invoke(IPC.fileImport, kind, parent),
     previewFile: (fileId) => ipcRenderer.invoke(IPC.filePreview, fileId),
     readFileBytes: (fileId) => ipcRenderer.invoke(IPC.fileReadBytes, fileId),
-    revealFile: (fileId) => ipcRenderer.invoke(IPC.fileReveal, fileId),
     deleteFile: (fileId) => ipcRenderer.invoke(IPC.fileDelete, fileId),
     renameFile: (fileId, newName) => ipcRenderer.invoke(IPC.fileRename, fileId, newName),
     duplicateFile: (fileId, newName) => ipcRenderer.invoke(IPC.fileDuplicate, fileId, newName),

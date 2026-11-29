@@ -25,7 +25,6 @@ export const IPC = {
   fileImport: 'file:import',
   filePreview: 'file:preview',
   fileReadBytes: 'file:readBytes',
-  fileReveal: 'file:reveal',
   fileDelete: 'file:delete',
   fileRename: 'file:rename',
   fileDuplicate: 'file:duplicate',

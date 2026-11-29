@@ -522,14 +522,27 @@ export class ProjectStore {
     )
   }
 
+  /**
+   * A tag on a folder applies to everything inside it. An entry with its own tag wins,
+   * and an empty string marks that path explicitly untagged even when a parent is tagged.
+   */
+  private inheritedLibraryTag(tags: Record<string, string>, rel: string): string {
+    let current = rel
+    for (;;) {
+      if (Object.prototype.hasOwnProperty.call(tags, current)) return tags[current]
+      const slash = current.lastIndexOf('/')
+      if (slash <= 0) return ''
+      current = current.slice(0, slash)
+    }
+  }
+
   private applyLibraryProjects(files: WorkspaceFile[]) {
     const tags = this.readLibraryTags()
     if (Object.keys(tags).length === 0) return
     for (const file of files) {
       const rel = relativePathOf(file)
       if (!rel.startsWith(`${FILES_FOLDER}/`)) continue
-      if (!Object.prototype.hasOwnProperty.call(tags, rel)) continue
-      const tagged = tags[rel]
+      const tagged = this.inheritedLibraryTag(tags, rel)
       if (tagged) file.project = tagged
       else delete file.project
     }
@@ -540,11 +553,8 @@ export class ProjectStore {
     const entry = stat.isDirectory()
       ? this.folderEntry(rel, abs, mtimeMs)
       : this.fileEntry(rel, abs, mtimeMs)
-    const tags = this.readLibraryTags()
-    if (Object.prototype.hasOwnProperty.call(tags, rel)) {
-      const tagged = tags[rel]
-      if (tagged) entry.project = tagged
-    }
+    const tagged = this.inheritedLibraryTag(this.readLibraryTags(), rel)
+    if (tagged) entry.project = tagged
     return entry
   }
 
@@ -562,11 +572,14 @@ export class ProjectStore {
     }
   }
 
-  /** Tag a library path. Each path keeps its own tag; children do not inherit on disk. */
+  /**
+   * Tag a library path. A folder tag reaches everything inside it, so an item that only
+   * inherits its project still gets an explicit empty tag when it is removed from one.
+   */
   private setLibraryProject(rel: string, projectFolder: string | null) {
     const tags = this.readLibraryTags()
     if (projectFolder) tags[rel] = projectFolder
-    else if (Object.prototype.hasOwnProperty.call(tags, rel)) tags[rel] = ''
+    else if (this.inheritedLibraryTag(tags, rel)) tags[rel] = ''
     else return
     this.writeLibraryTags(tags)
   }

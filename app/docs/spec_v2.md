@@ -313,8 +313,7 @@ Thread:
 - [x] Under a reply, small type shows the model, the token count, and the estimated price, then the timestamp. The model, tokens, and price appear only with **Show chat cost** on (§3.5); the timestamp always shows. With billing data and **Show chat cost** on, the top right of the thread shows **This chat** with the estimated total price and tokens.
 - [x] Each user prompt and each assistant reply has Copy, which confirms with a check for a moment. The latest turn keeps its actions visible; older turns show them on hover. A user prompt also has Edit and Retry.
 - [x] A reply that made a note shows a note card with a file icon, the note title, and **Document · MD**. Clicking it opens that note in the other pane. The card stays pressed while the note is open.
-- [x] A reply with suggested blocks shows **Ready-to-insert BlockNote Blocks ({n})**, one row per block with its type, and **Insert into {note}**. It confirms **Inserted into {note}!** briefly.
-- [x] Selecting text in a reply opens a floating toolbar with **Reply** (⌘L) and **Copy**.
+- [x] Selecting text in the thread opens a floating toolbar with **Reply** (⌘L) and **Copy**.
 - [x] While a reply runs, a spinner row reads **Generating response ({model})…**. Literature shows **Searching approved sources and drafting literature review…**.
 
 Composer:
@@ -322,10 +321,10 @@ Composer:
 - [x] The composer is one rounded bar with a zinc border on the white canvas. Attachment chips and quote cards sit above a growing prompt field. The bottom row holds `+`, the mode chip, the model button, and a circular up-arrow send control.
 - [x] A chip shows the item’s icon, name, and short type detail, with an X to remove it. A quote card shows the source and a two-line preview; it expands when the text is longer. An inline highlight is a blue pill in the prompt.
 - [x] The mode chip is green **Chat**, orange **Literature Review**, or violet **Polymath**. Its menu lists all three with a one-line description: “A normal conversation”, “Search papers and draft a review”, “Compare claims across fields”. Placeholders follow the mode: **How can I help you today?**, **Ask a research question…**, **Compare claims across fields…**.
-- [x] `+` **Add** has **Note** and **PDF** rows. Each opens a list of workspace notes or PDFs; a list of more than eight has a filter. A check marks an item already on the prompt, and choosing a checked row removes it. Adding a whole PDF that is already attached flashes its chip instead of adding a second one.
-- [x] The model button shows the active model’s name. Its **Models** menu groups models under their provider, shows each context window, and marks **Recommended** and **Default**. The model this chat uses carries **In this chat**; a saved model that is no longer listed gets its own **In this chat** row. **Choose models…** opens Settings → Models. With no active model, the menu says **No models active.**
+- [x] `+` **Add** has **Note** and **PDF** rows. Each opens a list of workspace notes or PDFs; a list of more than eight has a filter. A check marks an item already on the prompt, and choosing a checked row removes it. Sending a whole PDF to a chat that already holds it from Add to Chat flashes the existing chip instead of adding a second one.
+- [x] The model button shows the active model’s name. Its **Models** menu groups models under their provider, leaves out a provider with no key, shows each context window, and marks **Recommended** and **Default**. The model this chat uses carries **In this chat**; a saved model that is no longer listed gets its own **In this chat** row. **Choose models…** opens Settings → Models. With no active model, the menu says **No models active.**
 - [x] In Literature Review, **Advanced settings** sits under the composer. It lists field and subfield filters, shows the active filters with remove controls, and accepts typed custom fields and subfields.
-- [x] Send is available when the prompt has text, an attachment, or a quote, and no reply is running.
+- [x] Send is available when the prompt has text, an attachment, or a quote, and no reply or literature search is running.
 - [x] A warning above the composer reads **The API key for {provider} is missing.** or **No models active. Choose models in Settings.**
 - [x] Dragging a note, chat, file, or PDF over the chat shows a dashed **Add to chat** overlay with **Drop notes, chats, or files**.
 
@@ -337,14 +336,14 @@ Literature Review card:
 
 Starting and saving:
 
-- [x] `+` in the Chat module, ⌘⇧N, or a New Tab card (**Chat**, **Literature Review**, or **Polymath**) creates a chat in that mode. The row appears in the sidebar at once as **AI Thread N**, in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
-- [x] The first send writes `AI Thread N.json` and keeps the prompt, mode, model, attachments, and quoted passages. On Home, that send creates the chat, opens it, and clears `homePending` (§2).
-- [x] Opening a chat shows its thread even when no API key is set. The chat keeps its model, mode, literature state, and project across visits.
-- [x] A chat’s sidebar row is the chat: Rename, Duplicate as `{name} copy.json`, Add to favorites, Add to project, and Delete update the file, the sidebar, and any open tab together.
+- [x] `+` in the Chat module or ⌘⇧N creates a Chat-mode chat. A New Tab card (**Chat**, **Literature Review**, **Polymath**) creates a chat in that mode. The row appears in the sidebar at once as **AI Thread N**, in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
+- [x] The first send writes `AI Thread N.json` and keeps the prompt, mode, model, attachments, and quoted passages. Each later send saves the thread again. On Home, that send creates the chat, opens it, and clears `homePending` in `.daedalus/workspace.json`.
+- [x] Opening a chat shows its thread even when no API key is set. The chat reopens with the model it last used, its mode, literature state, and project.
+- [x] The row’s `…` menu holds Rename, Duplicate as `{name} copy.json`, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete. Duplicate opens the copy. Rename, duplicate, and delete keep the sidebar, the chat file, and any open tab in step.
 
 Sending and replies:
 
-- [x] Enter sends. Shift+Enter inserts a newline. Send, Edit, and Retry are unavailable until a running reply finishes.
+- [x] In the composer, Enter sends and Shift+Enter inserts a newline. Send, Edit, and Retry are unavailable until a running reply finishes.
 - [x] A reply streams into the thread. The thread follows the bottom while the user is at the bottom; scrolling up stops it, and scrolling back within 80 px resumes it.
 - [x] A new chat starts on the workspace default model, or the first active model when there is no default. A chat that already has messages keeps the model it used; the menu lists that model under **In this chat** until the user picks another. Choosing a model sets it for the next turn.
 - [x] A missing provider key shows the warning and runs no completion; the draft stays in the composer. A provider error becomes the assistant reply, and a run never saves an empty reply.
@@ -355,9 +354,9 @@ Attachments and passages:
 
 - [x] Dragging a note, chat, file, or PDF row from the sidebar, or dragging a file from the computer, adds a chip; nothing is sent. **Add** does the same for a workspace note or PDF. An item can be attached once. Removing its chip removes it from the next message. Backspace or Delete beside an inline highlight pill removes that pill.
 - [x] **Add to chat** on a note header (⌘⇧L) opens a new side chat with the whole note attached as a note card. Highlighting text and choosing **Add to Chat** (⌘L) in a note or PDF uses the side chat already open beside that file, or opens one; it attaches the file card and puts a highlight pill at the caret. The pill for a note reads `title:12-18`; a PDF pill carries its page and line range.
-- [x] A note card sends the note text with the message. A PDF card is the PDF itself to Claude; with another provider, or for a PDF named in the prompt with no card, the app sends its text and may cut a very long PDF. A chat or other file card names the item to the model.
+- [x] A note card sends the note as context with the message. A PDF card is the PDF itself to Claude; with another provider, or for a PDF named in the prompt with no card, the app sends its text and may cut a very long PDF. A chat or other file card names the item to the model.
 - [x] Dropping a chat on another chat attaches it as a chip. Dropping a note, chat, or file on an open note inserts a link instead. A favorite row drags the same way as its item.
-- [x] A highlighted passage in a reply can be sent back as a quote card with **Reply** or ⌘L. Removing the card or deleting its pill removes the passage from the next message.
+- [x] A highlighted passage in the thread can be sent back as a quote card with **Reply** or ⌘L. Removing the card or deleting its pill removes the passage from the next message.
 
 Modes:
 
@@ -366,7 +365,7 @@ Modes:
 - [x] **Literature Review** is a state machine and does not call `create_note`:
   - [x] The user asks a question. The question, plus any field and subfield filters, goes to OpenAlex.
   - [x] The assistant returns up to ten candidate sources as a message and a checklist. The first four are checked. The user adjusts the list and approves.
-  - [x] Approval runs the search. Claude Sonnet 5.5 writes two or three sentences on each source’s relation to the question; without an Anthropic key, a short template stands in. The app writes `Literature Review — {question}.md` under `notes/`, holding an overview, the question, the filters, and, per source, a heading, citation, URL, and relation text.
+  - [x] Approval runs the search. Claude Sonnet 5.5 writes two or three sentences on each source’s relation to the question; without an Anthropic key, a short template stands in. The app writes `Literature Review — {question}.md` under `notes/`, takes the chat’s project (§3.1), and fills the note with an overview, the question, the filters, and, per source, a heading, citation, URL, and relation text.
   - [x] The review note opens beside the chat. The reply finishes with **I saved the literature review in {title}.** and its note card.
 - [x] Field filters are saved on the chat. They are appended to the OpenAlex query and named in the relation prompt; with none, the search is unscoped.
 - [x] Shift+Tab, or the mode menu, changes the mode. The thread, model, attachments, and project stay. Switching to Literature Review initializes its state when the chat has none, and the mode is saved to the chat file.
@@ -376,7 +375,7 @@ Cost and focus:
 
 - [x] **Show chat cost** is off until turned on in Settings → General. On, each reply shows its model, tokens, and estimated price, and the thread shows **This chat**. Prices are estimates from token counts and published list prices, not a provider invoice.
 - [x] The price under a reply uses the model that answered that turn, so a later model change does not rewrite earlier prices.
-- [x] A new chat, Home, or side chat puts the caret in the composer when it opens.
+- [x] A new chat, Home, and a side chat put the caret in the composer when they open.
 
 ## 3.4 Files
 

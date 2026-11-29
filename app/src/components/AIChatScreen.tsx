@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   FileText,
-  ArrowLeftToLine,
   Check,
   Loader2,
   Pencil,
@@ -22,7 +21,6 @@ import {
   CHAT_DROP_MIME,
   CHAT_DROP_TEXT_PREFIX,
   LiteratureScope,
-  NoteBlock,
   parseChatDropPayload,
   SourceChip,
   WorkspaceFile,
@@ -293,7 +291,6 @@ interface AIChatScreenProps {
   file: WorkspaceFile;
   allNotes: WorkspaceFile[];
   pdfs: WorkspaceFile[];
-  activeNoteForInsert?: WorkspaceFile;
   onSendMessage: (
     chatFileId: string,
     userText: string,
@@ -307,7 +304,6 @@ interface AIChatScreenProps {
   ) => void | Promise<void>;
   onChangeModel: (chatFileId: string, modelId: string) => void;
   onChangeLiteratureScopes: (chatFileId: string, scopes: LiteratureScope[]) => void;
-  onInsertBlocksIntoNote: (targetNoteId: string, blocks: NoteBlock[]) => void;
   onChangeChatMode: (chatFileId: string, mode: ChatMode) => void;
   onTogglePendingSource: (chatFileId: string, sourceId: string) => void;
   onApproveLiteratureSources: (chatFileId: string) => void;
@@ -340,11 +336,9 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   file,
   allNotes,
   pdfs,
-  activeNoteForInsert,
   onSendMessage,
   onChangeModel,
   onChangeLiteratureScopes,
-  onInsertBlocksIntoNote,
   onChangeChatMode,
   onTogglePendingSource,
   onApproveLiteratureSources,
@@ -380,7 +374,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   const [editDraft, setEditDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selectionMenu, setSelectionMenu] = useState<ChatSelectionMenu | null>(null);
-  const [insertedMsgIds, setInsertedMsgIds] = useState<Record<string, boolean>>({});
   const [composing, setComposing] = useState(false);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const [threadNode, setThreadNode] = useState<HTMLDivElement | null>(null);
@@ -1011,27 +1004,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     flashAttachmentChip(id);
   };
 
-  const handleInsertClick = (msg: ChatMessage) => {
-    if (!activeNoteForInsert) return;
-    const blocksToInsert: NoteBlock[] =
-      msg.suggestedBlocks && msg.suggestedBlocks.length > 0
-        ? msg.suggestedBlocks
-        : [
-            {
-              id: `ai-${Date.now()}`,
-              type: 'callout',
-              calloutIcon: '🤖',
-              content: msg.content.replace(/\n+/g, ' '),
-            },
-          ];
-
-    onInsertBlocksIntoNote(activeNoteForInsert.id, blocksToInsert);
-    setInsertedMsgIds((prev) => ({ ...prev, [msg.id]: true }));
-    setTimeout(() => {
-      setInsertedMsgIds((prev) => ({ ...prev, [msg.id]: false }));
-    }, 2000);
-  };
-
   const renderComposer = (popoverDirection: 'up' | 'down' = 'up') => {
     const canSend =
       (input.trim().length > 0 || attachments.length > 0 || quotes.length > 0) &&
@@ -1148,7 +1120,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
               )}
               {shownMessages.map((msg) => {
                 const isUser = msg.role === 'user';
-                const wasInserted = insertedMsgIds[msg.id];
                 const isEditing = editingId === msg.id;
                 const copyValue = clipboardText(msg.content, isUser ? shownQuotes(msg.quotes) : undefined);
                 const canCopy = Boolean(copyValue) && !isEditing && (isUser || msg.role === 'assistant');
@@ -1396,49 +1367,6 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                                 <Check className="w-3.5 h-3.5" />
                                 Approve &amp; run search
                               </button>
-                            </div>
-                          )}
-
-                          {/* Suggested BlockNote blocks preview */}
-                          {msg.suggestedBlocks && msg.suggestedBlocks.length > 0 && (
-                            <div className="mt-3 rounded-2xl bg-zinc-50 border border-zinc-200/90 p-3.5">
-                              <div className="flex items-center justify-between mb-2.5 gap-2 flex-wrap">
-                                <span className="text-[11px] font-semibold text-zinc-500">
-                                  Ready-to-insert BlockNote Blocks ({msg.suggestedBlocks.length})
-                                </span>
-                                {activeNoteForInsert && (
-                                  <button
-                                    onClick={() => handleInsertClick(msg)}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
-                                      wasInserted
-                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                        : 'bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs'
-                                    }`}
-                                  >
-                                    {wasInserted ? (
-                                      <>
-                                        <Check className="w-3.5 h-3.5" />
-                                        Inserted into {activeNoteForInsert.name}!
-                                      </>
-                                    ) : (
-                                      <>
-                                        <ArrowLeftToLine className="w-3.5 h-3.5" />
-                                        Insert into {activeNoteForInsert.name}
-                                      </>
-                                    )}
-                                  </button>
-                                )}
-                              </div>
-                              <div className="space-y-1.5 text-xs">
-                                {msg.suggestedBlocks.map((sb) => (
-                                  <div key={sb.id} className="flex items-start gap-2 text-zinc-700">
-                                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-200/80 text-zinc-600 font-medium shrink-0">
-                                      {sb.type}
-                                    </span>
-                                    <span>{sb.content}</span>
-                                  </div>
-                                ))}
-                              </div>
                             </div>
                           )}
 

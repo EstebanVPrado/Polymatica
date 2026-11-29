@@ -18,5 +18,22 @@
       "chat"
     ],
     "showFileSystem": true
+  },
+  "workstation": {
+    "sidebarOpen": true,
+    "sidebarWidth": 240,
+    "splitRatio": 0.52,
+    "focused": "main",
+    "main": {
+      "tabs": [],
+      "activeIndex": 0
+    },
+    "split": null,
+    "modulesCollapsed": {
+      "favorites": false,
+      "notes": false,
+      "chat": false,
+      "files": false
+    }
   }
 }

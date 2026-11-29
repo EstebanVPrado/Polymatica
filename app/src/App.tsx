@@ -3516,28 +3516,11 @@ export function App() {
     setLayout((prev) => openFileInLayout(prev, created.id));
   };
 
-  const handleInsertBlocksIntoNote = (targetNoteId: string, newBlocks: NoteBlock[]) => {
-    const target = files.find((f) => f.id === targetNoteId);
-    if (!target) return;
-    const cloned = newBlocks.map((b, i) => ({
-      ...b,
-      id: `ins-${Date.now()}-${i}`,
-    }));
-    const updated = [...(target.blocks || []), ...cloned];
-    handleUpdateBlocks(
-      targetNoteId,
-      updated,
-      `Inserted ${cloned.length} AI blocks into ${target.localPath}`
-    );
-  };
-
   const activeFile =
     files.find((f) => f.id === activeTabId && f.type !== 'folder') ??
     files.find((f) => f.type !== 'folder') ??
     null;
   const allNotes = files.filter((f) => f.type === 'note' && !isDraftFileId(f.id));
-  const activeNoteForInsert =
-    activeFile?.type === 'note' ? activeFile : allNotes[0];
 
   const homeFile: WorkspaceFile = {
     id: HOME_CHAT_ID,
@@ -3599,11 +3582,9 @@ export function App() {
       file={homeFile}
       allNotes={allNotes}
       pdfs={workspacePdfs}
-      activeNoteForInsert={activeNoteForInsert}
       onSendMessage={handleSendMessage}
       onChangeModel={handleChangeModel}
       onChangeLiteratureScopes={handleChangeLiteratureScopes}
-      onInsertBlocksIntoNote={handleInsertBlocksIntoNote}
       onChangeChatMode={handleChangeChatMode}
       onTogglePendingSource={handleTogglePendingSource}
       onApproveLiteratureSources={handleApproveLiteratureSources}
@@ -3675,11 +3656,9 @@ export function App() {
         file={paneFile}
         allNotes={allNotes}
         pdfs={workspacePdfs}
-        activeNoteForInsert={activeNoteForInsert}
         onSendMessage={handleSendMessage}
         onChangeModel={handleChangeModel}
         onChangeLiteratureScopes={handleChangeLiteratureScopes}
-        onInsertBlocksIntoNote={handleInsertBlocksIntoNote}
         onChangeChatMode={handleChangeChatMode}
         onTogglePendingSource={handleTogglePendingSource}
         onApproveLiteratureSources={handleApproveLiteratureSources}

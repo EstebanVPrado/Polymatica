@@ -343,7 +343,6 @@ export interface ChatMessage {
   attachments?: ChatAttachment[];
   /** Passages pinned from a document. Displayed as cards, separate from content. */
   quotes?: ChatQuote[];
-  suggestedBlocks?: NoteBlock[]; // Optional blocks user can insert into active note
   literatureKind?: LiteratureMessageKind;
   sourceChips?: SourceChip[];
   createdFileId?: string;
@@ -1879,23 +1878,6 @@ export const INITIAL_FILES: WorkspaceFile[] = [
         tokens: 318,
         cost: '$0.0014',
         content: `Based on **@Local AI Workspace Spec.md**, the cleanest pattern for a local-first macOS Electron app is:\n\n1. **Canonical Markdown on Disk (\`.md\`)**: Serialize BlockNote's document tree to lossless Markdown on every debounced keystroke (250ms) via Electron IPC \`fs.writeFile\`.\n2. **Block ID Preservation**: Keep lightweight HTML comments or frontmatter metadata only when custom block attributes are needed.\n3. **JSON Chat Transcripts (\`.json\`)**: Store AI threads with OpenRouter model metadata, token usage, and linked note references so every chat is inspectable and portable.`,
-        suggestedBlocks: [
-          {
-            id: 'sb-1',
-            type: 'h2',
-            content: 'Persistence Pipeline (Drafted by AI)',
-          },
-          {
-            id: 'sb-2',
-            type: 'bullet',
-            content: 'Debounce BlockNote editor state changes by 250ms and write UTF-8 .md via Electron IPC',
-          },
-          {
-            id: 'sb-3',
-            type: 'bullet',
-            content: 'Watch local folder with chokidar to hot-reload external file edits without losing cursor position',
-          },
-        ],
       },
     ],
   },
@@ -1925,14 +1907,6 @@ export const INITIAL_FILES: WorkspaceFile[] = [
         tokens: 412,
         cost: '$0.0008',
         content: `When routing through **OpenRouter**:\n\n- **DeepSeek R1** excels at synthesizing contradictions across multiple interviews in **@User Research Synthesis.md** at ~1/6th the token cost.\n- **Claude 3.7 Sonnet** produces cleaner, ready-to-paste BlockNote prose and structured action items.\n\nYou can switch between models per message right from the composer header!`,
-        suggestedBlocks: [
-          {
-            id: 'sb-10',
-            type: 'callout',
-            calloutIcon: '💡',
-            content: 'Tip: Route synthesis tasks to DeepSeek R1 and final document polishing to Claude 3.7 Sonnet via OpenRouter.',
-          },
-        ],
       },
     ],
   },

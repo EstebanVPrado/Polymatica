@@ -25,7 +25,10 @@
     "splitRatio": 0.52,
     "focused": "main",
     "main": {
-      "tabs": [],
+      "tabs": [
+        "files/Active Inference for Physical AI Agents.pdf",
+        "__launcher__"
+      ],
       "activeIndex": 0
     },
     "split": null,

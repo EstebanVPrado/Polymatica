@@ -1,6 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Minus, Plus } from 'lucide-react';
 import { modShortcut, SelectionToolbar } from './SelectionToolbar';
+import { rememberFileViewPosition, savedFileViewPosition } from '../fileViewScroll';
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -372,10 +373,13 @@ function PdfPage({
 
 export function PdfViewer({
   file,
+  viewKey,
   onSendSelection,
   onSendPdf,
 }: {
   file: WorkspaceFile;
+  /** Tab identity, so the left and right panes can hold this file apart. */
+  viewKey: string;
   onSendSelection: (selection: ChatSelectionRef, options?: { newChat?: boolean }) => void;
   onSendPdf: (payload: PdfChatScope) => void;
 }) {
@@ -385,7 +389,12 @@ export function PdfViewer({
   sendRef.current = onSendSelection;
   sendPdfRef.current = onSendPdf;
 
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const setScrollerEl = useCallback((el: HTMLDivElement | null) => {
+    scrollerRef.current = el;
+    setScroller(el);
+  }, []);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fitScale, setFitScale] = useState<number | null>(null);
@@ -438,6 +447,28 @@ export function PdfViewer({
       });
   };
   sendScopeRef.current = sendScope;
+
+  /**
+   * §3.4: this tab starts where it left off, or where the file last was. The
+   * anchor is stored again when the tab goes away, so opening the file in a
+   * new tab returns to that page.
+   */
+  useLayoutEffect(() => {
+    const saved = savedFileViewPosition(viewKey, file.id);
+    scrollAnchorRef.current =
+      saved?.kind === 'page' ? { page: saved.page, ratio: saved.ratio } : null;
+    return () => {
+      const el = scrollerRef.current;
+      const anchor = (el ? scrollAnchor(el) : null) ?? scrollAnchorRef.current;
+      if (anchor) {
+        rememberFileViewPosition(viewKey, file.id, {
+          kind: 'page',
+          page: anchor.page,
+          ratio: anchor.ratio,
+        });
+      }
+    };
+  }, [viewKey, file.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -539,14 +570,21 @@ export function PdfViewer({
     const onScroll = (event: Event) => {
       if (event.isTrusted) {
         const anchor = scrollAnchor(scroller);
-        if (anchor) scrollAnchorRef.current = anchor;
+        if (anchor) {
+          scrollAnchorRef.current = anchor;
+          rememberFileViewPosition(viewKey, file.id, {
+            kind: 'page',
+            page: anchor.page,
+            ratio: anchor.ratio,
+          });
+        }
       }
       updatePage();
     };
     updatePage();
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
-  }, [scroller, pageLayout]);
+  }, [scroller, pageLayout, viewKey, file.id]);
 
   useLayoutEffect(() => {
     if (!scroller || !pageLayout) return;
@@ -672,6 +710,10 @@ export function PdfViewer({
     if (!scroller) return;
     const el = scroller.querySelector<HTMLElement>(`[data-pdf-page="${pageNumber}"]`);
     if (!el) return;
+    // The page buttons move the reader without a trusted scroll, so the spot
+    // is recorded here, for this tab and for the file (§3.4).
+    scrollAnchorRef.current = { page: pageNumber, ratio: 0 };
+    rememberFileViewPosition(viewKey, file.id, { kind: 'page', page: pageNumber, ratio: 0 });
     scroller.scrollTo({ top: Math.max(0, el.offsetTop - 16) });
   };
 
@@ -736,7 +778,7 @@ export function PdfViewer({
         </button>
       </div>
 
-      <div ref={setScroller} className="relative min-h-0 flex-1 overflow-auto bg-zinc-100">
+      <div ref={setScrollerEl} className="relative min-h-0 flex-1 overflow-auto bg-zinc-100">
         {error && <p className="px-6 py-8 text-sm text-zinc-500">{error}</p>}
         {!error && !pdf && <p className="px-6 py-8 text-sm text-zinc-400">Opening PDF…</p>}
         {pdf && pageLayout && pageLayout.boxes.length === pdf.numPages && (

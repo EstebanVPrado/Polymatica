@@ -1,8 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FilePreview, WorkspaceFile } from '@shared/types';
+import { rememberFileViewPosition, savedFileViewPosition } from '../fileViewScroll';
 
-export const ProjectFilePreview: React.FC<{ file: WorkspaceFile }> = ({ file }) => {
+export const ProjectFilePreview: React.FC<{ file: WorkspaceFile; viewKey: string }> = ({
+  file,
+  viewKey,
+}) => {
   const [preview, setPreview] = useState<FilePreview | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  /** The offset this tab must return to, until the content is tall enough. */
+  const restoreRef = useRef<number | null>(null);
+  const restoringRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -14,6 +22,44 @@ export const ProjectFilePreview: React.FC<{ file: WorkspaceFile }> = ({ file }) 
       cancelled = true;
     };
   }, [file.id]);
+
+  function applyRestore() {
+    const el = scrollerRef.current;
+    const top = restoreRef.current;
+    if (!el || top == null) return;
+    // An image adds its height only once it loads. Wait until there is room.
+    if (top > 0 && el.scrollHeight - el.clientHeight < top - 1) return;
+    restoreRef.current = null;
+    if (Math.abs(el.scrollTop - top) < 1) return;
+    restoringRef.current = true;
+    el.scrollTop = top;
+    requestAnimationFrame(() => {
+      restoringRef.current = false;
+    });
+  }
+
+  /** §3.4: this tab starts where it left off, or where the file last was. */
+  useLayoutEffect(() => {
+    const saved = savedFileViewPosition(viewKey, file.id);
+    restoreRef.current = saved?.kind === 'offset' ? saved.top : null;
+    applyRestore();
+    return () => {
+      const el = scrollerRef.current;
+      if (el) rememberFileViewPosition(viewKey, file.id, { kind: 'offset', top: el.scrollTop });
+    };
+  }, [viewKey, file.id]);
+
+  // Preview content changes the scroll height, so restore after it renders.
+  useLayoutEffect(() => {
+    applyRestore();
+  }, [preview]);
+
+  const handleScroll = () => {
+    const el = scrollerRef.current;
+    if (!el || restoringRef.current) return;
+    restoreRef.current = null;
+    rememberFileViewPosition(viewKey, file.id, { kind: 'offset', top: el.scrollTop });
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
@@ -32,11 +78,16 @@ export const ProjectFilePreview: React.FC<{ file: WorkspaceFile }> = ({ file }) 
           Show in Finder
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
+      <div
+        ref={scrollerRef}
+        onScroll={handleScroll}
+        className="min-h-0 flex-1 overflow-auto px-6 py-5"
+      >
         {preview?.kind === 'image' && preview.dataUrl && (
           <img
             src={preview.dataUrl}
             alt={file.name}
+            onLoad={applyRestore}
             className="max-w-full rounded-lg border border-zinc-200"
           />
         )}

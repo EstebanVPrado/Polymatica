@@ -88,6 +88,7 @@ import {
 } from './components/AIChatScreen';
 import { ProjectFilePreview } from './components/ProjectFilePreview';
 import { PdfViewer, type PdfChatScope } from './components/PdfViewer';
+import { fileViewTabKey, retainFileViewPositions } from './fileViewScroll';
 import { NewTabLauncher } from './components/NewTabLauncher';
 import { SettingsPage, WorkspaceSettings, type SettingsSection } from './components/SettingsPage';
 import { WelcomeScreen } from './components/LoginScreen';
@@ -1391,6 +1392,14 @@ export function App() {
     seenLayout.current = layout;
     layoutRef.current = layout;
   }
+  // §3.4: a closed tab drops its own spot. The file keeps its last one, so the
+  // next tab opened on it starts where the reader was.
+  useEffect(() => {
+    retainFileViewPositions([
+      ...layout.main.tabs.map((tabId) => fileViewTabKey('main', tabId)),
+      ...(layout.split?.tabs ?? []).map((tabId) => fileViewTabKey('split', tabId)),
+    ]);
+  }, [layout]);
   const workstationSnapshot: WorkstationState | null =
     sessionLiveRef.current && gate === 'workspace'
       ? captureWorkstation({
@@ -3601,9 +3610,17 @@ export function App() {
     />
   );
 
-  const renderPaneContent = (paneFile: WorkspaceFile) => {
+  const renderPaneContent = (paneFile: WorkspaceFile, paneKey: PaneKey) => {
+    const viewKey = fileViewTabKey(paneKey, paneFile.id);
     if (paneFile.type === 'env' || paneFile.type === 'workspace') {
-      return <EnvFileEditor file={paneFile} onUpdateText={handleUpdatePlainFile} />;
+      return (
+        <EnvFileEditor
+          key={paneFile.id}
+          file={paneFile}
+          viewKey={viewKey}
+          onUpdateText={handleUpdatePlainFile}
+        />
+      );
     }
     if (paneFile.type === 'folder') return null;
     if (paneFile.type === 'file' && paneFile.extension.toLowerCase() === '.pdf') {
@@ -3611,13 +3628,14 @@ export function App() {
         <PdfViewer
           key={paneFile.id}
           file={paneFile}
+          viewKey={viewKey}
           onSendSelection={(text, options) => handleSendSelectionToChat(paneFile, text, options)}
           onSendPdf={(payload) => handleSendPdfToChat(paneFile, payload)}
         />
       );
     }
     if (paneFile.type === 'file') {
-      return <ProjectFilePreview file={paneFile} />;
+      return <ProjectFilePreview key={paneFile.id} file={paneFile} viewKey={viewKey} />;
     }
     if (paneFile.type === 'note') {
       const noteWorkspaceMeta = parseWorkspaceMetadata(
@@ -4011,7 +4029,7 @@ export function App() {
           {projectTabId
             ? renderProjectPane(projectTabId)
             : file
-              ? renderPaneContent(file)
+              ? renderPaneContent(file, paneKey)
               : launcherId
                 ? renderLauncher(paneKey, launcherId)
                 : null}
@@ -4081,7 +4099,7 @@ export function App() {
       : leftProjectTab
         ? renderProjectPane(layout.main.activeTabId)
         : leftFile
-          ? renderPaneContent(leftFile)
+          ? renderPaneContent(leftFile, 'main')
           : showHomeScreen
             ? renderHome()
             : null;

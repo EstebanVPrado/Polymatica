@@ -303,8 +303,10 @@ One chat screen serves Home, every chat tab, and the side chat opened beside a n
 Chat and its place in the app:
 
 - [x] A chat is a tab. With no tabs open, the canvas is the Home chat. A chat with no messages, Home included, shows **Where should we start?** with the composer centered under it. A chat with messages shows the thread in a centered column, with the composer pinned at the bottom.
-- [x] A side chat opens in the right pane beside the note or PDF that sent it, named **Chat — {file name}**. The file stays in the left pane.
+- [x] A new chat that has not been sent is a tab only. It has no row in the Chat module until the first send stores it (§3.3.2).
+- [x] A side chat opens in the right pane beside the note or PDF that sent it, named **Chat — {file name}** until its first send (§3.3.2). The file stays in the left pane.
 - [x] The chat canvas has no header. The tab and the sidebar row carry the chat name without `.json`. The row shows the chat icon and, in **All**, its project name. Its `…` menu is Rename, Duplicate, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete (§3.0, §3.1).
+- [x] A chat tab shows the same icon as a chat row in the Chat module: the indigo chat icon, not a file icon. The tab and the row keep their own sizes for it.
 
 Thread:
 
@@ -336,8 +338,11 @@ Literature Review card:
 
 Starting and saving:
 
-- [x] `+` in the Chat module or ⌘⇧N creates a Chat-mode chat. A New Tab card (**Chat**, **Literature Review**, **Polymath**) creates a chat in that mode. The row appears in the sidebar at once as **AI Thread N**, in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
-- [x] The first send writes `AI Thread N.json` and keeps the prompt, mode, model, attachments, and quoted passages. Each later send saves the thread again. On Home, that send creates the chat, opens it, and clears `homePending` in `.daedalus/workspace.json`.
+- [x] `+` in the Chat module or ⌘⇧N creates a Chat-mode chat. A New Tab card (**Chat**, **Literature Review**, **Polymath**) creates a chat in that mode. The chat opens in a tab, in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
+- [x] A new chat is not stored or shown in the sidebar until the user sends the first message. Before that send the Chat module has no row for it, so it cannot be searched, renamed, favorited, tagged with a project, duplicated, or deleted from the sidebar, and the tab reads **New chat** — or **Chat — {file name}** for a side chat.
+- [x] The first send writes the chat file and keeps the prompt, mode, model, attachments, and quoted passages. Each later send saves the thread again. On Home, that send creates the chat, opens it, and clears `homePending` in `.daedalus/workspace.json`.
+- [x] The first send names the chat after the first user message. The stored file name, the sidebar row, and the tab read the first few words of that message: its text flattened to one line, then cut at a word boundary to at most six words or 48 characters, whichever is shorter. `/`, `\`, and a leading `.` are dropped, so the chat is never a hidden file. The row and the tab leave out `.json`. A later message does not rename the chat, and Rename still sets any name the user types. When `chats/{name}.json` is already taken, the file is `{name} 2.json`, then `{name} 3.json`, and the row and the tab follow the file name.
+- [x] When the first message has no text, only attachments or quoted passages, the chat is named from the first attachment or quote source without its extension. With neither, it keeps the name it had before the first send: **AI Thread N**, with N the next chat number, or **Chat — {file name}** for a side chat.
 - [x] Opening a chat shows its thread even when no API key is set. The chat reopens with the model it last used, its mode, literature state, and project.
 - [x] The row’s `…` menu holds Rename, Duplicate as `{name} copy.json`, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete. Duplicate opens the copy. Rename, duplicate, and delete keep the sidebar, the chat file, and any open tab in step.
 

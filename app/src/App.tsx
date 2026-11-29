@@ -6,9 +6,9 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  MessageSquare,
   MessageSquarePlus,
   SquarePen,
-  FileJson,
   FileText,
 } from 'lucide-react';
 import {
@@ -18,6 +18,7 @@ import {
   ChatQuote,
   ChatSelectionRef,
   ChatMode,
+  composerParts,
   LiteratureScope,
   CHATS_FOLDER,
   DAEDALUS_FOLDER,
@@ -449,6 +450,67 @@ function chatNameForSource(fileName: string): string {
   const stem = fileName.replace(/\.(pdf|md)$/i, '').replace(/[\\/]/g, ' ').trim() || 'Chat';
   const clipped = stem.length > 48 ? stem.slice(0, 48).trim() : stem;
   return `Chat — ${clipped}.json`;
+}
+
+const CHAT_NAME_MAX_WORDS = 6;
+const CHAT_NAME_MAX_CHARS = 48;
+
+/** First few words of a prompt, flattened to one line, for the chat display name. */
+function chatNameFromText(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (!flat) return '';
+  const words: string[] = [];
+  let length = 0;
+  for (const word of flat.split(' ')) {
+    if (words.length >= CHAT_NAME_MAX_WORDS) break;
+    const nextLength = words.length === 0 ? word.length : length + 1 + word.length;
+    if (nextLength > CHAT_NAME_MAX_CHARS) {
+      if (words.length === 0) words.push(word.slice(0, CHAT_NAME_MAX_CHARS));
+      break;
+    }
+    words.push(word);
+    length = nextLength;
+  }
+  // Slashes cannot sit in a file name, and a leading dot would hide the row.
+  return words
+    .join(' ')
+    .replace(/[\\/]/g, '')
+    .replace(/^\.+/, '')
+    .trim();
+}
+
+/** File extensions dropped when a chat is named after an attached file. */
+const ATTACHMENT_NAME_EXT_RE =
+  /\.(md|markdown|pdf|json|txt|text|csv|tsv|docx?|xlsx?|pptx?|png|jpe?g|gif|webp|heic|svg|zip|epub|rtf|html?)$/i;
+
+/** File name for the chat the first send stores: the first message's first words. */
+function chatNameForFirstMessage(
+  composed: ChatComposeDraft,
+  library: WorkspaceFile[],
+  folder: string,
+  fallbackName: string,
+  ignoreId?: string
+): string {
+  const sourceName =
+    composed.attachments[0]?.name ??
+    composed.quotes?.find((quote) => quote.sourceName.trim())?.sourceName ??
+    '';
+  const typed = composerParts(composed.text)
+    .map((part) => (part.type === 'text' ? part.text : ' '))
+    .join('');
+  const base =
+    chatNameFromText(typed) ||
+    chatNameFromText(sourceName.replace(ATTACHMENT_NAME_EXT_RE, '')) ||
+    fallbackName.replace(/\.json$/i, '').trim() ||
+    'Chat';
+  return uniqueSiblingName(library, folder, `${base}.json`, ignoreId);
+}
+
+/** Tab label for a chat. One that has not been sent yet reads as a new chat. */
+function chatTabLabel(file: WorkspaceFile): string {
+  const label = file.name.replace(/\.(md|json)$/i, '');
+  if (file.type !== 'chat' || !isDraftFileId(file.id)) return label;
+  return label.startsWith('Chat — ') ? label : 'New chat';
 }
 
 /** Join PDF line wraps, and keep blank lines as paragraph breaks. */
@@ -1850,7 +1912,8 @@ export function App() {
 
   const openDraftFile = (draft: WorkspaceFile, pane?: PaneKey, launcherId?: string) => {
     commitFiles((prev) => (prev.some((file) => file.id === draft.id) ? prev : [...prev, draft]));
-    revealDraftInSidebar(draft);
+    // An unsent chat has no sidebar row, so opening it leaves the sidebar alone.
+    if (draft.type !== 'chat') revealDraftInSidebar(draft);
     setInitialFocusId(draft.id);
     setLayout((prev) => {
       const opened = launcherId
@@ -1968,7 +2031,6 @@ export function App() {
         workspaceDefaultModelId ?? ''
       );
       commitFiles((prev) => [...prev, draft]);
-      revealDraftInSidebar(draft);
       chatId = draft.id;
       settleHome();
     }
@@ -3435,10 +3497,12 @@ export function App() {
     const existing = filesRef.current.find((file) => file.id === draftId);
     if (!existing || existing.type !== 'chat') throw new Error('That chat is no longer open.');
     const project = existing.project;
+    const folder = existing.folder || CHATS_FOLDER;
+    const name = chatNameForFirstMessage(composed, filesRef.current, folder, existing.name, draftId);
     const created = (await window.daedalus.createFile(
       'chat',
-      existing.name,
-      existing.folder || CHATS_FOLDER,
+      name,
+      folder,
       project ?? null
     )) as WorkspaceFile;
     let next = (await window.daedalus.writeChat(created.id, {
@@ -3485,9 +3549,15 @@ export function App() {
     const count =
       filesRef.current.filter((file) => file.type === 'chat' && !isDraftFileId(file.id)).length + 1;
     const project = activeLibraryProject();
+    const name = chatNameForFirstMessage(
+      draft,
+      filesRef.current,
+      CHATS_FOLDER,
+      `AI Thread ${count}.json`
+    );
     const created = (await window.daedalus.createFile(
       'chat',
-      `AI Thread ${count}.json`,
+      name,
       CHATS_FOLDER,
       project
     )) as WorkspaceFile;
@@ -3946,7 +4016,7 @@ export function App() {
                 ) : tabFile?.icon ? (
                   <span className="shrink-0 text-sm leading-none">{tabFile.icon}</span>
                 ) : isChat ? (
-                  <FileJson className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <MessageSquare className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 ) : (
                   <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 )}
@@ -3957,7 +4027,7 @@ export function App() {
                       ? projectTab.name
                       : tabFile!.type === 'note'
                         ? noteDisplayTitle(tabFile!)
-                        : tabFile!.name.replace(/\.(md|json)$/, '')}
+                        : chatTabLabel(tabFile!)}
                 </span>
               </div>
               {canClose && (

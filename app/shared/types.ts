@@ -627,6 +627,8 @@ export function isSidebarChat(
 ): boolean {
   void _projectFolders;
   if (file.type !== 'chat' || file.name.startsWith('.')) return false;
+  // A chat that has not been sent yet has no file on disk, so it has no row.
+  if (isDraftFileId(file.id)) return false;
   return file.folder === CHATS_FOLDER || file.folder === '';
 }
 

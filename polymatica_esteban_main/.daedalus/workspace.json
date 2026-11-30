@@ -31,10 +31,12 @@
   "workstation": {
     "sidebarOpen": true,
     "sidebarWidth": 331,
-    "splitRatio": 0.5088797814207651,
+    "splitRatio": 0.6693372177713037,
     "focused": "main",
     "main": {
-      "tabs": [],
+      "tabs": [
+        "notes/Ontological Dualism vs Non-Dualism in the Gospels (KJV).md"
+      ],
       "activeIndex": 0
     },
     "split": null,

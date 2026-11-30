@@ -431,10 +431,42 @@ export function AttachmentRow({
   );
 }
 
+/**
+ * A text node that ends with a newline gives its last line no line box, so the
+ * caret after Shift+Enter sits on a line that is not painted. This break holds
+ * that empty line open. It is not part of the value: the serializer, the caret
+ * offset, and the caret placement all skip it.
+ */
+const COMPOSER_FILLER_ATTR = 'data-composer-filler';
+
+function composerFiller(): HTMLElement {
+  const br = document.createElement('br');
+  br.setAttribute(COMPOSER_FILLER_ATTR, 'true');
+  return br;
+}
+
+function isComposerFiller(node: Node | null): boolean {
+  return (
+    node instanceof HTMLElement &&
+    node.nodeName === 'BR' &&
+    node.hasAttribute(COMPOSER_FILLER_ATTR)
+  );
+}
+
+/** Keep the filler break in step with a value that ends on a new line. */
+function syncComposerFiller(root: HTMLElement, value: string) {
+  const filler = Array.from(root.childNodes).find(isComposerFiller) ?? null;
+  if (value.endsWith('\n')) {
+    if (!filler) root.append(composerFiller());
+  } else if (filler) {
+    filler.remove();
+  }
+}
+
 function nodeSpan(node: Node): number {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent?.length ?? 0;
   if (node instanceof HTMLElement && node.dataset.quoteId) return quoteToken(node.dataset.quoteId).length;
-  if (node.nodeName === 'BR') return 1;
+  if (node.nodeName === 'BR') return isComposerFiller(node) ? 0 : 1;
   let length = 0;
   node.childNodes.forEach((child) => {
     length += nodeSpan(child);
@@ -454,7 +486,7 @@ export function serializeComposer(root: HTMLElement): string {
       return;
     }
     if (node.nodeName === 'BR') {
-      out += '\n';
+      if (!isComposerFiller(node)) out += '\n';
       return;
     }
     const block = node !== root && (node.nodeName === 'DIV' || node.nodeName === 'P');
@@ -529,6 +561,7 @@ export function placeComposerCaret(root: HTMLElement, offset: number) {
       const parent = node.parentNode;
       if (!parent) return null;
       const index = [...parent.childNodes].indexOf(node as ChildNode);
+      if (isComposerFiller(node)) return left <= 0 ? { node: parent, offset: index } : null;
       if (left <= 0) return { node: parent, offset: index };
       left -= 1;
       if (left === 0) return { node: parent, offset: index + 1 };
@@ -568,15 +601,22 @@ function chipElement(quote: ChatQuote | undefined, id: string): HTMLElement {
   return span;
 }
 
+function appendComposerText(root: HTMLElement, text: string) {
+  text.split('\n').forEach((line, index) => {
+    if (index > 0) root.append(document.createElement('br'));
+    if (line) root.append(document.createTextNode(line));
+  });
+}
+
 function renderComposerDom(root: HTMLElement, value: string, quotes: ChatQuote[]) {
   const byId = new Map(quotes.map((quote) => [quote.id, quote]));
   root.replaceChildren();
   const parts = composerParts(value);
-  if (parts.length === 0) return;
   for (const part of parts) {
-    if (part.type === 'text') root.append(document.createTextNode(part.text));
+    if (part.type === 'text') appendComposerText(root, part.text);
     else root.append(chipElement(byId.get(part.id), part.id));
   }
+  syncComposerFiller(root, value);
 }
 
 function chipBesideCaret(root: HTMLElement, direction: 'back' | 'forward'): string | null {
@@ -648,12 +688,17 @@ export function ComposerInput({
     const pending = pendingCaret.current;
     pendingCaret.current = null;
     const focusOnMount = autoFocus && !didAutoFocus.current;
-    if (dom === value && !place && !focusOnMount) return;
+    if (dom === value && !place && !focusOnMount) {
+      syncComposerFiller(el, value);
+      return;
+    }
     const caret = place?.offset ?? pending ?? caretRef.current;
     if (dom !== value) {
       renderComposerDom(el, value, quotesRef.current);
       placeComposerCaret(el, caret);
       caretRef.current = caret;
+    } else {
+      syncComposerFiller(el, value);
     }
     if (place || focusOnMount) {
       if (place) appliedCursor.current = place.nonce;
@@ -680,6 +725,7 @@ export function ComposerInput({
         const el = inputRef.current;
         if (!el) return;
         const next = serializeComposer(el);
+        syncComposerFiller(el, next);
         const offset = composerCaretOffset(el);
         caretRef.current = offset;
         onCaret?.(offset);

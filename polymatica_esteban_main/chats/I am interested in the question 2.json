@@ -1,0 +1,44 @@
+{
+  "schema": "daedalus.chat.v1",
+  "file": "I am interested in the question 2.json",
+  "selectedModel": "deepseek-flash",
+  "chatMode": "agent",
+  "documentSources": {
+    "internetArchive": true,
+    "scientificPapers": true,
+    "internetSearch": true
+  },
+  "messages": [
+    {
+      "id": "u-1796064565734",
+      "role": "user",
+      "content": "I am interested in the question of ontological dualism vs. non dualism from the point of view of the christian new testament. Let's focus on the gospels first. \n\nPlease make a list of citations that support ontological dualism (separation between creator and creation) and ontological non-dualism (no separation between creator and creation).",
+      "timestamp": "Just now",
+      "attachments": [
+        {
+          "id": "vault:file-files-christianity-KJVnew.pdf",
+          "kind": "file",
+          "name": "KJVnew.pdf",
+          "detail": "PDF",
+          "fileId": "file-files-christianity-KJVnew.pdf"
+        }
+      ]
+    },
+    {
+      "id": "a-1796064603555",
+      "role": "assistant",
+      "model": "deepseek-flash",
+      "content": "The note collects roughly twenty-two dualist citations and thirty-five non-dualist ones, each quoted in the KJV wording, plus a short final table pairing the verses where the two readings clash most directly — John 14:28 against John 10:30, and John 20:17 against John 20:28.",
+      "timestamp": "Just now",
+      "createdFileId": "file-notes-Ontological_Dualism_vs_Non-Dualism_in_the_Gospels__KJV_.md",
+      "usage": {
+        "promptTokens": 573828,
+        "completionTokens": 6577,
+        "totalTokens": 580405,
+        "costUsd": 0.1800408
+      },
+      "tokens": 580405,
+      "cost": "$0.18"
+    }
+  ]
+}

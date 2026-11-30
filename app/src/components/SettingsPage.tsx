@@ -37,6 +37,8 @@ export interface SearchKeySettings {
   brave: string;
   /** `TAVILY_API_KEY` in `.daedalus/.env`. */
   tavily: string;
+  /** Optional `OPENALEX_API_KEY` in `.daedalus/.env`. Raises the papers budget. */
+  openalex: string;
 }
 
 export interface WorkspaceSettings {
@@ -92,6 +94,12 @@ const SEARCH_KEY_FIELDS: {
     name: 'Tavily',
     hint: 'A second web search for documents beyond Internet Archive.',
     placeholder: 'tvly-...',
+  },
+  {
+    id: 'openalex',
+    name: 'OpenAlex',
+    hint: 'Optional. Raises the daily budget for open-access papers.',
+    placeholder: 'YOUR_KEY',
   },
 ];
 
@@ -689,8 +697,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <>
                     <h1 className="text-base font-semibold text-zinc-900">Search</h1>
                     <p className="mt-1 text-sm text-zinc-500">
-                      Web search keys, stored in .daedalus/.env. Either one lets a chat find documents
-                      beyond Internet Archive.
+                      Search keys, stored in .daedalus/.env. Brave or Tavily adds a web search
+                      beyond Internet Archive, and an OpenAlex key raises the daily budget for
+                      open-access papers.
                     </p>
                     <div className="mt-4">
                       {SEARCH_KEY_FIELDS.map((field) => {

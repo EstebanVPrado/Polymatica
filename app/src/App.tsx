@@ -1533,7 +1533,7 @@ export function App() {
   const [settings, setSettings] = useState<WorkspaceSettings>({
     vaultPath: '~/Documents/DaedalusVault',
     providers: INITIAL_LLM_PROVIDERS,
-    searchKeys: { brave: '', tavily: '' },
+    searchKeys: { brave: '', tavily: '', openalex: '' },
     activeModelIds: null,
     defaultModelId: null,
   });
@@ -1585,6 +1585,7 @@ export function App() {
         searchKeys: {
           brave: env.text?.BRAVE_SEARCH_API_KEY ?? '',
           tavily: env.text?.TAVILY_API_KEY ?? '',
+          openalex: env.text?.OPENALEX_API_KEY ?? '',
         },
         activeModelIds: env.activeModelIds,
         defaultModelId: env.defaultModelId,
@@ -3633,6 +3634,7 @@ export function App() {
     patch.DEFAULT_MODEL = next.defaultModelId;
     patch.BRAVE_SEARCH_API_KEY = next.searchKeys.brave.trim();
     patch.TAVILY_API_KEY = next.searchKeys.tavily.trim();
+    patch.OPENALEX_API_KEY = next.searchKeys.openalex.trim();
     const result = await window.daedalus.writeEnv(patch);
     setSettings((s) => ({
       ...s,

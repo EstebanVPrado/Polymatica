@@ -1,10 +1,11 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
   ChevronRight,
   File,
   FileText,
+  ListChecks,
   MessageSquare,
   Plus,
   ArrowUp,
@@ -788,7 +789,9 @@ function SourceRow({
  * The sources Document Search may search. It belongs to the composer and only
  * shows in Document Search mode (§3.4.1). Internet Search needs a Brave or Tavily
  * key, so without one its row cannot be checked and the panel says where to add
- * one. The panel never resizes the composer: the caller places it (§3.4.1).
+ * one. Scientific Papers needs no key: OpenAlex answers without one, and a key
+ * only raises its daily budget. The panel never resizes the composer: the caller
+ * places it (§3.4.1).
  */
 export function DocumentSourcesPanel({
   sources,
@@ -822,6 +825,12 @@ export function DocumentSourcesPanel({
           checked={sources.internetSearch && internetSearchAvailable}
           disabled={!internetSearchAvailable}
           onToggle={() => onChange({ ...sources, internetSearch: !sources.internetSearch })}
+        />
+        <SourceRow
+          label="Scientific Papers"
+          detail="Open-access papers, by OpenAlex."
+          checked={sources.scientificPapers}
+          onToggle={() => onChange({ ...sources, scientificPapers: !sources.scientificPapers })}
         />
       </div>
       {!internetSearchAvailable && (
@@ -874,6 +883,9 @@ export interface ChatComposerProps {
   /** Sources saved on this chat. The panel under the bar checks them. */
   documentSources: DocumentSources;
   onChangeDocumentSources: (sources: DocumentSources) => void;
+  /** False once the reader hides the Sources card. Lost height goes to the thread. */
+  showDocumentSources: boolean;
+  onToggleDocumentSources: () => void;
   /** False with no Brave or Tavily key: Internet Search cannot be checked. */
   internetSearchAvailable: boolean;
   onOpenSearchSettings: () => void;
@@ -910,6 +922,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   onChangeChatMode,
   documentSources,
   onChangeDocumentSources,
+  showDocumentSources,
+  onToggleDocumentSources,
   internetSearchAvailable,
   onOpenSearchSettings,
   popoverDirection = 'up',
@@ -925,6 +939,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const addPanelRef = useRef<HTMLDivElement>(null);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const sourceFilterRef = useRef<HTMLInputElement>(null);
+  /** Ties the Sources toggle to the card it opens, so a screen reader reads both. */
+  const sourcesPanelId = useId();
 
   const popoverPositionClass = popoverDirection === 'down' ? 'top-11' : 'bottom-11';
   const modelGroups = groupModelsByProvider(models);
@@ -1014,10 +1030,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
    * the prompt field (§3.4.1). A thread's composer is pinned to the bottom of the
    * window, so the panel goes above the bar there and takes the thread's space. A
    * new chat's composer floats in the middle of the canvas, so the panel hangs
-   * below the bar as an overlay and the bar keeps its exact place.
+   * below the bar as an overlay and the bar keeps its exact place. The reader can
+   * hide the panel beside the mode chip; the checks stay as they are (§3.4.1).
    */
   const sourcesPanel =
-    chatMode === 'document-search' ? (
+    chatMode === 'document-search' && showDocumentSources ? (
       <DocumentSourcesPanel
         sources={documentSources}
         internetSearchAvailable={internetSearchAvailable}
@@ -1029,7 +1046,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   return (
     <div className="relative w-full max-w-2xl mx-auto">
       {popoverDirection === 'up' && sourcesPanel && (
-        <div className="mb-1.5">{sourcesPanel}</div>
+        <div id={sourcesPanelId} className="mb-1.5">
+          {sourcesPanel}
+        </div>
       )}
       {keyWarning && (
         <div
@@ -1044,7 +1063,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           event.preventDefault();
           submit();
         }}
-        className="relative rounded-2xl border border-zinc-300 bg-white shadow-md overflow-visible"
+        className="relative @container rounded-2xl border border-zinc-300 bg-white shadow-md overflow-visible"
       >
         {(attachments.length > 0 || quotes.some((quote) => !quote.mention)) && (
           <div className="space-y-2 px-3 pt-3">
@@ -1222,9 +1241,34 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             )}
           </div>
 
+          {chatMode === 'document-search' && (
+            <button
+              type="button"
+              aria-expanded={showDocumentSources}
+              aria-controls={sourcesPanelId}
+              aria-label={showDocumentSources ? 'Hide sources' : 'Show sources'}
+              title={showDocumentSources ? 'Hide sources' : 'Show sources'}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={onToggleDocumentSources}
+              className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-zinc-200 px-2 text-[13px] font-medium leading-none transition cursor-pointer ${
+                showDocumentSources
+                  ? 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
+                  : 'bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
+              }`}
+            >
+              <ListChecks className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span className="hidden whitespace-nowrap @min-[34rem]:inline">Sources</span>
+              {showDocumentSources ? (
+                <ChevronDown className="h-3 w-3 shrink-0 opacity-80" strokeWidth={2.25} />
+              ) : (
+                <ChevronRight className="h-3 w-3 shrink-0 opacity-80" strokeWidth={2.25} />
+              )}
+            </button>
+          )}
+
           <div className="flex-1 min-w-2" />
 
-          <div className="relative shrink-0">
+          <div className="relative min-w-0">
             <button
               type="button"
               aria-haspopup="listbox"
@@ -1234,7 +1278,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 closeAddMenu();
                 setShowModeDropdown(false);
               }}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-200/60 transition cursor-pointer"
+              className="inline-flex w-full min-w-0 items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-200/60 transition cursor-pointer"
               title="Models"
             >
               <span className="truncate max-w-[140px]">{activeModelLabel || 'No models'}</span>
@@ -1360,7 +1404,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         </div>
       </form>
       {popoverDirection === 'down' && sourcesPanel && (
-        <div className="absolute inset-x-0 top-full mt-2 z-10">{sourcesPanel}</div>
+        <div id={sourcesPanelId} className="absolute inset-x-0 top-full mt-2 z-10">
+          {sourcesPanel}
+        </div>
       )}
     </div>
   );

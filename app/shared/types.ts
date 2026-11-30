@@ -81,12 +81,15 @@ export function chatModeFrom(value: unknown): ChatMode {
 export interface DocumentSources {
   /** Internet Archive. Needs no key. */
   internetArchive: boolean;
+  /** Open-access papers, by OpenAlex. Needs no key. */
+  scientificPapers: boolean;
   /** Brave or Tavily, whichever the workspace has a key for. */
   internetSearch: boolean;
 }
 
 export const DEFAULT_DOCUMENT_SOURCES: DocumentSources = {
   internetArchive: true,
+  scientificPapers: true,
   internetSearch: true,
 };
 
@@ -99,6 +102,10 @@ export function documentSourcesFrom(value: unknown): DocumentSources {
       typeof raw.internetArchive === 'boolean'
         ? raw.internetArchive
         : DEFAULT_DOCUMENT_SOURCES.internetArchive,
+    scientificPapers:
+      typeof raw.scientificPapers === 'boolean'
+        ? raw.scientificPapers
+        : DEFAULT_DOCUMENT_SOURCES.scientificPapers,
     internetSearch:
       typeof raw.internetSearch === 'boolean'
         ? raw.internetSearch
@@ -108,7 +115,8 @@ export function documentSourcesFrom(value: unknown): DocumentSources {
 
 /**
  * The sources a send really searches. Internet Search cannot run without a Brave
- * or Tavily key, so it is off until one is set (§3.6).
+ * or Tavily key, so it is off until one is set (§3.6). Scientific Papers runs
+ * with no key: an OpenAlex key only raises its daily budget.
  */
 export function effectiveDocumentSources(
   sources: DocumentSources,
@@ -116,6 +124,7 @@ export function effectiveDocumentSources(
 ): DocumentSources {
   return {
     internetArchive: sources.internetArchive,
+    scientificPapers: sources.scientificPapers,
     internetSearch: sources.internetSearch && internetSearchAvailable,
   };
 }

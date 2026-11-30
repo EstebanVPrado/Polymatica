@@ -38,6 +38,11 @@ import {
   readShowConversationCost,
   subscribeShowConversationCost,
 } from '@shared/conversationCost';
+import {
+  readShowDocumentSources,
+  subscribeShowDocumentSources,
+  writeShowDocumentSources,
+} from '@shared/documentSourcesPanel';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -698,6 +703,9 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   const messages = file.messages || [];
   const [showConversationCost, setShowConversationCost] = useState(readShowConversationCost);
   useEffect(() => subscribeShowConversationCost(setShowConversationCost), []);
+  /** Document Search sources card. One choice for the app on this machine (§3.4.1). */
+  const [showDocumentSources, setShowDocumentSources] = useState(readShowDocumentSources);
+  useEffect(() => subscribeShowDocumentSources(setShowDocumentSources), []);
   const hasBillingData = conversationHasBillingData(messages);
   const conversationTotals = conversationCostTotals(messages);
   const shownMessages = visibleCount == null ? messages : messages.slice(0, visibleCount);
@@ -798,9 +806,9 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   }, [file.id, launch?.chatId, launch?.text]);
 
   /**
-   * A mode change adds or removes the sources panel, which takes or returns
-   * thread space without moving the composer. A reader who is following the
-   * bottom stays at the bottom through it (§3.4.1).
+   * A mode change, or hiding or showing the sources card, adds or removes that
+   * panel, which takes or returns thread space without moving the composer. A
+   * reader who is following the bottom stays at the bottom through it (§3.4.1).
    */
   useLayoutEffect(() => {
     if (isNewChat || scrollAnchorRef.current || !followBottomRef.current) return;
@@ -823,7 +831,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(innerFrame);
     };
-  }, [file.id, isNewChat, shownMessages.length, isStreaming, streamBuffer, showPending, chatMode]);
+  }, [file.id, isNewChat, shownMessages.length, isStreaming, streamBuffer, showPending, chatMode, showDocumentSources]);
 
   /**
    * A send puts its own user turn at the top of the thread. Runs after that
@@ -929,7 +937,11 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         setKeyWarning('Write what to search for.');
         return;
       }
-      if (!sendingSources.internetArchive && !sendingSources.internetSearch) {
+      if (
+        !sendingSources.internetArchive &&
+        !sendingSources.scientificPapers &&
+        !sendingSources.internetSearch
+      ) {
         setKeyWarning('Choose a source for Document Search.');
         return;
       }
@@ -1119,6 +1131,8 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         onChangeChatMode={(mode) => onChangeChatMode(file.id, mode)}
         documentSources={documentSources}
         onChangeDocumentSources={(sources) => onChangeDocumentSources(file.id, sources)}
+        showDocumentSources={showDocumentSources}
+        onToggleDocumentSources={() => writeShowDocumentSources(!showDocumentSources)}
         internetSearchAvailable={internetSearchAvailable}
         onOpenSearchSettings={onOpenSearchSettings}
         popoverDirection={popoverDirection}

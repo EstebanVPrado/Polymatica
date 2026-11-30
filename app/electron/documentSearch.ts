@@ -32,15 +32,17 @@ type FetchJson = (
  * A keyed web search (Brave, and Tavily when both keys are set) answers when the
  * workspace has a key. Internet Archive answers every time with no key: for
  * public-domain books it holds the PDF itself, so the card links straight to the
- * file. `sources` narrows the search to the repositories the user checked; with
- * no `sources`, every repository the workspace can reach answers.
+ * file. OpenAlex does the same for open-access papers, keyless, and shows the
+ * repository or journal the PDF lives in. `sources` narrows the search to the
+ * repositories the user checked; with no `sources`, every repository the
+ * workspace can reach answers.
  */
 export async function searchOnlineDocuments(input: {
   query: string
   limit?: number
   env: Record<string, string>
   /** Repositories the user checked in the composer. Omitted means all of them. */
-  sources?: Pick<DocumentSources, 'internetArchive' | 'internetSearch'>
+  sources?: Pick<DocumentSources, 'internetArchive' | 'scientificPapers' | 'internetSearch'>
   /** Test seam. Production uses the global fetch. */
   fetchImpl?: typeof fetch
 }): Promise<DocumentSearchOutcome> {
@@ -54,6 +56,7 @@ export async function searchOnlineDocuments(input: {
   const jobs: { provider: string; run: () => Promise<FoundDocument[]> }[] = []
   const braveKey = (input.env.BRAVE_SEARCH_API_KEY ?? '').trim()
   const tavilyKey = (input.env.TAVILY_API_KEY ?? '').trim()
+  const openAlexKey = (input.env.OPENALEX_API_KEY ?? '').trim()
   const useWeb = input.sources?.internetSearch !== false
   if (useWeb && braveKey) {
     jobs.push({ provider: 'brave', run: () => braveSearch({ key: braveKey, query, limit, fetchJson }) })
@@ -67,19 +70,27 @@ export async function searchOnlineDocuments(input: {
       run: () => archiveSearch({ query, limit, fetchJson }),
     })
   }
+  if (input.sources?.scientificPapers !== false) {
+    jobs.push({
+      provider: 'openalex',
+      run: () =>
+        openAlexSearch({ query, limit, apiKey: openAlexKey, fetchJson }).catch((error) => {
+          throw new Error(openAlexFailure(error))
+        }),
+    })
+  }
   if (jobs.length === 0) {
     return {
       documents: [],
       providers: [],
-      note: 'No search source is selected. Check Internet Archive, or add a Brave or Tavily key in Settings → Search.',
+      note: 'No search source is selected. Check Internet Archive or Scientific Papers, or add a Brave or Tavily key in Settings → Search.',
     }
   }
 
   const settled = await Promise.allSettled(jobs.map((job) => job.run()))
-  const documents: FoundDocument[] = []
   const providers: string[] = []
   const failures: string[] = []
-  const seen = new Set<string>()
+  const batches: FoundDocument[][] = []
   settled.forEach((result, index) => {
     const job = jobs[index]
     if (result.status === 'rejected') {
@@ -87,13 +98,9 @@ export async function searchOnlineDocuments(input: {
       return
     }
     providers.push(job.provider)
-    for (const doc of result.value) {
-      if (seen.has(doc.url)) continue
-      seen.add(doc.url)
-      documents.push(doc)
-      if (documents.length >= limit) break
-    }
+    batches.push(result.value)
   })
+  const documents = mixProviderResults(batches, limit)
 
   if (documents.length === 0) {
     return {
@@ -108,6 +115,44 @@ export async function searchOnlineDocuments(input: {
     }
   }
   return { documents, providers }
+}
+
+/**
+ * One row from each provider in turn, so a repository that answers with many
+ * rows cannot crowd out another checked source: three checks share the card
+ * whether the archive has eight hits or none. Every provider gives up to its
+ * fair share first; any room left over is filled in provider order. Two
+ * documents that resolve to the same link still make one row.
+ */
+function mixProviderResults(batches: FoundDocument[][], limit: number): FoundDocument[] {
+  const seen = new Set<string>()
+  const documents: FoundDocument[] = []
+  const cursors = batches.map(() => 0)
+  const takeOne = (index: number): boolean => {
+    const batch = batches[index]
+    while (cursors[index] < batch.length) {
+      const doc = batch[cursors[index]]
+      cursors[index] += 1
+      if (!doc.url || seen.has(doc.url)) continue
+      seen.add(doc.url)
+      documents.push(doc)
+      return true
+    }
+    return false
+  }
+  const share = Math.max(2, Math.ceil(limit / Math.max(1, batches.length)))
+  for (let round = 0; round < share && documents.length < limit; round += 1) {
+    for (let index = 0; index < batches.length && documents.length < limit; index += 1) {
+      if (cursors[index] >= batches[index].length) continue
+      takeOne(index)
+    }
+  }
+  for (let index = 0; index < batches.length && documents.length < limit; index += 1) {
+    while (documents.length < limit && takeOne(index)) {
+      /* fill what the fair share left */
+    }
+  }
+  return documents
 }
 
 /** Trims the prompt down to search words: no markup, no "pdf", no filler. */
@@ -228,6 +273,141 @@ async function tavilySearch(input: {
   }
   return documents
 }
+
+type OpenAlexLocation = {
+  pdf_url?: string | null
+  landing_page_url?: string | null
+  source?: { display_name?: string | null } | null
+}
+
+type OpenAlexWork = {
+  doi?: string | null
+  title?: string | null
+  display_name?: string | null
+  publication_year?: number | null
+  authorships?: { author?: { display_name?: string | null } | null }[]
+  open_access?: { is_oa?: boolean; oa_status?: string | null; oa_url?: string | null } | null
+  best_oa_location?: OpenAlexLocation | null
+  primary_location?: OpenAlexLocation | null
+  locations?: OpenAlexLocation[]
+  abstract_inverted_index?: Record<string, number[]> | null
+}
+
+/** Open-access papers only: a row that links to a paywall is no use to a chat. */
+const OPENALEX_FILTER = 'is_oa:true,type:article|preprint|review'
+
+/** Only the fields the card reads. `authorships` is large, so it comes alone. */
+const OPENALEX_FIELDS = [
+  'title',
+  'display_name',
+  'doi',
+  'publication_year',
+  'authorships',
+  'best_oa_location',
+  'primary_location',
+  'locations',
+  'abstract_inverted_index',
+].join(',')
+
+/**
+ * OpenAlex, no key needed. The API has no filter for "has a PDF link", so the
+ * batch is over-fetched and works without one are dropped here. OpenAlex already
+ * merges the Crossref and repository copies of a paper, and `best_oa_location`
+ * picks the copy most likely to serve the file.
+ */
+async function openAlexSearch(input: {
+  query: string
+  limit: number
+  /** Optional. Raises the shared keyless daily budget. */
+  apiKey: string
+  fetchJson: FetchJson
+}): Promise<FoundDocument[]> {
+  const url = new URL('https://api.openalex.org/works')
+  url.searchParams.set('search', input.query)
+  url.searchParams.set('filter', OPENALEX_FILTER)
+  url.searchParams.set('per-page', String(Math.min(50, Math.max(1, input.limit) * 5)))
+  url.searchParams.set('select', OPENALEX_FIELDS)
+  if (input.apiKey) url.searchParams.set('api_key', input.apiKey)
+  const data = (await input.fetchJson(url.toString())) as { results?: OpenAlexWork[] } | null
+
+  const documents: FoundDocument[] = []
+  for (const work of data?.results ?? []) {
+    const pdfUrl = openAlexPdfUrl(work)
+    if (!pdfUrl) continue
+    const author = openAlexAuthor(work)
+    const year = typeof work.publication_year === 'number' ? String(work.publication_year) : ''
+    const description = abstractSnippet(work.abstract_inverted_index)
+    documents.push({
+      id: documentIdFor(pdfUrl),
+      title:
+        cleanTitle(work.title ?? work.display_name ?? undefined) ||
+        cleanTitle(work.doi ?? undefined) ||
+        fileNameFromUrl(pdfUrl),
+      url: pdfUrl,
+      source:
+        cleanTitle(work.best_oa_location?.source?.display_name ?? undefined) ||
+        hostLabel(pdfUrl) ||
+        'OpenAlex',
+      ...(author ? { author } : {}),
+      ...(year ? { year } : {}),
+      ...(description ? { description } : {}),
+    })
+    if (documents.length >= input.limit) break
+  }
+  return documents
+}
+
+/** The PDF link OpenAlex holds: best copy, then primary, then any location. */
+function openAlexPdfUrl(work: OpenAlexWork): string | null {
+  const candidates = [
+    work.best_oa_location?.pdf_url,
+    work.primary_location?.pdf_url,
+    ...(work.locations ?? []).map((location) => location?.pdf_url),
+  ]
+  for (const candidate of candidates) {
+    const value = typeof candidate === 'string' ? candidate.trim() : ''
+    if (/^https?:\/\//i.test(value)) return value
+  }
+  // `oa_url` is the landing page when no copy has a PDF; only an obvious file
+  // link is used, because a paywalled page would fail every download.
+  const oaUrl = (work.open_access?.oa_url ?? '').trim()
+  return /\.pdf(?:$|[?#])/i.test(oaUrl) || /\/pdf\//i.test(oaUrl) ? oaUrl : null
+}
+
+/** "Yujin Nagasawa et al." so a six-author paper keeps one short card line. */
+function openAlexAuthor(work: OpenAlexWork): string | undefined {
+  const names = (work.authorships ?? [])
+    .map((entry) => cleanTitle(entry?.author?.display_name ?? undefined))
+    .filter(Boolean)
+  if (names.length === 0) return undefined
+  return names.length > 1 ? `${names[0]} et al.` : names[0]
+}
+
+/** OpenAlex sends an abstract as word → positions. Sorting the words rebuilds it. */
+function abstractSnippet(index: Record<string, number[]> | null | undefined): string | undefined {
+  if (!index || typeof index !== 'object') return undefined
+  const words: { position: number; word: string }[] = []
+  for (const [word, positions] of Object.entries(index)) {
+    if (!Array.isArray(positions)) continue
+    for (const position of positions) {
+      if (typeof position === 'number' && Number.isFinite(position)) {
+        words.push({ position, word })
+      }
+    }
+  }
+  if (words.length === 0) return undefined
+  words.sort((a, b) => a.position - b.position)
+  return snippet(words.map((entry) => entry.word).join(' '))
+}
+
+/** A 429 is the daily budget, not a broken query; say what to do about it. */
+function openAlexFailure(error: unknown): string {
+  const text = errorText(error)
+  return /\b429\b/.test(text) || /rate limit/i.test(text)
+    ? 'daily budget spent; add an OpenAlex key in Settings → Search'
+    : text
+}
+
 type ArchiveDoc = {
   identifier?: string
   title?: string
@@ -386,10 +566,12 @@ function cleanTitle(value: string | undefined): string {
 }
 
 function stripHtml(value: string | undefined): string | undefined {
-  const text = (value ?? '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return snippet((value ?? '').replace(/<[^>]*>/g, ' '))
+}
+
+/** One line of context: whitespace collapsed, cut at 220 characters. */
+function snippet(value: string): string | undefined {
+  const text = value.replace(/\s+/g, ' ').trim()
   if (!text) return undefined
   return text.length > 220 ? `${text.slice(0, 217).trimEnd()}…` : text
 }
@@ -417,4 +599,3 @@ function errorText(error: unknown): string {
   if (typeof error === 'string' && error.trim()) return error
   return 'request failed'
 }
-

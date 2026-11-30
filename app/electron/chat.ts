@@ -468,6 +468,16 @@ function errorMessage(error: unknown): string {
 }
 
 /**
+ * "Internet Archive, OpenAlex and the web", for the running search line. Three
+ * sources read better as a list than as `a and b and c`.
+ */
+function listPhrase(items: string[]): string {
+  if (items.length === 0) return ''
+  if (items.length === 1) return items[0]
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+/**
  * Document Search mode runs its one search before the model is called, so the
  * reply answers a list the app already holds and the card is on screen with it.
  */
@@ -480,10 +490,11 @@ async function searchForPrompt(
   },
   env: Record<string, string>
 ): Promise<DocumentSearchOutcome> {
-  const where = [
+  const where = listPhrase([
     ...(opts.documentSources?.internetArchive === false ? [] : ['Internet Archive']),
+    ...(opts.documentSources?.scientificPapers === false ? [] : ['OpenAlex']),
     ...(opts.documentSources?.internetSearch === false ? [] : ['the web']),
-  ].join(' and ')
+  ])
   const query = cleanQuery(opts.userText) || opts.userText.trim()
   opts.push({ chatId: opts.chatId, chunk: '', status: `Searching ${where || 'the sources'} for “${query}”…` })
   try {

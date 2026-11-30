@@ -11,7 +11,7 @@ import {
   userAskedForNote,
   userAskedForTable,
 } from '../shared/chatNote'
-import { STATIC_MODELS } from '../shared/models'
+import { pdfPromptCharBudget, STATIC_MODELS } from '../shared/models'
 import { usageBillingFields } from '../shared/conversationCost'
 import { foundDocumentsReply, mergeFoundDocuments, type FoundDocument } from '../shared/documents'
 import { anthropicModel } from './anthropic'
@@ -120,7 +120,8 @@ export async function runAgentCompletion(opts: {
   chatMode?: ChatMode
   /** Repositories a Document Search prompt may search. */
   documentSources?: DocumentSources
-  readPdfText?: (fileId: string) => Promise<string>
+  /** Selectable text of a workspace PDF, capped at the prompt's budget (§4.5). */
+  readPdfText?: (fileId: string, maxChars?: number) => Promise<string>
   /** Bytes of a workspace PDF. A PDF card sends this file to Claude. */
   readPdfBytes?: (fileId: string) => Promise<Buffer>
   createNote?: (input: { title: string; markdown: string; project?: string }) => CreatedNote
@@ -173,6 +174,9 @@ export async function runAgentCompletion(opts: {
     }
   }
 
+  // The window sets how much PDF text a prompt may carry (§4.5). It is asked
+  // once per send, so a model switch changes the budget and nothing else.
+  const documentBudget = pdfPromptCharBudget(opts.modelId)
   const documents =
     opts.readPdfText && opts.pdfs
       ? await documentContextForChat({
@@ -181,6 +185,7 @@ export async function runAgentCompletion(opts: {
           pdfs: opts.pdfs,
           readPdfText: opts.readPdfText,
           skipFileIds: new Set(pdfCards.keys()),
+          maxChars: documentBudget,
         })
       : ''
 

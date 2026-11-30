@@ -1,0 +1,98 @@
+{
+  "schema": "daedalus.chat.v1",
+  "file": "Por qué y quien asesinó a.json",
+  "selectedModel": "deepseek-flash",
+  "chatMode": "document-search",
+  "documentSources": {
+    "internetArchive": true,
+    "scientificPapers": false,
+    "internetSearch": true
+  },
+  "messages": [
+    {
+      "id": "u-1796054838003",
+      "role": "user",
+      "content": "Por qué y quien asesinó a Camilo Rodríguez Chaverry en Costa Rica?",
+      "timestamp": "Just now"
+    },
+    {
+      "id": "a-1796054844618",
+      "role": "assistant",
+      "model": "deepseek-flash",
+      "content": "Los resultados solo incluyen un documento potencialmente relacionado, la \"Biografía Camilo del Carmen Rodríguez Chaverri\" de tse.go.cr, y ninguno de los ocho documentos contiene información sobre quién lo asesinó ni los motivos; te sugiero una búsqueda más corta y específica, como \"Rodríguez Chaverri asesinato Costa Rica\".",
+      "timestamp": "Just now",
+      "documents": [
+        {
+          "id": "doc-apc7c0",
+          "title": "Biografía Camilo del Carmen Rodríguez Chaverri Soy periodista, escritor y",
+          "url": "https://www.tse.go.cr/fichas/static/f099bfbc7f548caac39f43ca59e81e44/303390906.pdf",
+          "source": "tse.go.cr",
+          "description": "Biografía Camilo del Carmen Rodríguez Chaverri · Soy periodista, escritor y activista social, de 49 años"
+        },
+        {
+          "id": "doc-58724d",
+          "title": "Goody Two-Shoes",
+          "url": "https://archive.org/download/goodytwoshoes00newyiala/goodytwoshoes00newyiala.pdf",
+          "source": "Internet Archive",
+          "year": "1888",
+          "sizeLabel": "1.4 MB"
+        },
+        {
+          "id": "doc-m980ht",
+          "title": "Diary Of A Wimpy Kid Book Series",
+          "url": "https://archive.org/download/diaryofawimpykidbookseriesbyjeffkinney_202004/Diary%20of%20a%20wimpy%20kid%20book02%20rodrick%20rules.pdf",
+          "source": "Internet Archive",
+          "author": "Jeff Kinney",
+          "year": "2007",
+          "sizeLabel": "8.8 MB"
+        },
+        {
+          "id": "doc-5u8np",
+          "title": "The Voynich Manuscript",
+          "url": "https://archive.org/download/TheVoynichManuscript/Voynich_Manuscript_text.pdf",
+          "source": "Internet Archive",
+          "sizeLabel": "5.9 MB"
+        },
+        {
+          "id": "doc-yr9viw",
+          "title": "World History: Patterns of Interaction",
+          "url": "https://archive.org/download/WorldHistoryPatternsOfInteraction/TextbookUniversalHistory.pdf",
+          "source": "Internet Archive",
+          "author": "McDougal Littel",
+          "sizeLabel": "148 MB"
+        },
+        {
+          "id": "doc-1z0bkus",
+          "title": "Jeffrey Epstein's Little Black Book (unredacted)",
+          "url": "https://archive.org/download/jeffrey-epstein-39s-little-black-book-unredacted/Jeffrey_Epstein39s_Little_Black_Book_unredacted.pdf",
+          "source": "Internet Archive",
+          "sizeLabel": "4.5 MB"
+        },
+        {
+          "id": "doc-l9foy3",
+          "title": "AMSCO AP World History",
+          "url": "https://archive.org/download/amsco-ap-world-history/AMSCO%20AP%20World%20History.pdf",
+          "source": "Internet Archive",
+          "sizeLabel": "77 MB"
+        },
+        {
+          "id": "doc-19on57e",
+          "title": "Kirkland's Manual Labor - Sony PlayStation 2 - USA - 4K version",
+          "url": "https://archive.org/download/kirklands-manual-labor-sony-playstation-2-usa-4k-version/007-%20Agent%20Under%20Fire%20(USA).pdf",
+          "source": "Internet Archive",
+          "author": "Jonathan Grimm",
+          "year": "2022",
+          "sizeLabel": "7.7 MB"
+        }
+      ],
+      "usage": {
+        "promptTokens": 1270,
+        "completionTokens": 311,
+        "totalTokens": 1581,
+        "costUsd": 0.0007542
+      },
+      "tokens": 1581,
+      "cost": "$0.0008"
+    }
+  ]
+}

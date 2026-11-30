@@ -3,7 +3,10 @@ export interface ModelOption {
   name: string
   providerId: string
   providerLabel: string
+  /** The window as it is shown in the menus, such as `1M tokens`. */
   contextWindow: string
+  /** The same window as a number of tokens, which sets the PDF text budget (§4.5). */
+  contextTokens: number
   badge?: string
   /** Upstream model label, for models a provider serves under another name. */
   servedBy?: string
@@ -22,6 +25,7 @@ export const STATIC_MODELS: ModelOption[] = [
     providerId: 'anthropic',
     providerLabel: 'Anthropic',
     contextWindow: '1M tokens',
+    contextTokens: 1_000_000,
     badge: 'Recommended',
   },
   {
@@ -30,6 +34,7 @@ export const STATIC_MODELS: ModelOption[] = [
     providerId: 'anthropic',
     providerLabel: 'Anthropic',
     contextWindow: '1M tokens',
+    contextTokens: 1_000_000,
   },
   {
     id: 'anthropic/claude-haiku-5-5',
@@ -37,6 +42,7 @@ export const STATIC_MODELS: ModelOption[] = [
     providerId: 'anthropic',
     providerLabel: 'Anthropic',
     contextWindow: '1M tokens',
+    contextTokens: 1_000_000,
   },
   {
     id: 'anthropic/claude-fable-5-2',
@@ -44,6 +50,7 @@ export const STATIC_MODELS: ModelOption[] = [
     providerId: 'anthropic',
     providerLabel: 'Anthropic',
     contextWindow: '1M tokens',
+    contextTokens: 1_000_000,
   },
   {
     id: 'deepseek-flash',
@@ -51,6 +58,7 @@ export const STATIC_MODELS: ModelOption[] = [
     providerId: 'deepseek',
     providerLabel: 'DeepSeek',
     contextWindow: '1M tokens',
+    contextTokens: 1_000_000,
     servedBy: 'DeepSeek-V4.1-Flash-1017',
   },
   {
@@ -59,6 +67,7 @@ export const STATIC_MODELS: ModelOption[] = [
     providerId: 'deepseek',
     providerLabel: 'DeepSeek',
     contextWindow: '1M tokens',
+    contextTokens: 1_000_000,
     servedBy: 'DeepSeek-V4-Pro-0813',
   },
 ]
@@ -87,6 +96,32 @@ export function modelsForProvider(providerId: string): ModelOption[] {
 /** Catalog metadata for a saved id, even when the model is not active right now. */
 export function modelById(modelId: string): ModelOption | null {
   return STATIC_MODELS.find((model) => model.id === modelId) ?? null
+}
+
+/** Characters one token is taken to be, which is how a window becomes a cap. */
+const CHARS_PER_TOKEN = 4
+
+/** Documents take a third of the window; the reply and the tool steps share the rest. */
+const PDF_WINDOW_SHARE = 1 / 3
+
+/** What one prompt may carry of a PDF when the catalog does not know the model. */
+export const MIN_PDF_PROMPT_CHARS = 80_000
+
+/** The most one prompt may carry, so a later, wider window cannot send a shelf. */
+export const MAX_PDF_PROMPT_CHARS = 2_000_000
+
+/**
+ * Characters of PDF text one prompt may carry, read from the model's window
+ * (§4.5): a third of the window, at four characters per token. A 1M-token model
+ * takes 1,333,333 characters, a few hundred pages of book text. An id the
+ * catalog does not list, including the retired ids below, keeps the floor, so a
+ * saved chat never sends less of its PDF than it did before.
+ */
+export function pdfPromptCharBudget(modelId: string): number {
+  const model = modelById(modelId)
+  if (!model) return MIN_PDF_PROMPT_CHARS
+  const chars = Math.floor(model.contextTokens * PDF_WINDOW_SHARE * CHARS_PER_TOKEN)
+  return Math.min(MAX_PDF_PROMPT_CHARS, Math.max(MIN_PDF_PROMPT_CHARS, chars))
 }
 
 /**

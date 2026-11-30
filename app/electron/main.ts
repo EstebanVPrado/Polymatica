@@ -750,7 +750,8 @@ function registerIpc() {
         chatMode: chatModeFrom(payload.chatMode),
         documentSources: documentSourcesFrom(payload.documentSources),
         pdfs,
-        readPdfText: async (fileId) => readPdfFile(projectStore.resolve(fileId)),
+        readPdfText: async (fileId, maxChars) =>
+          readPdfFile(projectStore.resolve(fileId), maxChars),
         readPdfBytes: async (fileId) => fs.readFileSync(projectStore.resolve(fileId)),
         createNote: ({ title, markdown, project }) => {
           const note = projectStore.createNoteDocument(title, markdown, project, newNotePosition)

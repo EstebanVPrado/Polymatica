@@ -1,0 +1,102 @@
+{
+  "schema": "daedalus.chat.v1",
+  "file": "What is the holographic principle? Is.json",
+  "selectedModel": "deepseek-flash",
+  "chatMode": "document-search",
+  "documentSources": {
+    "internetArchive": true,
+    "scientificPapers": true,
+    "internetSearch": true
+  },
+  "messages": [
+    {
+      "id": "u-1796003868463",
+      "role": "user",
+      "content": "What is the holographic principle? Is it related to consciousness? What do people like Chris Fields thing?",
+      "timestamp": "Just now"
+    },
+    {
+      "id": "a-1796003878406",
+      "role": "assistant",
+      "model": "deepseek-flash",
+      "content": "The results include several relevant items: \"The Physical Meaning of the Holographic Principle\" (Fields, 2022) for the principle itself, and Chris Fields' consciousness papers — the 2021 special issue article and \"Unitary Quantum Theory as a Formal Framework\" — which treat consciousness in holographic/information-theoretic terms; Naeve's holographic cognition model and Messori's cosmogonic model also link holography to mind. Several of the other hits (CIA psi/New Age documents) are only tangentially related.",
+      "timestamp": "Just now",
+      "documents": [
+        {
+          "id": "doc-1u0uha7",
+          "title": "Special Issue: Consciousness science and its theories",
+          "url": "https://www.chrisfieldsresearch.com/min-phys-NC-2021.pdf",
+          "source": "chrisfieldsresearch.com",
+          "description": "A from B. Any such holographic screen defines a classical com- munication channel, i.e. a channel via which A and B ex- change finite bit strings (Fields and Marciano` 2020b; Fields"
+        },
+        {
+          "id": "doc-l41xix",
+          "title": "CIA Reading Room cia-rdp96-00787r000200080013-0: FOUNDER QUITS ANTI-PSI COMMITTEE, CITES MEDIA BLITZ",
+          "url": "https://archive.org/download/cia-readingroom-document-cia-rdp96-00787r000200080013-0/cia-rdp96-00787r000200080013-0_text.pdf",
+          "source": "Internet Archive",
+          "author": "CIA Reading Room",
+          "year": "1977",
+          "sizeLabel": "561 KB"
+        },
+        {
+          "id": "doc-tb82nw",
+          "title": "A Cosmogonic Model of Human Consciousness: Part I",
+          "url": "https://jcer.com/index.php/jcj/article/download/270/294",
+          "source": "Journal of consciousness exploration & research",
+          "author": "Claudio Messori",
+          "year": "2012",
+          "description": "This series of articles present a physicalist account on the origin of human consciousness. What is presented is a cosmogonic model based on the centrality of Tension assumed as an intrinsic and irreducible ontologica…"
+        },
+        {
+          "id": "doc-bbhms4",
+          "title": "The Physical Meaning of the Holographic Principle",
+          "url": "https://www.chrisfieldsresearch.com/holo-pub-Quanta-2022.pdf",
+          "source": "chrisfieldsresearch.com",
+          "description": "Article history: Submitted on October 28, 2022; Accepted on November 16, 2022; Published on November 21, 2022 · Parametric down-conversion of a photon exemplifies this kind of process. The reverse process can be added…"
+        },
+        {
+          "id": "doc-u9ficp",
+          "title": "CIA Reading Room cia-rdp96-00789r002900330001-4: LONG-RANGE COMPREHENSIVE PLAN",
+          "url": "https://archive.org/download/cia-readingroom-document-cia-rdp96-00789r002900330001-4/cia-rdp96-00789r002900330001-4_text.pdf",
+          "source": "Internet Archive",
+          "author": "CIA Reading Room",
+          "year": "1991",
+          "sizeLabel": "5.1 MB"
+        },
+        {
+          "id": "doc-2db04h",
+          "title": "Communicative Modelling of Cultural Transmission and Evolution Through a Holographic Cognition Model",
+          "url": "https://www.triple-c.at/index.php/tripleC/article/download/322/438",
+          "source": "tripleC Communication Capitalism & Critique Open Access Journal for a Global Sustainable Information Society",
+          "author": "Ambjörn Naeve",
+          "year": "2012",
+          "description": "This article presents communicative ways to model the transmission and evolution of the processes and artefacts of a culture as the result of ongoing interactions between its members - both at the tacit and the explic…"
+        },
+        {
+          "id": "doc-6u8145",
+          "title": "Unitary quantum theory as a formal framework for a ...",
+          "url": "https://www.chrisfieldsresearch.com/quantum-theory-cons-pre.pdf",
+          "source": "chrisfieldsresearch.com",
+          "description": "frames and on the concept of quantum holography developed by &#x27;t Hooft (1993) and Susskind (1994). If observation is modeled in this purely quantum-theoretic way, “observers” are ubiquitous at all scales · and “ob…"
+        },
+        {
+          "id": "doc-1ad186x",
+          "title": "CIA Reading Room cia-rdp96-00789r002200650001-6: ENHANCING HUMAN PERFORMANCE: AN EVALUATION OF 'NEW AGE' TECHNIQUES CONSIDERED BY THE U.S. ARMY",
+          "url": "https://archive.org/download/cia-readingroom-document-cia-rdp96-00789r002200650001-6/cia-rdp96-00789r002200650001-6_text.pdf",
+          "source": "Internet Archive",
+          "author": "CIA Reading Room",
+          "year": "1990",
+          "sizeLabel": "1.3 MB"
+        }
+      ],
+      "usage": {
+        "promptTokens": 1375,
+        "completionTokens": 149,
+        "totalTokens": 1524,
+        "costUsd": 0.0005913
+      },
+      "tokens": 1524,
+      "cost": "$0.0006"
+    }
+  ]
+}

@@ -1,7 +1,12 @@
 import type { ChatMessage } from '../shared/types'
 import { isPdfPageAttachment, pdfStemMentioned, quoteCoversPdf } from '../shared/chatNote'
+import { MIN_PDF_PROMPT_CHARS } from '../shared/models'
 
-const MAX_DOCUMENT_CHARS = 80_000
+/** The budget a caller gets when it passes none: the floor of §4.5. */
+const MAX_DOCUMENT_CHARS = MIN_PDF_PROMPT_CHARS
+
+/** Smallest tail worth sending, so a leftover budget never yields a stub. */
+const MIN_PDF_TAIL_CHARS = 400
 
 export type WorkspacePdf = { id: string; name: string }
 
@@ -13,9 +18,11 @@ export async function documentContextForChat(input: {
   messages: ChatMessage[]
   userText: string
   pdfs: WorkspacePdf[]
-  readPdfText: (fileId: string) => Promise<string>
+  readPdfText: (fileId: string, maxChars?: number) => Promise<string>
   /** Whole-file PDF cards. Those bytes go to Claude, so this text is not also sent. */
   skipFileIds?: Set<string>
+  /** Characters of PDF text this prompt may carry, from the model's window (§4.5). */
+  maxChars?: number
 }): Promise<string> {
   const covered = new Set<string>()
   for (const message of input.messages) {
@@ -46,22 +53,28 @@ export async function documentContextForChat(input: {
 
   const chunks: string[] = []
   let used = 0
+  const budget = Math.max(MIN_PDF_TAIL_CHARS, input.maxChars ?? MAX_DOCUMENT_CHARS)
   for (const pdf of wanted) {
-    let text = ''
+    const header = `From ${pdf.name}:\n`
+    const separator = chunks.length > 0 ? 2 : 0
+    // Leave the header and the blank line between PDFs inside the budget, so a
+    // text that fills its room is never trimmed after the fact.
+    const room = budget - used - separator - header.length
+    if (room < MIN_PDF_TAIL_CHARS) break
+    let text: string | null
     try {
-      text = (await input.readPdfText(pdf.id)).trim()
+      const raw = (await input.readPdfText(pdf.id, room)).trim()
+      // Only the omission line came back, so the room left cannot hold one page.
+      // The PDF is left out instead of sending a header with nothing under it.
+      text = raw && !raw.includes('[page ') ? null : raw
     } catch {
       text = '(Could not read this PDF.)'
     }
+    if (text === null) break
     if (!text) text = '(This PDF has no selectable text.)'
-    const chunk = `From ${pdf.name}:\n${text}`
-    if (used + chunk.length > MAX_DOCUMENT_CHARS) {
-      const room = MAX_DOCUMENT_CHARS - used
-      if (room > 400) chunks.push(chunk.slice(0, room).trimEnd())
-      break
-    }
-    chunks.push(chunk)
-    used += chunk.length + 2
+    if (text.length > room) text = text.slice(0, room).trimEnd()
+    chunks.push(`${header}${text}`)
+    used += separator + header.length + text.length
   }
   return chunks.join('\n\n')
 }

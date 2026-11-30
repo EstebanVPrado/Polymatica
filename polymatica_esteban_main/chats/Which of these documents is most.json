@@ -1,0 +1,42 @@
+{
+  "schema": "daedalus.chat.v1",
+  "file": "Which of these documents is most.json",
+  "selectedModel": "deepseek-flash",
+  "chatMode": "agent",
+  "documentSources": {
+    "internetArchive": true,
+    "internetSearch": true
+  },
+  "messages": [
+    {
+      "id": "u-1795989829385",
+      "role": "user",
+      "content": "Which of these documents is most important to understand advaita?",
+      "timestamp": "Just now",
+      "attachments": [
+        {
+          "id": "vault:file-chats-Find_online_documents_of_the_main_2.json",
+          "kind": "chat",
+          "name": "Find online documents of the main 2",
+          "detail": "Chat",
+          "fileId": "file-chats-Find_online_documents_of_the_main_2.json"
+        }
+      ]
+    },
+    {
+      "id": "a-1795989835133",
+      "role": "assistant",
+      "model": "deepseek-flash",
+      "content": "I can't see which specific files are on that card in this view, so I'll give you the ordering that works regardless of which editions you ended up with.\n\n**Best single entry point:** Shankara's *Upadesa Sahasri* (A Thousand Teachings), or *Vivekachudamani* if it's on your list — both are self-contained, systematic, and written for a student rather than as commentary on another text.\n\n**Best foundation:** the *Mandukya Upanishad* with Gaudapada's *Karika* and Shankara's commentary. The shortest Upanishad, the fullest treatment of the four states (*avasthas*) and the meaning of *Om* — this is the text Advaita's technical vocabulary comes from.\n\n**For the full system:** Shankara's *Brahma Sutra Bhashya* — the definitive statement, but polemical and dense; it assumes you already know the Upanishads.\n\n**A practical rule:** if the list includes an overview or encyclopedia-style piece (a Stanford Encyclopedia entry, a survey chapter), read it first for the vocabulary, then go to *Vivekachudamani* or *Upadesa Sahasri*, then the *Mandukya*, then the *Bhashya*. If it includes Ramana Maharshi's *Who Am I?*, that's the shortest route to the actual inquiry and pairs well with any of the above.\n\nIf you tell me the titles on the card, I'll tell you which one to open first and in what order to take the rest.",
+      "timestamp": "Just now",
+      "usage": {
+        "promptTokens": 1129,
+        "completionTokens": 677,
+        "totalTokens": 1806,
+        "costUsd": 0.0011511
+      },
+      "tokens": 1806,
+      "cost": "$0.0012"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "schema": "daedalus.chat.v1",
+  "file": "Collect new testament passages that support:.json",
+  "selectedModel": "deepseek-flash",
+  "chatMode": "agent",
+  "documentSources": {
+    "internetArchive": true,
+    "scientificPapers": true,
+    "internetSearch": true
+  },
+  "messages": [
+    {
+      "id": "u-1796057401039",
+      "role": "user",
+      "content": "Collect new testament passages that support: \n- Non-dualism: no ontological separation between God and his creation\n- Dualism: ontological separation between God and his creation",
+      "timestamp": "Just now",
+      "attachments": [
+        {
+          "id": "vault:file-files-christianity-KJVnew.pdf",
+          "kind": "file",
+          "name": "KJVnew.pdf",
+          "detail": "PDF",
+          "fileId": "file-files-christianity-KJVnew.pdf"
+        }
+      ]
+    },
+    {
+      "id": "a-1796057444067",
+      "role": "assistant",
+      "model": "deepseek-flash",
+      "content": "The note is ready, with one table for each position and a short third list of verses that can be read either way.\n\nTwo caveats: the supplied text only runs through Matthew 18:31, so the passages usually cited for these views elsewhere in the New Testament — John 10:30, 17:21–23, Acts 17:28, Colossians 1:16–17 — aren't available to quote, and several Matthean verses (6:10, 16:19, 18:18) genuinely straddle both readings rather than settling the question.",
+      "timestamp": "Just now",
+      "createdFileId": "file-notes-New_Testament_Passages_Non-Dualism_and_Dualism__Matthew_1_18_.md",
+      "usage": {
+        "promptTokens": 53490,
+        "completionTokens": 7618,
+        "totalTokens": 61108,
+        "costUsd": 0.0251886
+      },
+      "tokens": 61108,
+      "cost": "$0.03"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "schema": "daedalus.workspace.v1",
+  "activeId": "polymatica-esteban-main",
+  "workspaces": [
+    {
+      "id": "polymatica-esteban-main",
+      "name": "Esteban Inc.",
+      "emoji": "🚀",
+      "initial": "E"
+    }
+  ],
+  "contactEmail": "researcher@example.com",
+  "sidebar": {
+    "moduleOrder": [
+      "favorites",
+      "notes",
+      "chat",
+      "files"
+    ],
+    "favorites": []
+  },
+  "notes": {
+    "favorites": []
+  },
+  "projects": {
+    "active": null,
+    "order": [
+      "projects/metaphysics"
+    ]
+  },
+  "workstation": {
+    "sidebarOpen": true,
+    "sidebarWidth": 331,
+    "splitRatio": 0.5088797814207651,
+    "focused": "main",
+    "main": {
+      "tabs": [],
+      "activeIndex": 0
+    },
+    "split": null,
+    "modulesCollapsed": {
+      "favorites": false,
+      "notes": false,
+      "chat": false,
+      "files": false
+    },
+    "expandedFolders": [
+      "files/christianity"
+    ]
+  }
+}

@@ -1224,29 +1224,31 @@ export function App() {
   });
   const adoptDiskFilesRef = useRef<(incoming: WorkspaceFile[]) => void>(() => {});
   adoptDiskFilesRef.current = (incoming) => {
-    setFiles((prev) => {
-      const merged = mergeDiskFiles(
-        prev,
-        incoming,
-        (fileId) =>
-          (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0)
-      ).filter((file) => !retiredDrafts.current.has(file.id));
-      // An open note is edited in its canvas. A disk snapshot can lag behind the
-      // editor, so it must not replace the blocks the user is typing into.
-      const openIds = new Set([
-        ...layoutRef.current.main.tabs,
-        ...(layoutRef.current.split?.tabs ?? []),
-      ]);
-      const next = merged.map((file) => {
-        if (file.type !== 'note' || !openIds.has(file.id)) return file;
-        const local = prev.find((item) => item.id === file.id);
-        if (!local || local.type !== 'note') return file;
-        if (noteBlocksMatch(local.blocks, file.blocks)) return file;
-        return { ...file, blocks: local.blocks, updatedAt: local.updatedAt };
-      });
-      filesRef.current = next;
-      return next;
+    // Merge against the ref, not inside the state updater: the very next line of
+    // the caller may read filesRef.current (a metadata write, an opened tab), and
+    // a snapshot that only lands on the next render would drop the new entries.
+    const prev = filesRef.current;
+    const merged = mergeDiskFiles(
+      prev,
+      incoming,
+      (fileId) =>
+        (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0)
+    ).filter((file) => !retiredDrafts.current.has(file.id));
+    // An open note is edited in its canvas. A disk snapshot can lag behind the
+    // editor, so it must not replace the blocks the user is typing into.
+    const openIds = new Set([
+      ...layoutRef.current.main.tabs,
+      ...(layoutRef.current.split?.tabs ?? []),
+    ]);
+    const next = merged.map((file) => {
+      if (file.type !== 'note' || !openIds.has(file.id)) return file;
+      const local = prev.find((item) => item.id === file.id);
+      if (!local || local.type !== 'note') return file;
+      if (noteBlocksMatch(local.blocks, file.blocks)) return file;
+      return { ...file, blocks: local.blocks, updatedAt: local.updatedAt };
     });
+    filesRef.current = next;
+    setFiles(next);
   };
   const commitFiles = (updater: (prev: WorkspaceFile[]) => WorkspaceFile[]) => {
     const next = updater(filesRef.current).filter((file) => !retiredDrafts.current.has(file.id));
@@ -2841,11 +2843,14 @@ export function App() {
         created.files.find((file) => file.type === 'workspace')?.textContent
       );
       const prior = projectsUiConfigOf(meta, folders);
+      // `created.folder.folder` is only the parent (`projects`); the project itself
+      // is `projects/<slug>`, which is the key every tab, order, and filter uses.
+      const projectFolder = relativePathOf(created.folder);
       updateProjectsConfig({
-        order: [...prior.order.filter((item) => item !== created.folder.folder), created.folder.folder],
-        active: created.folder.folder,
+        order: [...prior.order.filter((item) => item !== projectFolder), projectFolder],
+        active: projectFolder,
       });
-      return { id: created.folder.id, name: created.name, folder: created.folder.folder };
+      return { id: created.folder.id, name: created.name, folder: projectFolder };
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not create that project');
       return null;
@@ -3983,10 +3988,12 @@ export function App() {
             : projectTabFolder
               ? undefined
               : files.find((f) => f.id === tabId);
-          if (!tabFile && !launcher && !projectTabFolder) return null;
-          const projectTab =
-            projectTabFolder &&
-            userProjects(files).find((project) => project.folder === projectTabFolder);
+          const projectTab = projectTabFolder
+            ? userProjects(files).find((project) => project.folder === projectTabFolder)
+            : undefined;
+          // A file that is gone, and a project that is not in this snapshot yet,
+          // both hide their tab rather than read `.type` off nothing.
+          if (!tabFile && !launcher && !projectTab) return null;
           const isChat = tabFile?.type === 'chat';
           const dragging = tabDrag?.fileId === tabId && tabDrag.fromPane === paneKey;
           const showBefore = markerIndex === index;

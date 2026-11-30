@@ -15,6 +15,7 @@ People like myself who do research. Academics, scientists, engineers, investigat
 ## 2.1 Welcome Screen
 
 - [x] A workspace that was open last time reopens on launch. While it opens, the window shows the plain app wallpaper (§2.4), not the welcome screen, so the welcome screen never flashes before the main screen. The welcome screen appears only when no workspace comes back.
+- [x] The welcome screen is the same glass as the shell (§2.4): the identity panel holds the fresco, the readable panel holds the form, and both sit in the 8px gutter over the app wallpaper. Its fields, buttons, and workspace rows use the control tint, white hairlines, and a white hover; the drag band is the readable panel's first row. The workspace list scrolls inside a fixed-height well, so filtering never moves the form.
 
 ## 2.2 Main Screen
 

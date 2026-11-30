@@ -72,7 +72,7 @@ export const ProjectSwitcher: React.FC<{
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="group flex w-full items-center gap-2 rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1.5 text-left shadow-[0_2px_6px_-1px_rgba(0,0,0,0.07)] hover:border-zinc-300/90 transition-all"
+        className="liquid-glass-control group flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-all hover:bg-white/90"
       >
         {mark}
         <span

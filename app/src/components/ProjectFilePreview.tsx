@@ -69,8 +69,8 @@ export const ProjectFilePreview: React.FC<{
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-6 py-3">
+    <div className="flex h-full min-h-0 flex-col bg-transparent">
+      <div className="liquid-glass-chrome flex items-center justify-between gap-3 px-6 py-3">
         <div className="min-w-0">
           <div className="truncate text-sm font-medium text-zinc-900">{file.name}</div>
           <div className="truncate text-[11px] text-zinc-400" title={file.localPath}>

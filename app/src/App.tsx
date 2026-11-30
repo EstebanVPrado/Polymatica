@@ -128,6 +128,9 @@ const DEFAULT_SIDEBAR_WIDTH = 240;
 const DEFAULT_SPLIT_LEFT_RATIO = 0.52;
 const MIN_SIDEBAR_WIDTH = 200;
 const MAX_SIDEBAR_WIDTH = 440;
+/** §2.4: the shell gutter on each side of the glass panels, and the gap between them. */
+const SHELL_GUTTER = 8;
+const SHELL_GAP = 8;
 type PaneKey = 'main' | 'split';
 
 interface EditorPane {
@@ -1395,7 +1398,7 @@ export function App() {
     const handleMouseMove = (e: MouseEvent) => {
       const clamped = Math.min(
         MAX_SIDEBAR_WIDTH,
-        Math.max(MIN_SIDEBAR_WIDTH, e.clientX)
+        Math.max(MIN_SIDEBAR_WIDTH, e.clientX - SHELL_GUTTER)
       );
       setSidebarWidth(clamped);
     };
@@ -1419,9 +1422,10 @@ export function App() {
     if (!isResizingSplit) return;
 
     const handleMouseMove = (e: MouseEvent) => {
-      const sidebar = sidebarOpen ? sidebarWidth : 0;
-      const workspace = window.innerWidth - sidebar;
-      const relativeX = e.clientX - sidebar;
+      // The canvas pane starts after the gutter, the sidebar, and the gap.
+      const mainStart = sidebarOpen ? SHELL_GUTTER + sidebarWidth + SHELL_GAP : SHELL_GUTTER;
+      const workspace = window.innerWidth - mainStart - SHELL_GUTTER;
+      const relativeX = e.clientX - mainStart;
       const ratio = Math.min(0.72, Math.max(0.28, relativeX / workspace));
       setSplitLeftRatio(ratio);
     };
@@ -3906,7 +3910,7 @@ export function App() {
     const side = layout.split ? (paneKey === 'split' ? 'right pane' : 'left pane') : '';
 
     return (
-      <div className="flex shrink-0 items-center gap-0.5 border-r border-zinc-200/80 px-2">
+      <div className="flex shrink-0 items-center gap-0.5 border-r border-white/40 px-2">
         <button
           onClick={() => {
             if (canGoBack) selectPaneTab(paneKey, pane.tabs[index - 1]);
@@ -3915,7 +3919,7 @@ export function App() {
           aria-label={side ? `Previous tab in ${side}` : 'Previous Tab'}
           className={`app-no-drag p-1 rounded-md transition ${
             canGoBack
-              ? 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 cursor-pointer'
+              ? 'text-zinc-600 hover:bg-white/60 hover:text-zinc-900 cursor-pointer'
               : 'text-zinc-300 cursor-default'
           }`}
           title="Previous Tab"
@@ -3930,7 +3934,7 @@ export function App() {
           aria-label={side ? `Next tab in ${side}` : 'Next Tab'}
           className={`app-no-drag p-1 rounded-md transition ${
             canGoForward
-              ? 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 cursor-pointer'
+              ? 'text-zinc-600 hover:bg-white/60 hover:text-zinc-900 cursor-pointer'
               : 'text-zinc-300 cursor-default'
           }`}
           title="Next Tab"
@@ -3966,7 +3970,7 @@ export function App() {
         }
         data-tab-strip={paneKey}
         data-tab-count={pane.tabs.length}
-        className={`app-no-drag flex h-full min-w-0 flex-1 items-stretch overflow-x-auto no-scrollbar ${
+        className={`flex h-full min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto px-1 no-scrollbar ${
           receiving ? 'bg-indigo-50/90' : ''
         }`}
       >
@@ -4006,7 +4010,7 @@ export function App() {
                   handleCloseTab(paneKey, tabId, e);
                 }
               }}
-              className={`app-no-drag group relative inline-flex items-center justify-between gap-2.5 px-3.5 h-full text-xs transition-colors border-r border-zinc-200/80 shrink-0 min-w-[120px] max-w-[210px] ${
+              className={`app-no-drag group relative my-0.5 inline-flex h-8 shrink-0 min-w-[120px] max-w-[210px] items-center justify-between gap-2.5 rounded-lg px-3 text-xs transition-colors ${
                 tabCanDrag ? 'cursor-grab' : 'cursor-pointer'
               } ${dragging ? 'opacity-40' : ''} ${
                 showBefore
@@ -4016,10 +4020,10 @@ export function App() {
                     : ''
               } ${
                 active && isFocused
-                  ? 'bg-white text-zinc-900 font-medium'
+                  ? 'bg-white/80 text-zinc-900 font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(24,24,27,0.08)]'
                   : active
-                    ? 'bg-zinc-50 text-zinc-700 font-medium'
-                    : 'bg-transparent text-zinc-500 hover:bg-zinc-200/50 hover:text-zinc-800'
+                    ? 'bg-white/60 text-zinc-700 font-medium'
+                    : 'text-zinc-600 hover:bg-white/50 hover:text-zinc-900'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -4053,7 +4057,7 @@ export function App() {
                   data-tab-close
                   draggable={false}
                   onClick={(e) => handleCloseTab(paneKey, tabId, e)}
-                  className={`p-0.5 rounded hover:bg-zinc-200/80 hover:text-rose-600 transition cursor-pointer shrink-0 ${
+                  className={`p-0.5 rounded hover:bg-white/70 hover:text-rose-600 transition cursor-pointer shrink-0 ${
                     active
                       ? 'opacity-60 group-hover:opacity-100'
                       : 'opacity-0 group-hover:opacity-100'
@@ -4074,7 +4078,7 @@ export function App() {
               return next;
             })
           }
-          className="app-no-drag px-2.5 h-full flex items-center justify-center hover:bg-zinc-200/60 text-zinc-500 hover:text-zinc-800 cursor-pointer shrink-0 transition"
+          className="app-no-drag m-0.5 flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-white/60 hover:text-zinc-800 cursor-pointer shrink-0"
           title="New Tab (⌘T)"
           aria-label="New Tab"
         >
@@ -4199,7 +4203,7 @@ export function App() {
           data-tab-drop-zone="main"
           style={splitOpen ? { width: `${splitLeftRatio * 100}%` } : undefined}
           className={`flex h-full min-h-0 min-w-0 flex-col ${
-            splitOpen ? 'border-r border-zinc-200/80' : 'flex-1'
+            splitOpen ? 'border-r border-white/45' : 'flex-1'
           } ${mainDrop ? 'bg-indigo-50/50 ring-2 ring-inset ring-indigo-400/80' : ''}`}
           onMouseDown={() =>
             setLayout((prev) => (prev.focused === 'main' ? prev : { ...prev, focused: 'main' }))
@@ -4210,7 +4214,7 @@ export function App() {
         {splitOpen && (
           <div
             onMouseDown={() => setIsResizingSplit(true)}
-            className="w-1 shrink-0 cursor-col-resize bg-zinc-100 hover:bg-indigo-400/60 transition-colors"
+            className="w-1 shrink-0 cursor-col-resize bg-white/50 hover:bg-indigo-400/60 transition-colors"
             title="Drag to resize split"
           />
         )}
@@ -4248,8 +4252,9 @@ export function App() {
   // welcome screen does not flash before the workspace that replaces it.
   if (gate === 'loading') {
     return (
-      <div className="relative h-screen w-screen bg-white">
-        <div className="app-drag-region absolute inset-x-0 top-0 h-10" />
+      <div className="relative h-screen w-screen overflow-hidden bg-transparent">
+        <div aria-hidden className="app-wallpaper" />
+        <div className="app-drag-region absolute inset-x-0 top-0 z-10 h-10" />
       </div>
     );
   }
@@ -4312,231 +4317,198 @@ export function App() {
   const projectsUi = projectsUiConfigOf(workspaceMeta, taggedProjects.map((project) => project.folder));
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-white text-zinc-900 overflow-hidden select-none">
-      {/* Notion-style macOS Upper Bar with integrated Tabs */}
-      <header className="app-drag-region relative z-40 h-10 shrink-0 bg-zinc-100/90 flex items-stretch">
-        {/* Left Sidebar Header Section: Traffic Lights + Sidebar Toggle + Quick New Note / Chat */}
-        <div
-          style={
-            sidebarOpen
-              ? { width: sidebarWidth }
-              : undefined
-          }
-          className={`relative flex items-center justify-between px-3 shrink-0 border-r border-zinc-200/80 ${
-            isResizingSidebar ? '' : 'transition-colors'
-          } ${
-            sidebarOpen
-              ? 'bg-zinc-100/70'
-              : 'border-b border-zinc-200'
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            {typeof window !== 'undefined' &&
-            ((window as unknown as { electronAPI?: { isElectron?: boolean } }).electronAPI
-              ?.isElectron ||
-              navigator.userAgent.includes('Electron')) ? (
-              /* Native macOS traffic lights occupy this inset area */
-              <div className="w-14 shrink-0" />
-            ) : (
-              <div className="flex items-center gap-2 mr-1">
-                <span className="w-3 h-3 rounded-full bg-[#FF5F56] border border-[#E0443E] inline-block" />
-                <span className="w-3 h-3 rounded-full bg-[#FFBD2E] border border-[#DEA123] inline-block" />
-                <span className="w-3 h-3 rounded-full bg-[#27C93F] border border-[#1AAB29] inline-block" />
-              </div>
-            )}
-
-            <button
-              onClick={() => setSidebarOpen((v) => !v)}
-              className={`app-no-drag p-1 rounded-md text-xs transition cursor-pointer ${
-                sidebarOpen
-                  ? 'text-zinc-700 hover:bg-zinc-200/70'
-                  : 'text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800'
-              }`}
-              title="Toggle Sidebar"
-            >
-              <PanelLeft className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex items-center gap-0.5 ml-2">
-            <button
-              type="button"
-              onClick={() => handleCreateFile('note')}
-              onMouseEnter={(e) => {
-                const el = e.currentTarget;
-                let dragAncestor = false;
-                let node: HTMLElement | null = el.parentElement;
-                while (node) {
-                  if (getComputedStyle(node).getPropertyValue('-webkit-app-region') === 'drag') {
-                    dragAncestor = true;
-                    break;
-                  }
-                  node = node.parentElement;
-                }
-                // #region agent log
-                fetch('http://127.0.0.1:7261/ingest/9daa6d63-9495-4d97-b812-0fe2753b6d28',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'182c9d'},body:JSON.stringify({sessionId:'182c9d',runId:'pre-fix',hypothesisId:'A',location:'App.tsx:new-note-hover',message:'header note button hover',data:{title:el.title,region:getComputedStyle(el).getPropertyValue('-webkit-app-region'),dragAncestor,w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height},timestamp:Date.now()})}).catch(()=>{});
-                // #endregion
-                const tip = el.querySelector('[data-shortcut-tip]');
-                // #region agent log
-                fetch('http://127.0.0.1:7261/ingest/9daa6d63-9495-4d97-b812-0fe2753b6d28',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'182c9d'},body:JSON.stringify({sessionId:'182c9d',runId:'post-fix',hypothesisId:'A',location:'App.tsx:new-note-tip',message:'custom note tooltip',data:{present:Boolean(tip),opacity:tip?getComputedStyle(tip).opacity:null,text:tip?.textContent??null},timestamp:Date.now()})}).catch(()=>{});
-                // #endregion
-              }}
-              className="group/tip app-no-drag relative p-1 rounded-md text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800 transition cursor-pointer"
-              aria-label="New Note (⌘N)"
-            >
-              <SquarePen className="w-3.5 h-3.5" />
-              <ShortcutTip label="New Note (⌘N)" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleCreateFile('chat')}
-              onMouseEnter={(e) => {
-                const el = e.currentTarget;
-                let dragAncestor = false;
-                let node: HTMLElement | null = el.parentElement;
-                while (node) {
-                  if (getComputedStyle(node).getPropertyValue('-webkit-app-region') === 'drag') {
-                    dragAncestor = true;
-                    break;
-                  }
-                  node = node.parentElement;
-                }
-                // #region agent log
-                fetch('http://127.0.0.1:7261/ingest/9daa6d63-9495-4d97-b812-0fe2753b6d28',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'182c9d'},body:JSON.stringify({sessionId:'182c9d',runId:'pre-fix',hypothesisId:'B',location:'App.tsx:new-chat-hover',message:'header chat button hover',data:{title:el.title,region:getComputedStyle(el).getPropertyValue('-webkit-app-region'),dragAncestor,w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height},timestamp:Date.now()})}).catch(()=>{});
-                // #endregion
-                const tip = el.querySelector('[data-shortcut-tip]');
-                // #region agent log
-                fetch('http://127.0.0.1:7261/ingest/9daa6d63-9495-4d97-b812-0fe2753b6d28',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'182c9d'},body:JSON.stringify({sessionId:'182c9d',runId:'post-fix',hypothesisId:'B',location:'App.tsx:new-chat-tip',message:'custom chat tooltip',data:{present:Boolean(tip),opacity:tip?getComputedStyle(tip).opacity:null,text:tip?.textContent??null},timestamp:Date.now()})}).catch(()=>{});
-                // #endregion
-              }}
-              className="group/tip app-no-drag relative p-1 rounded-md text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800 transition cursor-pointer"
-              aria-label="New Chat (⌘⇧N)"
-            >
-              <MessageSquarePlus className="w-3.5 h-3.5" />
-              <ShortcutTip label="New Chat (⌘⇧N)" />
-            </button>
-          </div>
-
-          {sidebarOpen && (
-            <div
-              onMouseDown={handleStartResizeSidebar}
-              onDoubleClick={handleResetSidebarWidth}
-              title="Drag to resize sidebar (double-click to reset)"
-              className="app-no-drag group/resizer absolute top-0 -right-1 bottom-0 w-2 cursor-col-resize z-30 flex justify-center"
-            >
-              <div
-                className={`w-[2px] h-full transition-colors ${
-                  isResizingSidebar
-                    ? 'bg-indigo-500'
-                    : 'bg-transparent group-hover/resizer:bg-indigo-400/70'
-                }`}
-              />
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-transparent text-zinc-900 select-none">
+      {/* The desk behind the glass (§2.4). */}
+      <div aria-hidden data-app-wallpaper className="app-wallpaper" />
+      {/* Window controls float at the top-left on the side bar panel's own glass
+          (§2.4). With the side bar closed they sit over the canvas tab band,
+          which reserves their space at its left. */}
+      <header
+        style={sidebarOpen ? { width: sidebarWidth } : undefined}
+        className="app-drag-region absolute left-2 top-2 z-50 flex h-10 shrink-0 items-center justify-between rounded-2xl px-3"
+      >
+        <div className="flex items-center gap-2.5">
+          {typeof window !== 'undefined' &&
+          ((window as unknown as { electronAPI?: { isElectron?: boolean } }).electronAPI
+            ?.isElectron ||
+            navigator.userAgent.includes('Electron')) ? (
+            /* Native macOS traffic lights occupy this inset area */
+            <div className="w-14 shrink-0" />
+          ) : (
+            /* §2.4: the lights sit 14px from the panel's left edge, the same as
+               their 14px top padding, so the first row reads symmetrical. */
+            <div className="flex items-center gap-2 ml-0.5 mr-1">
+              <span className="w-3 h-3 rounded-full bg-[#FF5F56] border border-[#E0443E] inline-block" />
+              <span className="w-3 h-3 rounded-full bg-[#FFBD2E] border border-[#DEA123] inline-block" />
+              <span className="w-3 h-3 rounded-full bg-[#27C93F] border border-[#1AAB29] inline-block" />
             </div>
           )}
+
+          <button
+            onClick={() => setSidebarOpen((v) => !v)}
+            className={`app-no-drag p-1 rounded-md text-xs transition cursor-pointer ${
+              sidebarOpen
+                ? 'text-zinc-700 hover:bg-white/60'
+                : 'text-zinc-500 hover:bg-white/60 hover:text-zinc-800'
+            }`}
+            title="Toggle Sidebar"
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Tab row. Split groups share this row so each pane's tabs sit where the single tab bar sits. */}
-        <div
-          className="flex min-w-0 flex-1 items-stretch border-b border-zinc-200"
-          onDoubleClick={handleTabBarDoubleClick}
-        >
-          {layout.split ? (
-            <>
-              <div
-                style={{ width: `${splitLeftRatio * 100}%` }}
-                className="flex min-w-0 items-stretch border-r border-zinc-200/80"
-              >
-                {renderHistoryNav('main')}
-                {renderTabStrip('main')}
-              </div>
-              <div
-                data-no-window-zoom
-                onMouseDown={() => setIsResizingSplit(true)}
-                className="w-1 shrink-0 cursor-col-resize bg-zinc-100 hover:bg-indigo-400/60 transition-colors"
-                title="Drag to resize split"
-              />
-              <div className="flex min-w-0 flex-1 items-stretch">
-                {renderHistoryNav('split')}
-                {renderTabStrip('split')}
-              </div>
-            </>
-          ) : (
-            <>
-              {renderHistoryNav('main')}
-              {renderTabStrip('main')}
-              <div className="app-no-drag flex shrink-0 items-center bg-zinc-100/90 px-1.5">
-                <button
-                  type="button"
-                  onClick={() => setLayout((prev) => splitEditorLayout(prev))}
-                  aria-label="Split Editor Right"
-                  title="Split Editor Right (⌘\)"
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-800"
-                >
-                  <Columns2 className="h-4 w-4" />
-                </button>
-              </div>
-            </>
-          )}
+        <div className="flex items-center gap-0.5 ml-2">
+          <button
+            type="button"
+            onClick={() => handleCreateFile('note')}
+            className="group/tip app-no-drag relative p-1 rounded-md text-zinc-500 hover:bg-white/60 hover:text-zinc-800 transition cursor-pointer"
+            aria-label="New Note (⌘N)"
+          >
+            <SquarePen className="w-3.5 h-3.5" />
+            <ShortcutTip label="New Note (⌘N)" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCreateFile('chat')}
+            className="group/tip app-no-drag relative p-1 rounded-md text-zinc-500 hover:bg-white/60 hover:text-zinc-800 transition cursor-pointer"
+            aria-label="New Chat (⌘⇧N)"
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5" />
+            <ShortcutTip label="New Chat (⌘⇧N)" />
+          </button>
         </div>
+
+        {sidebarOpen && (
+          <div
+            onMouseDown={handleStartResizeSidebar}
+            onDoubleClick={handleResetSidebarWidth}
+            title="Drag to resize sidebar (double-click to reset)"
+            className="app-no-drag group/resizer absolute top-0 -right-1 bottom-0 w-2 cursor-col-resize z-30 flex justify-center"
+          >
+            <div
+              className={`w-[2px] h-full transition-colors ${
+                isResizingSidebar
+                  ? 'bg-indigo-500'
+                  : 'bg-transparent group-hover/resizer:bg-indigo-400/70'
+              }`}
+            />
+          </div>
+        )}
       </header>
 
       {/* Main Workspace Area: Unified Sidebar + Editor/Chat Body */}
-      <div className="flex-1 flex min-h-0">
+      <div className="relative flex min-h-0 flex-1 gap-2 px-2 pb-2 pt-2">
         {sidebarOpen && (
-          <FileSidebar
-            isSettingsOpen={settingsOpen}
-            onOpenSettings={handleOpenSettings}
-            width={sidebarWidth}
-            isResizing={isResizingSidebar}
-            onResizeStart={handleStartResizeSidebar}
-            onResizeReset={handleResetSidebarWidth}
-            workspaceName={activeWorkspace.name}
-            workspacePath={
-              projects.find((project) => project.root === projectRoot)?.displayPath ?? projectRoot
-            }
-            activeProject={projectsUi.active}
-            projectsOrder={projectsUi.order}
-            onSelectProject={(folder) => updateProjectsConfig({ active: folder })}
-            onReorderProjects={(order) => updateProjectsConfig({ order })}
-            onOpenProjectTab={handleOpenProjectTab}
-            files={files}
-            activeFileId={activeTabId}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            onOpenFile={handleOpenFile}
-            onCreateFile={handleCreateFile}
-            onCreateProject={handleCreateProject}
-            onTagFile={handleTagFile}
-            onCreateFolder={handleCreateFolder}
-            onCreatePlainFile={handleCreatePlainFile}
-            onImport={handleImport}
-            onOpenApiKeyModal={handleOpenSettings}
-            onRenameFile={handleUpdateTitle}
-            onDuplicateFile={handleDuplicateFile}
-            onDeleteFile={handleDeleteFile}
-            onUpdateFileText={handleUpdatePlainFile}
-            onCommitMetadata={commitWorkspaceMetadata}
-            onUpdateSidebar={updateSidebarConfig}
-            onLogout={handleLogout}
-            favorites={sidebarFavoritePaths(workspaceMeta)}
-            notesExpanded={workspaceMeta.notes?.expanded ?? []}
-            onToggleFavorite={handleToggleFavorite}
-            onToggleNoteExpanded={handleToggleNoteExpanded}
-            onNestNote={handleNestNote}
-            onNoteReorder={handleNoteReorder}
-            onCreateChildNote={handleCreateChildNote}
-            onCopyNotePath={handleCopyNotePath}
-            onOpenNoteInSplit={handleOpenNoteInSplit}
-            modulesCollapsed={modulesCollapsed}
-            onModulesCollapsedChange={setModulesCollapsed}
-            expandedFolders={expandedFolders}
-            onExpandedFoldersChange={setExpandedFolders}
-          />
+          <div
+            className="flex min-h-0 shrink-0 flex-col"
+            style={{ width: sidebarWidth }}
+          >
+            <FileSidebar
+              contentTopInset={46}
+              isSettingsOpen={settingsOpen}
+              onOpenSettings={handleOpenSettings}
+              width={sidebarWidth}
+              isResizing={isResizingSidebar}
+              onResizeStart={handleStartResizeSidebar}
+              onResizeReset={handleResetSidebarWidth}
+              workspaceName={activeWorkspace.name}
+              workspacePath={
+                projects.find((project) => project.root === projectRoot)?.displayPath ?? projectRoot
+              }
+              activeProject={projectsUi.active}
+              projectsOrder={projectsUi.order}
+              onSelectProject={(folder) => updateProjectsConfig({ active: folder })}
+              onReorderProjects={(order) => updateProjectsConfig({ order })}
+              onOpenProjectTab={handleOpenProjectTab}
+              files={files}
+              activeFileId={activeTabId}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onOpenFile={handleOpenFile}
+              onCreateFile={handleCreateFile}
+              onCreateProject={handleCreateProject}
+              onTagFile={handleTagFile}
+              onCreateFolder={handleCreateFolder}
+              onCreatePlainFile={handleCreatePlainFile}
+              onImport={handleImport}
+              onOpenApiKeyModal={handleOpenSettings}
+              onRenameFile={handleUpdateTitle}
+              onDuplicateFile={handleDuplicateFile}
+              onDeleteFile={handleDeleteFile}
+              onUpdateFileText={handleUpdatePlainFile}
+              onCommitMetadata={commitWorkspaceMetadata}
+              onUpdateSidebar={updateSidebarConfig}
+              onLogout={handleLogout}
+              favorites={sidebarFavoritePaths(workspaceMeta)}
+              notesExpanded={workspaceMeta.notes?.expanded ?? []}
+              onToggleFavorite={handleToggleFavorite}
+              onToggleNoteExpanded={handleToggleNoteExpanded}
+              onNestNote={handleNestNote}
+              onNoteReorder={handleNoteReorder}
+              onCreateChildNote={handleCreateChildNote}
+              onCopyNotePath={handleCopyNotePath}
+              onOpenNoteInSplit={handleOpenNoteInSplit}
+              modulesCollapsed={modulesCollapsed}
+              onModulesCollapsedChange={setModulesCollapsed}
+              expandedFolders={expandedFolders}
+              onExpandedFoldersChange={setExpandedFolders}
+            />
+          </div>
         )}
 
-        {/* Main Content Pane */}
-        <div className="flex-1 flex flex-col min-w-0">
-          <div className="flex-1 min-h-0 flex flex-col">{renderMainWorkspace()}</div>
+        {/* Main Content Pane. Its first row is the tab bar, inside the glass. */}
+        <div className="liquid-glass-panel liquid-glass-panel--readable flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
+          <div
+            className={`liquid-glass-chrome flex h-10 shrink-0 items-stretch overflow-hidden ${
+              sidebarOpen ? '' : 'pl-44'
+            }`}
+            onDoubleClick={handleTabBarDoubleClick}
+          >
+            {/* §2.4: with the side bar closed, the window controls float over this
+                band's left reserve. The reserve is not a drag region and the
+                draggable band starts after it, so a click on the sidebar toggle
+                toggles the side bar instead of being swallowed as a window drag. */}
+            <div className="app-drag-region flex min-w-0 flex-1 items-stretch">
+              {layout.split ? (
+                <>
+                  <div
+                    style={{ width: `${splitLeftRatio * 100}%` }}
+                    className="flex min-w-0 items-stretch border-r border-white/45"
+                  >
+                    {renderHistoryNav('main')}
+                    {renderTabStrip('main')}
+                  </div>
+                  <div
+                    data-no-window-zoom
+                    onMouseDown={() => setIsResizingSplit(true)}
+                    className="app-no-drag w-1 shrink-0 cursor-col-resize bg-white/40 hover:bg-indigo-400/60 transition-colors"
+                    title="Drag to resize split"
+                  />
+                  <div className="flex min-w-0 flex-1 items-stretch">
+                    {renderHistoryNav('split')}
+                    {renderTabStrip('split')}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {renderHistoryNav('main')}
+                  {renderTabStrip('main')}
+                  <div className="app-no-drag flex shrink-0 items-center px-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setLayout((prev) => splitEditorLayout(prev))}
+                      aria-label="Split Editor Right"
+                      title="Split Editor Right (⌘\)"
+                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition hover:bg-white/60 hover:text-zinc-800"
+                    >
+                      <Columns2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col">{renderMainWorkspace()}</div>
         </div>
       </div>
 

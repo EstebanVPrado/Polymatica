@@ -163,9 +163,9 @@ export const DocumentResultsCard: React.FC<{
   return (
     <div
       data-document-card="true"
-      className="mx-auto w-full max-w-md overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50"
+      className="mx-auto w-full max-w-md overflow-hidden liquid-glass-control rounded-xl"
     >
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-white px-3 py-2">
+      <div className="flex items-center justify-between gap-3 border-b border-white/60 px-3 py-2">
         <span className="text-xs font-medium text-zinc-700">
           {count} {count === 1 ? 'PDF' : 'PDFs'} found online
         </span>
@@ -174,7 +174,7 @@ export const DocumentResultsCard: React.FC<{
             type="button"
             disabled={busy}
             onClick={openDownloadAll}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:cursor-default disabled:opacity-60"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-white/70 hover:text-zinc-900 disabled:cursor-default disabled:opacity-60"
           >
             {busy ? (
               <Loader2 className="h-3 w-3 animate-spin text-indigo-600" />
@@ -187,20 +187,20 @@ export const DocumentResultsCard: React.FC<{
           <span className="shrink-0 text-[11px] text-zinc-400">Opens in your browser</span>
         )}
       </div>
-      <ul className="divide-y divide-zinc-200">
+      <ul className="divide-y divide-white/50">
         {documents.map((doc) => {
           const state = status[doc.url];
           return (
             <li key={doc.id} className="list-none">
-              <div className="group/row flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-zinc-100">
+              <div className="group/row flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-white/70">
                 <a
                   href={doc.url}
                   target="_blank"
                   rel="noreferrer"
                   title={doc.url}
-                  className="flex min-w-0 flex-1 items-start gap-3 rounded no-underline focus-visible:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
+                  className="flex min-w-0 flex-1 items-start gap-3 rounded no-underline focus-visible:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/70 bg-white/80">
                     <FileText className="h-4 w-4 text-indigo-600" />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -245,7 +245,7 @@ export const DocumentResultsCard: React.FC<{
         aria-live="polite"
         className={
           summary
-            ? 'border-t border-zinc-200 bg-white px-3 py-1.5 text-[11px] text-zinc-500'
+            ? 'border-t border-white/60 px-3 py-1.5 text-[11px] text-zinc-500'
             : 'sr-only'
         }
       >

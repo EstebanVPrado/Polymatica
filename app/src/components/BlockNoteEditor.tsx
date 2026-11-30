@@ -3114,14 +3114,20 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const breadcrumbCurrentTitle =
     typedTitle && !isGeneratedNoteTitle(typedTitle) ? typedTitle : noteDisplayTitle(file);
 
+  // §2.4: the note is the one tab that keeps an opaque white sheet. BlockNote
+  // paints its own white body, so a translucent page around it would step
+  // between the title and the text. An embedded subpage keeps the parent's
+  // sheet instead of stacking a second one.
   return (
     <div
       ref={editorRootRef}
       data-note-editor="true"
-      className="relative flex flex-col h-full bg-white text-zinc-900 select-text"
+      className={`relative flex h-full flex-col text-zinc-900 select-text ${
+        embedded ? 'bg-transparent' : 'bg-white'
+      }`}
     >
       {!embedded && (
-        <div className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b border-transparent px-3 py-1.5">
+        <div className="liquid-glass-chrome relative z-20 flex shrink-0 items-center justify-between gap-3 px-3 py-1.5">
           <nav
             aria-label="Breadcrumb"
             className="flex min-w-0 flex-1 items-center text-sm leading-5 text-zinc-700"
@@ -3176,7 +3182,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       {/* Editor Body */}
       <div
         data-note-scroll="true"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-transparent"
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes(CHAT_DROP_MIME)) event.preventDefault();
         }}

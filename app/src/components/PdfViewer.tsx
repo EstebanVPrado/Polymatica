@@ -989,8 +989,8 @@ export function PdfViewer({
   const pageCount = pdf?.numPages ?? 0;
 
   return (
-    <div ref={rootRef} className="pdf-viewer flex h-full min-h-0 flex-col bg-white select-text">
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-6 py-3">
+    <div ref={rootRef} className="pdf-viewer flex h-full min-h-0 flex-col bg-transparent select-text">
+      <div className="liquid-glass-chrome flex items-center justify-between gap-3 px-6 py-3">
         <div className="truncate text-sm font-medium text-zinc-900">{file.name}</div>
         <div className="flex shrink-0 items-center gap-1.5">
           {onToggleFavorite ? (
@@ -1000,13 +1000,13 @@ export function PdfViewer({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-1.5">
+      <div className="liquid-glass-chrome flex items-center gap-2 px-3 py-1.5">
         <button
           type="button"
           aria-label="Previous page"
           disabled={currentPage <= 1}
           onClick={() => scrollToPage(currentPage - 1)}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-white/60 disabled:opacity-30 cursor-pointer disabled:cursor-default"
         >
           <ChevronUp className="h-4 w-4" />
         </button>
@@ -1018,26 +1018,26 @@ export function PdfViewer({
           aria-label="Next page"
           disabled={pageCount === 0 || currentPage >= pageCount}
           onClick={() => scrollToPage(currentPage + 1)}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-white/60 disabled:opacity-30 cursor-pointer disabled:cursor-default"
         >
           <ChevronDown className="h-4 w-4" />
         </button>
 
-        <div className="mx-1 h-4 w-px bg-zinc-200" />
+        <div className="mx-1 h-4 w-px bg-white/60" />
 
         <button
           type="button"
           aria-label="Zoom out"
           disabled={zoom <= MIN_ZOOM}
           onClick={() => setZoom((value) => Math.max(MIN_ZOOM, Math.round((value - 0.25) * 100) / 100))}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-white/60 disabled:opacity-30 cursor-pointer disabled:cursor-default"
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
           onClick={() => setZoom(1)}
-          className="min-w-[3.25rem] rounded-md px-1.5 py-1 text-center text-[12px] tabular-nums text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+          className="min-w-[3.25rem] rounded-md px-1.5 py-1 text-center text-[12px] tabular-nums text-zinc-600 hover:bg-white/60 cursor-pointer"
           title="Fit width"
         >
           {Math.round(zoom * 100)}%
@@ -1047,13 +1047,13 @@ export function PdfViewer({
           aria-label="Zoom in"
           disabled={zoom >= MAX_ZOOM}
           onClick={() => setZoom((value) => Math.min(MAX_ZOOM, Math.round((value + 0.25) * 100) / 100))}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 hover:bg-white/60 disabled:opacity-30 cursor-pointer disabled:cursor-default"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      <div ref={setScrollerEl} className="relative min-h-0 flex-1 overflow-auto bg-zinc-100">
+      <div ref={setScrollerEl} className="relative min-h-0 flex-1 overflow-auto bg-zinc-100/75">
         {error && <p className="px-6 py-8 text-sm text-zinc-500">{error}</p>}
         {!error && !pdf && <p className="px-6 py-8 text-sm text-zinc-400">Opening PDF…</p>}
         {pdf && pageLayout && pageLayout.boxes.length === pdf.numPages && (

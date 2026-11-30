@@ -377,6 +377,8 @@ interface FileSidebarProps {
   isSettingsOpen?: boolean;
   onOpenSettings?: () => void;
   width?: number;
+  /** §2.4: space kept clear at the panel top for the floating window controls. */
+  contentTopInset?: number;
   isResizing?: boolean;
   onResizeStart?: (e: React.MouseEvent) => void;
   onResizeReset?: () => void;
@@ -503,8 +505,8 @@ const MENU_ITEM_CLASS =
 function rowIconButtonClass(active: boolean): string {
   return `w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
     active
-      ? 'opacity-100 bg-zinc-300/80 text-zinc-900'
-      : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
+      ? 'opacity-100 bg-white/85 text-zinc-900'
+      : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
   }`;
 }
 
@@ -905,8 +907,8 @@ export const UserNameDropdown: React.FC<{
         aria-haspopup="menu"
         className={`w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg transition cursor-pointer ${
           open
-            ? 'bg-zinc-200/90 text-zinc-900'
-            : 'hover:bg-zinc-200/70 text-zinc-700'
+            ? 'bg-white/75 text-zinc-900'
+            : 'hover:bg-white/60 text-zinc-700'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -1259,6 +1261,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   isSettingsOpen = false,
   onOpenSettings,
   width = 240,
+  contentTopInset = 0,
   isResizing = false,
   onResizeStart,
   onResizeReset,
@@ -1907,8 +1910,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             isFolder ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
           } ${draggingItemId === entry.id ? 'opacity-40' : ''} ${
             isMenuOpen
-              ? 'bg-zinc-200/80 text-zinc-900'
-              : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
+              ? 'bg-white/75 text-zinc-900'
+              : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -1978,8 +1981,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             }}
             className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
               isMenuOpen
-                ? 'opacity-100 bg-zinc-300/80 text-zinc-900'
-                : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
+                ? 'opacity-100 bg-white/85 text-zinc-900'
+                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
             }`}
             title="More actions"
           >
@@ -2045,7 +2048,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         </div>
 
         {isFolder && isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-200/80">
+          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
             {children.length > 0 ? (
               children.map((child) => renderProjectEntry(child))
             ) : (
@@ -2101,8 +2104,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           draggingItemId === file.id ? 'opacity-40' : ''
         } ${
           isActive || isMenuOpen
-            ? 'bg-zinc-200/80 text-zinc-900 font-medium'
-            : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
+            ? 'bg-white/75 text-zinc-900 font-medium'
+            : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
         }`}
       >
         {renameKey === `fs:${file.id}` ? (
@@ -2151,8 +2154,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           }}
           className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
             isMenuOpen
-              ? 'opacity-100 bg-zinc-300/80 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
+              ? 'opacity-100 bg-white/85 text-zinc-900'
+              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
           }`}
           title="More actions"
         >
@@ -2239,8 +2242,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           draggingItemId === file.id ? 'opacity-40' : ''
         } ${
           isActive || isMenuOpen
-            ? 'bg-zinc-200/80 text-zinc-900 font-medium'
-            : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
+            ? 'bg-white/75 text-zinc-900 font-medium'
+            : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
         }`}
       >
         {renaming ? (
@@ -2292,8 +2295,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           }}
           className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
             isMenuOpen
-              ? 'opacity-100 bg-zinc-300/80 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
+              ? 'opacity-100 bg-white/85 text-zinc-900'
+              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
           }`}
           title="More actions"
         >
@@ -2350,8 +2353,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           draggingItemId === file.id ? 'opacity-40' : ''
         } ${
           isActive || isMenuOpen
-            ? 'bg-zinc-200/80 text-zinc-900 font-medium'
-            : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
+            ? 'bg-white/75 text-zinc-900 font-medium'
+            : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
         }`}
       >
         <button
@@ -2403,8 +2406,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           }}
           className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
             isMenuOpen
-              ? 'opacity-100 bg-zinc-300/80 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
+              ? 'opacity-100 bg-white/85 text-zinc-900'
+              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
           }`}
         >
           <MoreVertical className="w-3 h-3" />
@@ -2445,8 +2448,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           }}
           className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition cursor-pointer ${
             isMenuOpen
-              ? 'bg-zinc-200/80 text-zinc-900'
-              : 'text-zinc-700 hover:bg-zinc-200/60 hover:text-zinc-900'
+              ? 'bg-white/75 text-zinc-900'
+              : 'text-zinc-700 hover:bg-white/55 hover:text-zinc-900'
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -2480,8 +2483,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             }}
             className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
               isMenuOpen
-                ? 'opacity-100 bg-zinc-300/80 text-zinc-900'
-                : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
+                ? 'opacity-100 bg-white/85 text-zinc-900'
+                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
             }`}
             title="More actions"
           >
@@ -2524,7 +2527,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         </div>
 
         {isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-200/80">
+          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
             {options?.nested}
             {folderFiles.length > 0
               ? folderFiles.map((file) => renderFileSystemFileRow(file))
@@ -2565,8 +2568,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           draggingItemId === file.id ? 'opacity-40' : ''
         } ${
           isActive || isMenuOpen
-            ? 'bg-zinc-200/80 text-zinc-900 font-medium'
-            : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
+            ? 'bg-white/75 text-zinc-900 font-medium'
+            : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
         }`}
       >
         {renaming ? (
@@ -2616,8 +2619,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           }}
           className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
             isMenuOpen
-              ? 'opacity-100 bg-zinc-300/80 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-zinc-300/50 hover:bg-zinc-300/90 text-zinc-600 hover:text-zinc-900'
+              ? 'opacity-100 bg-white/85 text-zinc-900'
+              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
           }`}
           title="More actions"
         >
@@ -2658,8 +2661,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             isDropTarget
               ? 'bg-indigo-50 text-zinc-900 ring-1 ring-indigo-300'
               : rowActive
-                ? 'bg-zinc-200/80 text-zinc-900'
-                : 'text-zinc-700 hover:bg-zinc-200/60 hover:text-zinc-900'
+                ? 'bg-white/75 text-zinc-900'
+                : 'text-zinc-700 hover:bg-white/55 hover:text-zinc-900'
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -2700,7 +2703,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           </button>
         </div>
         {isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-200/80">
+          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
             {children.length > 0 ? (
               renderProjectContents(children)
             ) : (
@@ -2733,8 +2736,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             isDropTarget
               ? 'bg-indigo-50 text-zinc-900 ring-1 ring-indigo-300'
               : rowActive
-                ? 'bg-zinc-200/80 text-zinc-900'
-                : 'text-zinc-700 hover:bg-zinc-200/60 hover:text-zinc-900'
+                ? 'bg-white/75 text-zinc-900'
+                : 'text-zinc-700 hover:bg-white/55 hover:text-zinc-900'
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -2775,7 +2778,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           </button>
         </div>
         {isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-200/80">
+          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
             {children.length > 0 ? (
               renderProjectContents(children)
             ) : (
@@ -2797,7 +2800,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     return (
       <div
         data-module-header={moduleId}
-        className="group/section flex items-center h-7 pl-1.5 pr-1 rounded-md hover:bg-zinc-200/90"
+        className="group/section flex items-center h-7 pl-1.5 pr-1 rounded-md hover:bg-white/60"
       >
         <button
           type="button"
@@ -2907,8 +2910,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
   return (
     <aside
-      style={{ width }}
-      className="relative z-20 shrink-0 border-r border-zinc-200/80 bg-zinc-100/70 flex flex-col h-full select-none"
+      style={{ width, paddingTop: contentTopInset }}
+      className="liquid-glass-panel relative z-20 flex h-full shrink-0 flex-col rounded-2xl select-none"
     >
       {/* Drag handle to resize sidebar width */}
       {onResizeStart && (
@@ -2932,7 +2935,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       <div className="px-2.5 pt-2 pb-1.5">
         <div
           onClick={() => searchInputRef.current?.focus()}
-          className="group relative flex items-center rounded-lg bg-white border border-zinc-200/90 shadow-[0_2px_6px_-1px_rgba(0,0,0,0.07),0_1px_2px_-1px_rgba(0,0,0,0.05)] hover:shadow-[0_3px_8px_-1px_rgba(0,0,0,0.1),0_1px_3px_-1px_rgba(0,0,0,0.06)] hover:border-zinc-300/90 focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/15 px-2.5 py-1.5 transition-all cursor-text"
+          className="liquid-glass-control group relative flex cursor-text items-center rounded-lg px-2.5 py-1.5 transition focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/15"
         >
           <Search className="w-3.5 h-3.5 text-zinc-400 group-focus-within:text-indigo-500 shrink-0 mr-1.5 transition-colors" />
           <input
@@ -2943,7 +2946,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             placeholder="Search or ask"
             className="w-full bg-transparent text-[11px] text-zinc-800 placeholder:text-zinc-400 focus:outline-none"
           />
-          <kbd className="ml-1.5 shrink-0 inline-flex items-center px-1 py-0.5 rounded bg-zinc-100 border border-zinc-200/80 text-[9px] font-sans font-medium text-zinc-400 leading-none">
+          <kbd className="ml-1.5 shrink-0 inline-flex items-center px-1 py-0.5 rounded bg-white/70 border border-white/70 text-[9px] font-sans font-medium text-zinc-400 leading-none">
             ⌘K
           </kbd>
         </div>
@@ -3427,7 +3430,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         )}
 
       {/* Bottom Footer: Workspace Switcher (left) + Settings (right) */}
-      <div className="shrink-0 border-t border-zinc-200/80 px-2 py-1.5 flex items-center justify-between gap-1.5">
+      <div className="shrink-0 border-t border-white/50 px-2 py-1.5 flex items-center justify-between gap-1.5">
         <UserNameDropdown
           onLogout={onLogout}
           metadataJson={
@@ -3446,7 +3449,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             onClick={() => openFeedback()}
             title="Send feedback"
             aria-label="Send feedback"
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-800"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-500 transition hover:bg-white/60 hover:text-zinc-800"
           >
             <Mail className="h-3.5 w-3.5 shrink-0" />
           </button>
@@ -3456,8 +3459,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             title="Settings (⌘,)"
             className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg transition ${
               isSettingsOpen
-                ? 'bg-zinc-200/90 font-medium text-zinc-900 shadow-2xs'
-                : 'text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800'
+                ? 'bg-white/85 font-medium text-zinc-900 shadow-2xs'
+                : 'text-zinc-500 hover:bg-white/60 hover:text-zinc-800'
             }`}
           >
             <Settings className="h-3.5 w-3.5 shrink-0" />

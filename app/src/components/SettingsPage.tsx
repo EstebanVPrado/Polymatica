@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Box,
   Check,
@@ -246,8 +247,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     );
   };
 
-  return (
-    <div className="app-no-drag fixed inset-0 z-[80]">
+  return createPortal(
+    <div className="app-no-drag fixed inset-0 z-[80] text-zinc-900 select-none">
       <button
         type="button"
         aria-label="Close settings"
@@ -857,7 +858,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

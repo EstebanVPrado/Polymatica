@@ -18,7 +18,7 @@ export const AddToChatButton: React.FC<{
     disabled={disabled}
     aria-label="Add to chat"
     title={shortcut ? `Add to chat (${modShortcut(shortcut)})` : 'Add to chat'}
-    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-default disabled:opacity-40 disabled:hover:border-zinc-200 disabled:hover:bg-white disabled:hover:text-zinc-700"
+    className="liquid-glass-control inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-zinc-700 transition-colors enabled:hover:bg-white/90 enabled:hover:text-indigo-700 disabled:cursor-default disabled:opacity-40"
   >
     <MessageSquare className="h-3.5 w-3.5" />
     Add to chat

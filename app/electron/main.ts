@@ -230,9 +230,13 @@ function createWindow() {
     minWidth: 920,
     minHeight: 600,
     title: 'Polymatica',
-    backgroundColor: '#ffffff',
+    backgroundColor: '#e4e9f4',
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 14, y: 13 },
+    // §2.4: the floating glass top bar starts 8px down and is 40px tall, so the
+    // traffic lights sit at its centre rather than at the window's old top edge.
+    // The 8px gutter plus x: 21 leaves the same 13px on the panel's left as
+    // y: 21 leaves above the lights, so the first row reads symmetrical.
+    trafficLightPosition: { x: 21, y: 21 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

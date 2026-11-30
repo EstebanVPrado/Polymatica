@@ -758,7 +758,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         title={copied ? 'Copied' : 'Copy'}
         aria-label={copied ? 'Copied' : 'Copy message'}
         onClick={() => copyMessage(id, text)}
-        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-white/70 hover:text-zinc-800 cursor-pointer"
       >
         {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
       </button>
@@ -1146,7 +1146,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       ref={screenRef}
       tabIndex={-1}
       data-chat-drop
-      className="relative flex h-full min-h-0 flex-col bg-white text-zinc-900 outline-none"
+      className="relative flex h-full min-h-0 flex-col bg-transparent text-zinc-900 outline-none"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -1174,7 +1174,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
         </div>
       )}
       {!isNewChat && onAddChatToChat ? (
-        <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-1.5">
+        <div className="liquid-glass-chrome flex shrink-0 items-center justify-between gap-3 px-4 py-1.5">
           <div className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-700">
             <MessageSquare className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
             <span className="truncate">{file.name.replace(/\.json$/i, '')}</span>
@@ -1189,7 +1189,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
       ) : null}
       {isNewChat ? (
         /* Centered New Chat Screen: Title + Vertically & Horizontally Centered User Input */
-        <div className="flex-1 flex flex-col items-center justify-center px-6 bg-white">
+        <div className="flex flex-1 flex-col items-center justify-center px-6">
           <div className="w-full max-w-xl flex flex-col items-center">
             <h1 className="text-2xl sm:text-3xl font-normal tracking-tight text-zinc-800 text-center mb-7">
               Where should we start?
@@ -1260,7 +1260,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                             </div>
                           )}
                           <div
-                            className="rounded-2xl border border-zinc-300 bg-white shadow-sm focus-within:border-indigo-400"
+                            className="liquid-glass-control rounded-2xl focus-within:border-indigo-400"
                             onKeyDown={(event) => {
                               if (event.key !== 'Escape') return;
                               event.preventDefault();
@@ -1285,7 +1285,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                                 setEditingId(null);
                                 setEditDraft('');
                               }}
-                              className="rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+                              className="rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-white/70 cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -1304,7 +1304,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                       <div
                         data-chat-text="true"
                         data-quote-source="You"
-                        className={`select-text cursor-text space-y-2 rounded-3xl rounded-tr-md bg-zinc-100 px-5 py-3 text-sm text-zinc-900 leading-relaxed ${
+                        className={`select-text cursor-text space-y-2 rounded-3xl rounded-tr-md liquid-glass-control px-5 py-3 text-sm text-zinc-900 leading-relaxed ${
                           hasPassageCard(msg.quotes) ? 'w-full max-w-[85%]' : 'max-w-[85%]'
                         }`}
                       >
@@ -1325,7 +1325,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                               return (
                                 <span
                                   key={refId}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-zinc-200 text-[11px] font-mono text-indigo-700"
+                                  className="inline-flex items-center gap-1 rounded-full border border-white/70 bg-white/80 px-2 py-0.5 font-mono text-[11px] text-indigo-700"
                                 >
                                   @{refNote.name}
                                 </span>
@@ -1352,7 +1352,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                               setEditingId(msg.id);
                               setEditDraft(msg.content);
                             }}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-white/70 hover:text-zinc-800 cursor-pointer"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -1361,7 +1361,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                             title="Retry"
                             aria-label="Retry prompt"
                             onClick={() => resubmitPrompt(msg, msg.content)}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-white/70 hover:text-zinc-800 cursor-pointer"
                           >
                             <RefreshCw className="h-3.5 w-3.5" />
                           </button>
@@ -1416,13 +1416,13 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                                   }}
                                   title="Open note in the workstation"
                                   aria-pressed={isOpen}
-                                  className={`flex items-center gap-3 w-full max-w-sm text-left rounded-xl border px-3 py-2.5 cursor-pointer transition ${
+                                  className={`liquid-glass-control flex w-full max-w-sm cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
                                     isOpen
                                       ? 'border-indigo-300 bg-indigo-50 hover:bg-indigo-100/80'
-                                      : 'border-zinc-200 bg-zinc-50 hover:bg-zinc-100'
+                                      : 'hover:bg-white/90'
                                   }`}
                                 >
-                                  <span className="w-8 h-8 rounded-lg bg-white border border-zinc-200 flex items-center justify-center shrink-0">
+                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/70 bg-white/80">
                                     <FileText className="w-4 h-4 text-indigo-600" />
                                   </span>
                                   <span className="min-w-0">
@@ -1467,7 +1467,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                   <div
                     data-chat-text="true"
                     data-quote-source="You"
-                    className={`select-text cursor-text space-y-2 rounded-3xl rounded-tr-md bg-zinc-100 px-5 py-3 text-sm text-zinc-900 leading-relaxed ${
+                    className={`select-text cursor-text space-y-2 rounded-3xl rounded-tr-md liquid-glass-control px-5 py-3 text-sm text-zinc-900 leading-relaxed ${
                       showPending && hasPassageCard(pendingQuotes) ? 'w-full max-w-[85%]' : 'max-w-[85%]'
                     }`}
                   >
@@ -1512,7 +1512,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
           </div>
 
           {/* Gemini-Style Rounded Pill Input Bar Footer */}
-          <div className="shrink-0 bg-white px-5 pt-2 pb-4">
+          <div className="shrink-0 px-5 pt-2 pb-4">
             {renderComposer('up')}
           </div>
         </>

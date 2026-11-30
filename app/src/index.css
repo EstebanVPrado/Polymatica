@@ -79,6 +79,128 @@
   -webkit-app-region: no-drag;
 }
 
+/* §2.4 Liquid Glass shell.
+   The window sits on a light wallpaper so the glass has something to refract.
+   Every glass surface shares one recipe: a translucent white tint, one backdrop
+   blur with a saturation lift, a specular line on the top edge, a hairline on
+   the bottom edge, and a soft drop shadow that lifts the panel off the desk.
+   Content sheets add the --readable modifier, which raises the tint so body
+   text keeps its contrast over the wallpaper. */
+:root {
+  --glass-blur: 26px;
+  --glass-saturate: 180%;
+  --glass-edge: rgba(255, 255, 255, 0.62);
+  --glass-hairline: rgba(24, 24, 27, 0.07);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-shadow:
+    0 24px 48px -32px rgba(24, 24, 27, 0.45),
+    0 2px 8px -4px rgba(24, 24, 27, 0.18);
+}
+
+/* The desk behind the glass. Kept light so the shell stays a light UI. */
+@layer components {
+  .app-wallpaper {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: #e4e9f4;
+    background-image:
+      radial-gradient(58rem 40rem at 6% -12%, rgba(99, 102, 241, 0.34), transparent 62%),
+      radial-gradient(46rem 34rem at 100% -6%, rgba(244, 114, 182, 0.28), transparent 60%),
+      radial-gradient(52rem 38rem at 46% 112%, rgba(45, 212, 191, 0.26), transparent 62%),
+      radial-gradient(40rem 30rem at 88% 74%, rgba(251, 191, 36, 0.2), transparent 64%);
+  }
+
+.liquid-glass-panel,
+.liquid-glass-chrome,
+.liquid-glass-control {
+  border: 1px solid var(--glass-edge);
+}
+
+.liquid-glass-panel {
+  background-color: rgba(255, 255, 255, 0.54);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.25),
+    var(--glass-shadow);
+}
+
+/* A canvas sheet: the same glass, but opaque enough for long-form text. */
+.liquid-glass-panel--readable {
+  background-color: rgba(255, 255, 255, 0.78);
+}
+
+/* A bar inside a glass panel (note header, chat top bar, file header).
+   It tints and draws a hairline but never blurs again, so one pane never
+   stacks a second backdrop filter on the panel's. */
+.liquid-glass-chrome {
+  background-color: rgba(255, 255, 255, 0.5);
+  border-color: transparent;
+  box-shadow: inset 0 -1px 0 var(--glass-hairline);
+}
+
+/* Small raised controls: search field, project switcher, composer, tabs. */
+.liquid-glass-control {
+  background-color: rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 3px -1px rgba(24, 24, 27, 0.14),
+    0 8px 20px -18px rgba(24, 24, 27, 0.35);
+}
+
+/* Reduce Transparency and Increase Contrast in System Settings turn the glass
+   opaque, so a reader who asks for less translucency keeps full contrast. */
+@media (prefers-reduced-transparency: reduce) {
+  .app-wallpaper {
+    background-image: none;
+    background-color: #eef1f6;
+  }
+  .liquid-glass-panel,
+  .liquid-glass-chrome {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .liquid-glass-panel,
+  .liquid-glass-chrome,
+  .liquid-glass-control {
+    background-color: #f8fafc;
+  }
+  .liquid-glass-panel--readable {
+    background-color: #fff;
+  }
+  /* A note page is opaque white (§2.4), so its header keeps the page's white
+     instead of the gray glass fallback. The hairline still parts it from the
+     body. */
+  [data-note-editor='true'] > .liquid-glass-chrome {
+    background-color: #fff;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .liquid-glass-panel,
+  .liquid-glass-chrome,
+  .liquid-glass-control {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: #fff;
+    border-color: rgba(24, 24, 27, 0.35);
+    box-shadow: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass-panel {
+    background-color: #f9fafb;
+  }
+  .liquid-glass-panel--readable {
+    background-color: #fff;
+  }
+}
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }

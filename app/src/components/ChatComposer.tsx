@@ -96,14 +96,14 @@ function AttachmentGlyph({ attachment }: { attachment: ChatAttachment }) {
       <img
         src={attachment.previewUrl}
         alt=""
-        className="h-9 w-9 rounded-lg object-cover border border-zinc-200 shrink-0"
+        className="h-9 w-9 shrink-0 rounded-lg border border-white/70 object-cover"
       />
     );
   }
   const Icon =
     attachment.kind === 'chat' ? MessageSquare : attachment.kind === 'note' ? FileText : File;
   return (
-    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-600 shrink-0">
+    <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/70 bg-white/60 text-zinc-600 shrink-0">
       {attachment.icon ? (
         <span className="text-base leading-none">{attachment.icon}</span>
       ) : isPdfCard(attachment) ? (
@@ -126,7 +126,7 @@ function AttachmentChip({
 }) {
   return (
     <div
-      className={`relative flex items-center gap-2 max-w-[220px] rounded-xl border border-zinc-200 bg-white px-1.5 py-1.5 ${
+      className={`relative flex items-center gap-2 max-w-[220px] rounded-xl border border-white/70 bg-white/70 px-1.5 py-1.5 ${
         highlighted ? 'attach-flash' : ''
       }`}
     >
@@ -226,7 +226,7 @@ function QuoteCard({
   }, [quote.text, expanded]);
 
   return (
-    <div className="flex w-full min-w-0 max-w-full items-stretch gap-2.5 rounded-xl border border-zinc-200 bg-white py-2 pl-2.5 pr-1.5">
+    <div className="flex w-full min-w-0 max-w-full items-stretch gap-2.5 rounded-xl border border-white/70 bg-white/70 py-2 pl-2.5 pr-1.5">
       <span aria-hidden className="w-0.5 shrink-0 rounded-full bg-zinc-300" />
       <div
         role={interactive ? 'button' : undefined}
@@ -1063,7 +1063,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           event.preventDefault();
           submit();
         }}
-        className="relative @container rounded-2xl border border-zinc-300 bg-white shadow-md overflow-visible"
+        className="liquid-glass-control relative @container overflow-visible rounded-2xl"
       >
         {(attachments.length > 0 || quotes.some((quote) => !quote.mention)) && (
           <div className="space-y-2 px-3 pt-3">

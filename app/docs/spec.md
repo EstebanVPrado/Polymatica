@@ -14,19 +14,23 @@ People like myself who do research. Academics, scientists, engineers, investigat
 
 ## 2.1 Welcome Screen
 
-- [x] A workspace that was open last time reopens on launch. While it opens, the window shows the plain app background, not the welcome screen, so the welcome screen never flashes before the main screen. The welcome screen appears only when no workspace comes back.
+- [x] A workspace that was open last time reopens on launch. While it opens, the window shows the plain app wallpaper (§2.4), not the welcome screen, so the welcome screen never flashes before the main screen. The welcome screen appears only when no workspace comes back.
 
 ## 2.2 Main Screen
 
-The main screen consists of two main components a Side Bar and a Canvas
+The main screen consists of two main components, a Side Bar and a Canvas. Both are liquid glass surfaces that float over the app wallpaper (§2.4).
 
 ### 2.2.1 Side bar
 
+The side bar is the compact, resizable glass panel on the left (§3.0). It holds search, the project switcher, the four modules, and the footer.
+
 ### 2.2.2 Canvas
+
+The canvas is the glass panel on the right. Its first row is the tab strip, then the tab’s content: notes, chats, the project home, the library file preview, the PDF reader, and the new-tab launcher.
 
 ## 2.3 Name
 
-The product and the desktop app are named **Polymatica**. The app shipped earlier as “Polymatica AI”; the name is now shortened, and everything the user sees reads **Polymatica**.
+The product and the desktop app are named **Polymatica**.
 
 - [x] The window title, the macOS app menu, and the process name read **Polymatica**.
 - [x] The welcome screen reads **Polymatica**.
@@ -38,11 +42,46 @@ The product and the desktop app are named **Polymatica**. The app shipped earlie
 - [x] A message that sends the user to the desktop window says **Open the Polymatica window…**, and the PDF viewer says **Restart Polymatica to open this PDF.**
 - [x] The app’s data folder is `~/Library/Application Support/Polymatica`. Electron creates it empty before the main process runs. On the first launch under the new name, the entries of the former `Polymatica AI` folder move into it once, so the remembered workspaces, the session, and the renderer’s `localStorage` are kept. An entry already present under the new name is not overwritten.
 
+## 2.4 Liquid Glass
+
+The app shell is liquid glass. The window rests on a light wallpaper, and the shell is a set of translucent panels that float above it: the side bar panel at the top-left, with the window controls in its first row, and the canvas on the right, with the tab strip as its first row. The canvas chrome — the note header, a chat’s top bar, and the file and PDF headers — is glass too. The material is one recipe, held in `src/index.css`, so every surface matches.
+
+### Material
+
+- [x] The window rests on the app wallpaper: a light desk color with four soft color fields (indigo, pink, teal, amber) for the glass to refract. It is one fixed layer behind the shell, takes no pointer events, and never scrolls. The loading window in §2.1 shows the same wallpaper, and the window and page backgrounds use its desk color so the first paint is not white.
+- [x] A glass rect is a translucent white tint over one `backdrop-filter` blur of 26px with a 180% saturation lift, a 1px specular highlight on its top inner edge, a 1px hairline on its bottom inner edge, a 1px white edge border, and a soft drop shadow. The tint, blur, edge, and shadow read from `--glass-*` custom properties, so the shell has one material, not one per component.
+- [x] A surface that holds content adds the readable modifier: a stronger white tint (78%) that keeps long-form text at full contrast. Chat, project-home, launcher, `.env`, and library-file text sits on that sheet. A note is the exception: its page is opaque white.
+- [x] A note page is opaque white, not glass. Its header and its body sit on one white sheet that fills the tab, so the title, the gutters, and the text share one background. BlockNote paints its own white body, so a translucent page around it would step between the title and the text; the white sheet removes that step and gives typing one even surface.
+- [x] A control that is raised off a surface uses the control tint (78% white) with a top inner highlight and a close shadow: the search field, the project switcher, the chat composer, and the active tab.
+- [x] A bar inside a panel uses the chrome tint (50% white) and a hairline only. It never adds a second `backdrop-filter`, so a scrolled canvas never runs two blurs over the same pixels.
+
+### Surfaces
+
+- [x] The window controls — the traffic lights, the sidebar toggle, **New Note**, and **New Chat** — sit in the first row of the side bar panel, inside its rounded top corners. There is no separate bar above the side bar: the controls are drawn on the panel’s own glass, and the panel keeps 46px clear at its top so the row never covers the search field. The panel’s right edge carries the side bar resize handle.
+- [x] The tab strip belongs to the canvas panel, not to a window-wide bar. It is the canvas panel’s first row, inside its rounded top corners, on a glass chrome band; **Split Editor Right** sits at its right end. The empty parts of that band drag the window. Tabs are rounded capsules: the active tab is a raised glass pill, an inactive tab is clear until hovered, and the tab strip has no per-tab borders.
+- [x] When the side bar is closed, the window controls have no bar of their own: the same floating controls sit over the canvas panel’s tab band, which leaves 176px clear at its left so the traffic lights and buttons never cover a tab. That 176px reserve is not a drag region — the draggable part of the band starts after it — so a click on the sidebar toggle, **New Note**, or **New Chat** toggles or creates instead of starting a window drag.
+- [x] The side bar is a rounded glass panel (24px radius) in the 8px gutter, at its resized width, starting at the same top edge as the canvas. Its search field, project switcher, module rows, and footer are clear or raised glass; the hover tint is white, not gray.
+- [x] The canvas is a rounded glass panel with the readable tint, the same 8px gutter, and an 8px gap from the side bar. The wallpaper shows in the gap and in the roundings, so both panels read as one sheet of glass over the desk.
+- [x] A note’s header bar, a chat’s top bar, the file preview header, the PDF header, and the `.env` header use the chrome tint with a hairline bottom edge. A note’s header draws that chrome on the note’s white page, so it reads white with the hairline; the header of a chat, a file, a PDF, or a `.env` draws it on the canvas glass.
+- [x] The split divider and the tab-strip divider are white hairlines, not zinc borders.
+- [x] A control or small card raised off a glass sheet uses the control tint instead of an opaque white fill: the **Add to chat** pill, the new-tab cards, the project home’s emoji tile, a user message bubble, the note card the model creates, and a document-results card. They keep a white hover tint.
+- [x] Cards and lists inside the canvas glass draw white hairlines instead of zinc borders: the project-home lists, the document card’s header, rows, and footer, an attachment chip, and a quote card.
+- [x] The PDF’s page toolbar is a chrome bar like its header, with a white hairline and white hover tints, so the reading pane sits under one continuous band of glass.
+- [x] The tab band’s back, forward, and close controls use a white hover, like the tab capsules. An icon button that also sits on the note’s white page — the favorite star — keeps a neutral zinc hover, so it stays visible on white.
+
+### Accessibility and fallbacks
+
+- [x] With **Reduce Transparency** on, the wallpaper drops its color fields and every glass surface turns opaque (`#f8fafc`, canvases `#fff`), so no text is read over a moving or colored backdrop. A note header stays white, so the note page is white from the tab strip to its last line.
+- [x] With **Increase Contrast** on, every glass surface is white with a 35% zinc border, no shadow, and no blur.
+- [x] With no `backdrop-filter` support, glass surfaces fall back to an opaque light tint and the shell stays legible.
+- [x] Menus, dialogs, and the emoji picker stay solid surfaces, so the glass tint never shows through them. The Settings dialog, the folder picker, the selection toolbar, and the emoji picker are portaled to the document body. A menu drawn inside a panel — the chat composer’s menus, a sidebar row’s menu, the project switcher’s menu — is opaque on the glass.
+- [x] System Reduce Motion is unaffected: the shell adds no animation beyond the existing dialog and hover transitions.
+
 # 3. Product Behavior
 
 ## 3.0 Side Bar
 
-The sidebar is compact and Notion-like. It holds search, the project switcher, four modules, and a footer. It does not show a logo or the product name.
+The sidebar is compact and Notion-like. It holds search, the project switcher, four modules, and a footer. It does not show a logo or the product name. It is one liquid glass panel over the app wallpaper (§2.4); its rows and controls use white hover and active tints.
 
 General Behavior:
 
@@ -88,7 +127,7 @@ A workspace holds many projects. A project groups the notes, chats, and files th
 
 Project Switcher:
 
-- [x] The switcher is the button under the search field and above the modules. It shows the active project. 
+- [x] The switcher is the raised glass button under the search field and above the modules (§2.4). It shows the active project. 
 - [x] The button shows the selected project’s emoji and name. With no project selected it shows ∞ and **All**.
 - [x] Clicking the switcher opens the project menu.
 
@@ -242,15 +281,15 @@ Polymatica has a Note editor.
 
 Notes header bar:
 
-- [x] When a note is open, a bar spans the top of the canvas, above the note column. 
-  - [x] The bar’s background is white, the same as the canvas. Its bottom border is transparent.
+- [x] When a note is open, a bar spans the top of the note pane, under the canvas tab strip and above the note column. 
+  - [x] The bar is a glass chrome surface (§2.4): a translucent white tint with a specular top edge and a hairline bottom edge. It sits on the note’s white page, so it reads white with the hairline, and no background of its own separates it from the note.
   - [x] It stays put when the note scrolls.
 - [x] Breadcrumbs: The note’s breadcrumb trail is in the left of the header bar. 
   - [x]Each ancestor shows its icon then its name, with `/` between ancestors. After the last ancestor, `/`, then the open note’s icon and title. An ancestor opens that note. The open note’s title follows the title field; with no real title yet, it reads "New note". A note with no page above it shows only its own icon and title.
 - [x] The right of the header contains, in this order:
     - [x] "Edited …" text
     - [x] The favorite star button, immediately left of **Add to chat**. Hovering it says “Add to favorites” or “Remove from favorites”.
-    - [x] "Add to chat" button. It is a bordered control with the chat icon and the label, more visible than the plain header text, and it turns indigo on hover. It opens a chat in the right split pane and attaches this note. ⌘⇧L does the same while the note is focused.
+    - [x] "Add to chat" button. It is a raised glass pill with the chat icon and the label, more visible than the plain header text, and it turns indigo on hover (§2.4). It opens a chat in the right split pane and attaches this note. ⌘⇧L does the same while the note is focused.
 
 Add icon or cover:
 
@@ -266,6 +305,7 @@ Note Title:
 
 Note Body:
 
+- [x] Page: When a note is open, everything below its header is one opaque white sheet, edge to edge and top to bottom, so the title, the body column, and the gutters beside it share one background while the user types. The canvas glass is behind the tab, not part of the page.
 - [x] Heading and text size: When a note is open, in the body, a heading 1 is 30px, a heading 2 is 24px, and a heading 3 is 20px. Headings are semibold, with line height 1.3. Heading 1 has 1.08em above it, heading 2 has 1.1em, and heading 3 has 1em. A text block is 16px, regular, with line height 1.5.
 - [x] Note body: When a new note opens, under the title, one empty paragraph, with no heading and no starter sentence.
 - [x] Title and body alignment: When a note is open, the left edge of the title text lines up with the left edge of the body text. The `+` and the drag handle sit to the left of the body, and they do not push the body text to the right of the title.
@@ -375,14 +415,14 @@ Chat and its place in the app:
 - [x] A chat is a tab. With no tabs open, the canvas is the Home chat. A chat with no messages, Home included, shows **Where should we start?** with the composer centered under it. A chat with messages shows the thread in a centered column, with the composer pinned at the bottom.
 - [x] A new chat that has not been sent is a tab only. It has no row in the Chat module until the first send stores it (§3.4.2).
 - [x] A side chat opens in the right pane beside the note or PDF that sent it, named **Chat — {file name}** until its first send (§3.4.2). The file stays in the left pane.
-- [x] A chat with messages has a slim top bar above the thread: the indigo chat icon and the chat name without `.json` on the left, and the favorite star immediately left of the bordered **Add to chat** button on the right (§3.4.2). Home and a chat that has not been sent have no top bar. The tab and the sidebar row carry the chat name without `.json`. The row shows the chat icon and, in **All**, its project name. Its `…` menu is Rename, Duplicate, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete (§3.0, §3.1).
+- [x] A chat with messages has a slim top bar above the thread: the indigo chat icon and the chat name without `.json` on the left, and the favorite star immediately left of the raised glass **Add to chat** pill on the right (§3.4.2). Home and a chat that has not been sent have no top bar. The tab and the sidebar row carry the chat name without `.json`. The row shows the chat icon and, in **All**, its project name. Its `…` menu is Rename, Duplicate, Add to favorites or Remove from favorites, Add to project or Remove from project, and Delete (§3.0, §3.1).
 - [x] The Chat module lists its rows newest first: the chat file written most recently sits at the top, and each save — the first send and every later one — moves that row back to the top. A search narrows the rows but keeps that order (§3.2). The project home’s chats list follows the same order (§3.1).
 - [x] A chat tab shows the same icon as a chat row in the Chat module: the indigo chat icon, not a file icon. The tab and the row keep their own sizes for it.
 
 Thread:
 
-- [x] A user prompt is a soft gray bubble on the right. Its attachment chips, quote cards, and inline highlight pills sit above the prompt text.
-- [x] An assistant reply is open text on the white canvas, with no bubble, avatar, or icon. It renders Markdown: headings, lists, tables, quotes, links, and fenced code.
+- [x] A user prompt is a raised glass bubble on the right (§2.4). Its attachment chips, quote cards, and inline highlight pills sit above the prompt text.
+- [x] An assistant reply is open text on the canvas glass (§2.4), with no bubble, avatar, or icon. It renders Markdown: headings, lists, tables, quotes, links, and fenced code.
 - [x] A reply renders LaTeX math inside its Markdown: an expression wrapped in `$…$` is typeset inline within the surrounding text, and one wrapped in `$$…$$` on its own lines, or alone in a paragraph, or written as a `\begin{…}` … `\end{…}` environment, is typeset as a display block. A display block is horizontally centered in the thread; one wider than the thread keeps its left edge in view and scrolls sideways. The delimiters are not shown. The inline form needs its `$` against the expression on both sides, and a closing `$` may not run into a digit, so a pair of amounts in prose — “costs $5 and $12” — stays text. An expression that does not parse is drawn as its raw TeX in red instead of breaking the reply.
 - [x] Under a reply, small type shows the model, the token count, and the estimated price, then the timestamp. The model, tokens, and price appear only with **Show chat cost** on (§3.6); the timestamp always shows. With billing data and **Show chat cost** on, the top right of the thread shows **This chat** with the estimated total price and tokens.
 - [x] Each user prompt and each assistant reply has Copy, which confirms with a check for a moment. The latest turn keeps its actions visible; older turns show them on hover. A user prompt also has Edit and Retry.
@@ -393,7 +433,7 @@ Thread:
 
 Composer:
 
-- [x] The composer is one rounded bar with a zinc border on the white canvas. Attachment chips and quote cards sit above a growing prompt field. The bottom row holds `+`, the mode chip, the model button, and a circular up-arrow send control. In **Document Search** the sources panel is attached to the bar without moving it, and a **Sources** control beside the mode chip shows or hides it (§ Document Search sources).
+- [x] The composer is one raised glass bar on the canvas (§2.4). Attachment chips and quote cards sit above a growing prompt field. The bottom row holds `+`, the mode chip, the model button, and a circular up-arrow send control. In **Document Search** the sources panel is attached to the bar without moving it, and a **Sources** control beside the mode chip shows or hides it (§ Document Search sources).
 - [x] A chip shows the item’s icon, name, and short type detail, with an X to remove it. A quote card shows the source and a two-line preview; it expands when the text is longer. An inline highlight is a blue pill in the prompt.
 - [x] `+` **Add** has **Note** and **PDF** rows. Each opens a list of workspace notes or PDFs; a list of more than eight has a filter. A check marks an item already on the prompt, and choosing a checked row removes it. Sending a whole PDF to a chat that already holds it from Add to Chat flashes the existing chip instead of adding a second one.
 - [x] The model button shows the active model’s name. Its **Models** menu groups models under their provider, leaves out a provider with no key, shows each context window, and marks **Recommended** and **Default**. The model this chat uses carries **In this chat**; a saved model that is no longer listed gets its own **In this chat** row. **Choose models…** opens Settings → Models. With no active model, the menu says **No models active.**
@@ -457,7 +497,7 @@ Attachments and passages:
 
 - [x] Dragging a note, chat, file, or PDF row from the sidebar, or dragging a file from the computer, adds a chip; nothing is sent. **Add** does the same for a workspace note or PDF. An item can be attached once. Removing its chip removes it from the next message. Backspace or Delete beside an inline highlight pill removes that pill.
 - [x] **Add to chat** on a note header (⌘⇧L) opens a new side chat with the whole note attached as a note card. Highlighting text and choosing **Add to Chat** (⌘L) in a note or PDF uses the side chat already open beside that file, or opens one; it attaches the file card and puts a highlight pill at the caret. The pill for a note reads `title:12-18`; a PDF pill carries its page and line range.
-- [x] **Add to chat** on a chat's top bar attaches that whole chat to a new chat. The source chat moves to the left pane, the new chat opens in the right pane, and the source chat sits in the new composer as a chat card. Nothing is sent. The control is the same bordered button as on a note header.
+- [x] **Add to chat** on a chat's top bar attaches that whole chat to a new chat. The source chat moves to the left pane, the new chat opens in the right pane, and the source chat sits in the new composer as a chat card. Nothing is sent. The control is the same raised glass pill as on a note header.
 - [x] A note card sends the note as context with the message. A PDF card is the PDF itself to Claude; with another provider, or for a PDF named in the prompt with no card, the app sends its text and may cut a very long PDF. A chat or other file card names the item to the model.
 - [x] Dropping a chat on another chat attaches it as a chip. Dropping a note, chat, or file on an open note inserts a link instead. A favorite row drags the same way as its item.
 - [x] A highlighted passage in the thread can be sent back as a quote card with **Reply** or ⌘L. Removing the card or deleting its pill removes the passage from the next message.
@@ -476,7 +516,7 @@ Documents found online:
 - [x] A link that answers with an HTML page, a body that is not a PDF, an HTTP error, a body over 250 MB, or no answer within three minutes fails on that row and leaves the library untouched; the row still opens in the browser. The card writes no bytes on its own: only a download the user starts reaches the workspace.
 - [x] Internet Archive answers with no key: the app keeps items whose PDF is public, drops lending-library items, and links to the file. `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY` in `.daedalus/.env`, set in Settings → Search, adds a web search on top, which reaches PDFs hosted outside the archive; those rows show the site as the source. OpenAlex adds open-access papers with no key: a row shows the repository or journal that serves the file, the first author plus **et al.**, and the year, and a record with no PDF link is left out. An `OPENALEX_API_KEY` in `.daedalus/.env`, set in Settings → Search, is optional and only raises that source’s daily budget. A search that finds nothing, or whose providers all fail, says so in the reply, and the reply still saves.
 - [x] The card holds at most twelve rows, one per link, even when the model searches more than once in a turn. Two documents that resolve to the same link make one row.
-- [x] Hovering a row tints it `zinc-50` → `zinc-100` and underlines the title; the arrow and the download control beside it turn indigo. The title, the detail line, the snippet, and the card header keep their colors, as on the note card the model writes (§3.4.1), so a passing pointer does not recolor the text. The arrow and the download control are the same size, in one column at the right of the row; each gets the same white background and indigo ring when hovered or focused. Hover belongs to the row alone: pointing at the reply above the card, at the card header, or at another row leaves every other row as it is. Keyboard focus draws the same tint plus an indigo ring inside the row, and underlines the title.
+- [x] Hovering a row tints it `white/45` → `white/70` and underlines the title; the arrow and the download control beside it turn indigo. The title, the detail line, the snippet, and the card header keep their colors, as on the note card the model writes (§3.4.1), so a passing pointer does not recolor the text. The arrow and the download control are the same size, in one column at the right of the row; each gets the same white background and indigo ring when hovered or focused. Hover belongs to the row alone: pointing at the reply above the card, at the card header, or at another row leaves every other row as it is. Keyboard focus draws the same tint plus an indigo ring inside the row, and underlines the title.
 
 Document Search mode:
 
@@ -542,9 +582,10 @@ UI:
 
 - [x] A library file opens in a tab labeled with its whole name, extension included. 
 - [x] File preview header:
-  - [x] The file preview header shows the file name, then its full local path, then the favorite star immediately left of the bordered **Add to chat** button at the right.
+  - [x] The preview and the PDF reader sit on the canvas glass (§2.4), and each header is a glass chrome bar under the tab strip.
+  - [x] The file preview header shows the file name, then its full local path, then the favorite star immediately left of the raised glass **Add to chat** pill at the right.
   - [x] The PDF reader header shows the file name and the favorite star immediately left of the **Add to chat** button at the right. A toolbar under it holds, left to right: **Previous page**, `{page} / {pages}`, **Next page**, a divider, **Zoom out**, the zoom percentage, and **Zoom in**.
-  - [x] **Add to chat** is the same bordered control as on a note header (§3.3). It opens a chat in the right split pane beside the file, with this file attached as a file card; a PDF attaches the whole PDF, the same as ⌘L with nothing selected. Nothing is sent. The button is disabled in the PDF reader until the PDF has loaded.
+  - [x] **Add to chat** is the same raised glass pill as on a note header (§3.3). It opens a chat in the right split pane beside the file, with this file attached as a file card; a PDF attaches the whole PDF, the same as ⌘L with nothing selected. Nothing is sent. The button is disabled in the PDF reader until the PDF has loaded.
 
 - [x] File preview body:
   - [x] The preview is read-only. Nothing in it can be edited.
@@ -556,7 +597,7 @@ UI:
 
 - [x] PDF file viewer:
   - [x] A `.pdf` opens the PDF reader; every other library file opens the file preview.
-  - [x] The PDF pages sit in one continuous, scrollable stack on a gray background, each page framed with a small gap between pages.
+  - [x] The PDF pages sit in one continuous, scrollable stack on a gray background, each page framed with a small gap between pages. The gray covers the canvas glass at 75% opacity, so the glass shows through the reading pane but never through a page.
   - [x] While a PDF loads, the reader says **Opening PDF…**. A PDF that cannot be read says **Restart Polymatica to open this PDF.** or **Could not open this PDF.**
 
 UX:
@@ -577,7 +618,7 @@ UX:
 
 ## 3.6 Settings
 
-The gear in the footer and ⌘, open this dialog over the app. It is not a tab. The X, the dimmed backdrop, and Escape close it. ⌘, and the gear close it when it is already open. 
+The gear in the footer and ⌘, open this dialog over the app. It is not a tab. The X, the dimmed backdrop, and Escape close it. ⌘, and the gear close it when it is already open. It is one solid white sheet on a dimmed backdrop, not glass (§2.4): the rail, the light model panels, the fields, the toggles, and the emoji picker keep their zinc surfaces, and the dialog is portaled to the document body so it never sits inside a glass panel.
 - [x] The left rail is labeled Workspace and lists:
   - General
   - Models

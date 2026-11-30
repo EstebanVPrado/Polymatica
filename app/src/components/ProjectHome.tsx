@@ -94,7 +94,7 @@ export const ProjectHome: React.FC<{
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-white">
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-transparent">
       <div className="mx-auto w-full max-w-2xl px-8 py-10">
         <ProjectHomeHeader className="mb-8">
           <button
@@ -103,7 +103,7 @@ export const ProjectHome: React.FC<{
               const next = window.prompt('Project emoji', project.emoji ?? '');
               if (next !== null) onUpdateEmoji(next.trim());
             }}
-            className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-100 text-[32px] hover:bg-zinc-200/80 transition"
+            className="liquid-glass-control mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-[32px] transition hover:bg-white/90"
             title="Change emoji"
           >
             {project.emoji || <Folder className="w-7 h-7 text-indigo-500" />}
@@ -279,7 +279,7 @@ function Section({
         <h2 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{title}</h2>
         {action}
       </div>
-      <div className="rounded-xl border border-zinc-200/80 divide-y divide-zinc-100">{children}</div>
+      <div className="rounded-xl border border-white/60 divide-y divide-white/50">{children}</div>
     </section>
   );
 }
@@ -297,7 +297,7 @@ function RowButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-zinc-700 hover:bg-zinc-50"
+      className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-zinc-700 hover:bg-white/60"
     >
       {icon}
       <span className="truncate">{label}</span>
@@ -318,7 +318,7 @@ function GhostButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100"
+      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-zinc-600 hover:bg-white/60"
     >
       {icon}
       {children}

@@ -36,7 +36,7 @@
     "main": {
       "tabs": [
         "chats/What is the holographic principle? Is.json",
-        "chats/Find online documents of the main.json"
+        "notes/AI.md"
       ],
       "activeIndex": 1
     },
@@ -46,10 +46,6 @@
       "notes": false,
       "chat": false,
       "files": false
-    },
-    "expandedFolders": [
-      "files/AI",
-      "files/christianity"
-    ]
+    }
   }
 }

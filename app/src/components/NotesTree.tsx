@@ -191,7 +191,7 @@ export function NotesTree({
         <div
           data-note-tree-row={file.id}
           style={{ paddingLeft: `${8 + node.depth * 14}px` }}
-          className={`group relative flex items-center justify-between h-7 pr-1 rounded-md text-[13px] transition ${
+          className={`group relative flex items-center justify-between h-7 pr-1 rounded-md text-[13px] transition cursor-pointer ${
             treeDraggingId === file.id ? 'opacity-40' : ''
           } ${
             isActive || isMenuOpen
@@ -274,7 +274,7 @@ export function NotesTree({
                   event.stopPropagation();
                   openRow(file.id);
                 }}
-                className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-grab active:cursor-grabbing"
+                className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing"
               >
                 {glyph}
                 <span className="truncate">{label}</span>

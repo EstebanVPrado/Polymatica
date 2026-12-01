@@ -72,7 +72,7 @@ export const ProjectSwitcher: React.FC<{
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="liquid-glass-control group flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-all hover:bg-white/90"
+        className="liquid-glass-control group flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition-all hover:bg-white/90"
       >
         {mark}
         <span
@@ -97,7 +97,7 @@ export const ProjectSwitcher: React.FC<{
               onSelect(null);
               close();
             }}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-zinc-100 text-left"
+            className="w-full flex cursor-pointer items-center gap-2 px-2 py-1.5 rounded-md hover:bg-zinc-100 text-left"
           >
             <AllMark />
             <span className="flex-1 truncate">All</span>
@@ -130,7 +130,7 @@ export const ProjectSwitcher: React.FC<{
                     setDragging(null);
                     setDragOver(null);
                   }}
-                  className="p-1 text-zinc-300 hover:text-zinc-500 cursor-grab"
+                  className="p-1 text-zinc-300 hover:text-zinc-500 cursor-pointer active:cursor-grabbing"
                   aria-label="Drag to reorder"
                 >
                   <GripVertical className="w-3 h-3" />
@@ -142,7 +142,7 @@ export const ProjectSwitcher: React.FC<{
                     onOpenHome(project.folder);
                     close();
                   }}
-                  className="flex min-w-0 flex-1 items-center gap-2 px-1 py-1.5 rounded-md hover:bg-zinc-100 text-left"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 py-1.5 rounded-md hover:bg-zinc-100 text-left"
                 >
                   <ProjectMark emoji={project.emoji} />
                   <span className="flex-1 truncate">{project.name}</span>
@@ -174,14 +174,14 @@ export const ProjectSwitcher: React.FC<{
               <div className="flex gap-1">
                 <button
                   type="submit"
-                  className="flex-1 rounded-md bg-zinc-900 px-2 py-1 text-[10px] font-medium text-white"
+                  className="flex-1 rounded-md bg-zinc-900 px-2 py-1 text-[10px] font-medium text-white cursor-pointer"
                 >
                   Create
                 </button>
                 <button
                   type="button"
                   onClick={() => setCreating(false)}
-                  className="rounded-md px-2 py-1 text-[10px] text-zinc-500 hover:bg-zinc-100"
+                  className="rounded-md px-2 py-1 text-[10px] text-zinc-500 hover:bg-zinc-100 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -191,7 +191,7 @@ export const ProjectSwitcher: React.FC<{
             <button
               type="button"
               onClick={() => setCreating(true)}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-zinc-100 text-left text-zinc-700"
+              className="w-full flex cursor-pointer items-center gap-2 px-2 py-1.5 rounded-md hover:bg-zinc-100 text-left text-zinc-700"
             >
               <Plus className="w-3 h-3 text-zinc-500" />
               <span>New project</span>

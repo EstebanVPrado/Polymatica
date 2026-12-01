@@ -1780,8 +1780,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             if (isFolder) toggleFolder(pathKey);
             else onOpenFile(entry.id);
           }}
-          className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition ${
-            isFolder ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+          className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition cursor-pointer ${
+            isFolder ? '' : 'active:cursor-grabbing'
           } ${draggingItemId === entry.id ? 'opacity-40' : ''} ${
             isMenuOpen
               ? 'bg-white/75 text-zinc-900'
@@ -2021,7 +2021,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               icon: file.icon || undefined,
             })}
             onClick={() => onOpenFile(file.id)}
-            className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-grab active:cursor-grabbing"
+            className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing"
           >
             {indentChevron}
             {glyph}
@@ -2130,8 +2130,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             }
             onOpenFile(file.id);
           }}
-          className={`flex items-center gap-1.5 min-w-0 flex-1 text-left ${
-            isFolder ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+          className={`flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer ${
+            isFolder ? '' : 'active:cursor-grabbing'
           }`}
         >
           {favoriteGlyph(file)}
@@ -2217,7 +2217,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             e.preventDefault();
             moveModuleBy(moduleId, e.key === 'ArrowUp' ? -1 : 1);
           }}
-          className="flex items-center min-w-0 flex-1 text-left cursor-grab active:cursor-grabbing"
+          className="flex items-center min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing"
         >
           <span className="truncate text-[13px] font-medium text-zinc-500">
             {meta.label}

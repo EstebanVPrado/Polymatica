@@ -87,6 +87,7 @@ The sidebar is compact and Notion-like. It holds search, the project switcher, f
 General Behavior:
 
 - [x] Drag the right edge to resize the sidebar. Double-click that edge to reset the width. The open state and width are stored on the workspace session in `.daedalus/workspace.json`.
+- [x] Hovering a row in the side bar — a note, a chat, a file, a folder, a favorite, a project in the switcher menu, or a module title — shows a pointing-hand cursor, not a grab cursor. The grab cursor never signals that a row can be dragged: a row that can be dragged keeps the pointer on hover, and only the row being carried mid-drag shows the grabbing cursor. A row or control that cannot be opened keeps the default cursor, and the side bar resize handle keeps its column-resize cursor.
 
 Search:
 

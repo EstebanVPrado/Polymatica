@@ -1575,6 +1575,12 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         return a.name.localeCompare(b.name);
       });
 
+  // The library is empty only when `files/` holds nothing to list, regardless of
+  // the current search or project filter.
+  const libraryIsEmpty = !files.some(
+    (file) => isProjectEntry(file) && file.folder === FILES_FOLDER
+  );
+
   const favoriteLabel = (file: WorkspaceFile) => {
     if (file.type === 'note') return noteDisplayTitle(file);
     if (file.type === 'chat') return sidebarChatLabel(file);
@@ -2494,7 +2500,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                     entriesIn(FILES_FOLDER).map((entry) => renderProjectEntry(entry))
                   ) : (
                     <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
-                      No files found
+                      {libraryIsEmpty ? 'No files yet' : 'No files found'}
                     </div>
                   )}
                 </div>

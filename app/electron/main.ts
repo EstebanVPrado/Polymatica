@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { IPC } from '../shared/ipc'
-import { ProjectStore, fileIdForRelative } from './project'
+import { ProjectStore } from './project'
 import { clearActiveProject, forgetProject, projectSnapshot, rememberProject } from './catalog'
 import { ensureProjectScaffold } from './seed'
 import {
@@ -16,10 +16,9 @@ import {
 import { runAgentCompletion } from './chat'
 import { readPdfFile } from './pdfText'
 import { downloadPdfToTemp } from './documentDownload'
-import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentSources, LLMProviderConfig, ReferenceRecord, WorkspaceFile, WorkstationState } from '../shared/types'
-import { DAEDALUS_FOLDER, FILES_FOLDER, NOTES_FOLDER, chatModeFrom, documentSourcesFrom, parseWorkstationState, withClaimOnReferencesNote, createReferencesNote } from '../shared/types'
+import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentSources, WorkspaceFile, WorkstationState } from '../shared/types'
+import { DAEDALUS_FOLDER, FILES_FOLDER, chatModeFrom, documentSourcesFrom, parseWorkstationState } from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
-import { parseMarkdownToBlocks } from '../shared/markdown'
 import type { NewNotePosition } from '../shared/notePosition'
 
 const isDev = !app.isPackaged && Boolean(process.env.ELECTRON_START_URL)
@@ -473,10 +472,6 @@ function registerIpc() {
 
   ipcMain.handle(IPC.filesList, () => projectStore.listFiles())
 
-  ipcMain.handle(IPC.fileReadPlain, (_e, fileId: string) =>
-    projectStore.readPlain(fileId)
-  )
-
   ipcMain.handle(IPC.fileWritePlain, (_e, fileId: string, text: string) => {
     projectStore.writePlain(fileId, withRememberedWorkstation(fileId, text))
     return projectStore.listFiles()
@@ -682,25 +677,6 @@ function registerIpc() {
 
   ipcMain.handle(IPC.envProviderStatus, () => configuredProviderIds(envPath()))
 
-  ipcMain.handle(IPC.sessionGet, () => {
-    const p = path.join(app.getPath('userData'), 'session.json')
-    if (!fs.existsSync(p)) return null
-    try {
-      return JSON.parse(fs.readFileSync(p, 'utf8')) as { email: string }
-    } catch {
-      return null
-    }
-  })
-
-  ipcMain.handle(IPC.sessionSet, (_e, email: string | null) => {
-    const p = path.join(app.getPath('userData'), 'session.json')
-    if (!email) {
-      if (fs.existsSync(p)) fs.unlinkSync(p)
-      return
-    }
-    fs.writeFileSync(p, JSON.stringify({ email }))
-  })
-
   ipcMain.handle(
     IPC.chatSend,
     async (
@@ -764,32 +740,4 @@ function registerIpc() {
       return { files: projectStore.listFiles(), noteId: completion.noteId }
     }
   )
-
-  ipcMain.handle(IPC.refsSaveClaim, (_e, row: ReferenceRecord, reviewNoteId?: string) => {
-    const refPath = path.join(projectStore.projectRoot!, NOTES_FOLDER, 'references.md')
-    let file: WorkspaceFile
-    if (!fs.existsSync(refPath)) {
-      file = createReferencesNote([{ ...row, lit_review_note_id: reviewNoteId }])
-      fs.mkdirSync(path.dirname(refPath), { recursive: true })
-      fs.writeFileSync(refPath, serializeBlocksToMarkdown(file))
-      return projectStore.listFiles()
-    }
-    const md = fs.readFileSync(refPath, 'utf8')
-    const blocks = parseMarkdownToBlocks(md)
-    const id = fileIdForRelative(path.join(NOTES_FOLDER, 'references.md'))
-    file = {
-      id,
-      name: 'references.md',
-      folder: NOTES_FOLDER,
-      type: 'note',
-      extension: '.md',
-      icon: '📎',
-      updatedAt: 'Just now',
-      localPath: refPath,
-      blocks,
-    }
-    file = withClaimOnReferencesNote(file, { ...row, lit_review_note_id: reviewNoteId })
-    fs.writeFileSync(refPath, serializeBlocksToMarkdown(file))
-    return projectStore.listFiles()
-  })
 }

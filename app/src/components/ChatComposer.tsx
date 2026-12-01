@@ -992,8 +992,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const modelGroups = groupModelsByProvider(models);
   const mode = modeOption(chatMode);
   const ModeIcon = mode.icon;
-  /** Internet Search reads as checked only when a key can run it. */
-  const webChecked = documentSources.internetSearch && internetSearchAvailable;
 
   const closeAddMenu = () => {
     setAddMenuOpen(false);

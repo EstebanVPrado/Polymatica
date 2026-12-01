@@ -35,9 +35,10 @@
     "focused": "main",
     "main": {
       "tabs": [
-        "notes/Ontological Dualism vs Non-Dualism in the Gospels (KJV).md"
+        "chats/What is the holographic principle? Is.json",
+        "chats/Find online documents of the main.json"
       ],
-      "activeIndex": 0
+      "activeIndex": 1
     },
     "split": null,
     "modulesCollapsed": {
@@ -47,6 +48,7 @@
       "files": false
     },
     "expandedFolders": [
+      "files/AI",
       "files/christianity"
     ]
   }

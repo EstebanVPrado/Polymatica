@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { jsonSchema, streamText, tool, type CoreMessage, type FilePart, type TextPart } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
-import { promptTextForModel, type ChatMessage, type ChatQuote, type ChatMode, type DocumentSources, type WorkspaceFile } from '../shared/types'
+import { promptTextForModel, type ChatMessage, type ChatQuote, type ChatMode, type DocumentSources } from '../shared/types'
 import {
   assistantTextForCreatedNote,
   blocksIncludeTable,
@@ -64,11 +64,6 @@ export type StreamPush = (payload: {
 export type CreatedNote = { id: string; name: string }
 
 export type AgentCompletionResult = { noteId?: string }
-
-function loadChat(abs: string): WorkspaceFile['messages'] & object {
-  const data = JSON.parse(fs.readFileSync(abs, 'utf8'))
-  return data
-}
 
 export function saveChat(abs: string, body: Record<string, unknown>) {
   fs.writeFileSync(abs, JSON.stringify(body, null, 2) + '\n')

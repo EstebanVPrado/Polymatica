@@ -18,7 +18,6 @@ const NOTE_DRAG_MIME = 'application/x-daedalus-note-tree';
 
 export function NotesTree({
   notes,
-  projectFolders,
   favorites,
   expandedPaths,
   activeFileId,
@@ -37,7 +36,6 @@ export function NotesTree({
   projectLabelFor,
 }: {
   notes: WorkspaceFile[];
-  projectFolders: ReadonlySet<string>;
   favorites: ReadonlySet<string>;
   expandedPaths: ReadonlySet<string>;
   activeFileId: string;
@@ -66,7 +64,7 @@ export function NotesTree({
   /** Project name shown beside a note title. Empty when All is not selected. */
   projectLabelFor?: (file: WorkspaceFile) => string | undefined;
 }) {
-  const forest = useMemo(() => buildNoteForest(notes, projectFolders), [notes, projectFolders]);
+  const forest = useMemo(() => buildNoteForest(notes), [notes]);
   const [treeDraggingId, setTreeDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<
     | { kind: 'nest'; parentId: string }

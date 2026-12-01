@@ -496,28 +496,6 @@ export function isLibraryRel(rel: string): boolean {
   return normalized === FILES_FOLDER || normalized.startsWith(`${FILES_FOLDER}/`);
 }
 
-/**
- * Project folder for a library path.
- * A tag on a folder applies to everything inside it.
- * An empty-string tag means that path is explicitly untagged.
- */
-export function libraryProjectForPath(
-  rel: string,
-  tags: Record<string, string>
-): string | null {
-  let current = rel.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  while (current.startsWith(`${FILES_FOLDER}/`)) {
-    if (Object.prototype.hasOwnProperty.call(tags, current)) {
-      const value = tags[current];
-      return value ? value : null;
-    }
-    const slash = current.lastIndexOf('/');
-    if (slash < 0) break;
-    current = current.slice(0, slash);
-  }
-  return null;
-}
-
 /** Old id → new id after a folder path changes. Includes the folder itself. */
 export function idsAfterFolderRename(
   files: Array<{ id: string; folder: string; name: string }>,
@@ -689,32 +667,6 @@ export function compareChatsNewestFirst(a: WorkspaceFile, b: WorkspaceFile): num
   return sidebarChatLabel(a).localeCompare(sidebarChatLabel(b));
 }
 
-/** Effective project membership for a note (child pages inherit from the root page). */
-export function effectiveNoteProject(
-  file: WorkspaceFile,
-  notes: WorkspaceFile[]
-): string | null {
-  if (file.project) return file.project;
-  const rel = relativePathOf(file);
-  let current = rel;
-  for (;;) {
-    const parentRel = parentNoteRelFromPath(current);
-    if (!parentRel) return null;
-    const parent = notes.find((n) => n.type === 'note' && relativePathOf(n) === parentRel);
-    if (!parent) return null;
-    if (parent.project) return parent.project;
-    current = parentRel;
-  }
-}
-
-function parentNoteRelFromPath(childRel: string): string | null {
-  const normalized = childRel.replace(/\\/g, '/');
-  if (!normalized.toLowerCase().endsWith('.md')) return null;
-  const dir = normalized.includes('/') ? normalized.slice(0, normalized.lastIndexOf('/')) : '';
-  if (!dir) return null;
-  return `${dir}.md`;
-}
-
 function companionDirFromNoteRel(noteRel: string): string {
   const normalized = noteRel.replace(/\\/g, '/');
   if (!normalized.toLowerCase().endsWith('.md')) return '';
@@ -756,15 +708,6 @@ export function libraryFileMatchesProject(
   });
 }
 
-export function effectiveFileProject(
-  file: WorkspaceFile,
-  notes: WorkspaceFile[]
-): string | null {
-  if (file.type === 'note') return effectiveNoteProject(file, notes);
-  if (file.type === 'chat') return file.project ?? null;
-  return containingProject(file, new Set()) ?? file.project ?? null;
-}
-
 export function matchesProjectFilter(
   file: WorkspaceFile,
   activeProject: string | null,
@@ -794,37 +737,6 @@ export interface ReferenceRecord {
   tags: string[];
   lit_review_note_id?: string;
   created_at: string;
-}
-
-export const REFERENCES_FILE_ID = 'note-references';
-export const REFERENCES_MD_PATH = `~/Documents/DaedalusVault/${NOTES_FOLDER}/references.md`;
-
-export const DAEDALUS_ENV_FILE_ID = 'env-daedalus';
-export const DAEDALUS_ENV_PATH = '~/Documents/DaedalusVault/.daedalus/.env';
-
-export const DAEDALUS_ENV_TEMPLATE = [
-  'ANTHROPIC_API_KEY=',
-  'OPENAI_API_KEY=',
-  'AZURE_OPENAI_API_KEY=',
-  'AZURE_OPENAI_ENDPOINT=',
-  'AZURE_OPENAI_DEPLOYMENT=',
-  'AZURE_OPENAI_API_VERSION=2024-10-21',
-  'GOOGLE_API_KEY=',
-  'DEEPSEEK_API_KEY=',
-].join('\n') + '\n';
-
-export function createDaedalusEnvFile(): WorkspaceFile {
-  return {
-    id: DAEDALUS_ENV_FILE_ID,
-    name: '.env',
-    folder: DAEDALUS_FOLDER,
-    type: 'env',
-    extension: '.env',
-    icon: '',
-    updatedAt: 'Just now',
-    localPath: DAEDALUS_ENV_PATH,
-    textContent: DAEDALUS_ENV_TEMPLATE,
-  };
 }
 
 export interface AccountWorkspace {
@@ -1031,10 +943,6 @@ export interface ProjectState {
   defaultDirectory: string;
 }
 
-export const DAEDALUS_WORKSPACE_FILE_ID = 'workspace-daedalus';
-export const DAEDALUS_WORKSPACE_PATH =
-  '~/Documents/DaedalusVault/.daedalus/workspace.json';
-
 export const ESTEBAN_WORKSPACE: AccountWorkspace = {
   id: 'esteban-inc',
   name: 'Esteban Inc.',
@@ -1220,104 +1128,6 @@ export function parseWorkspaceMetadata(raw: string | undefined): WorkspaceMetada
   }
 }
 
-export function createDaedalusWorkspaceFile(): WorkspaceFile {
-  return {
-    id: DAEDALUS_WORKSPACE_FILE_ID,
-    name: 'workspace.json',
-    folder: DAEDALUS_FOLDER,
-    type: 'workspace',
-    extension: '.json',
-    icon: '',
-    updatedAt: 'Just now',
-    localPath: DAEDALUS_WORKSPACE_PATH,
-    textContent: serializeWorkspaceMetadata(defaultWorkspaceMetadata()),
-  };
-}
-
-export const INITIAL_REFERENCES: ReferenceRecord[] = [
-  {
-    id: 'ref-1',
-    claim: 'Local-first editors reduce context-switching when AI summaries live beside notes.',
-    url: 'https://arxiv.org/abs/2305.14241',
-    paper_title: 'Generative Agents: Interactive Simulacra of Human Behavior',
-    authors: 'Park et al.',
-    year: '2023',
-    venue: 'arXiv',
-    tags: ['local-first', 'prototype'],
-    lit_review_note_id: undefined,
-    created_at: '2025-11-01',
-  },
-];
-
-export function createReferencesNote(
-  records: ReferenceRecord[] = INITIAL_REFERENCES
-): WorkspaceFile {
-  return {
-    id: REFERENCES_FILE_ID,
-    name: 'references.md',
-    folder: NOTES_FOLDER,
-    type: 'note',
-    extension: '.md',
-    icon: '🔖',
-    updatedAt: 'Just now',
-    localPath: REFERENCES_MD_PATH,
-    blocks: [
-      { id: 'b-refs-title', type: 'h1', content: 'References' },
-      {
-        id: 'b-refs-intro',
-        type: 'paragraph',
-        content:
-          'Claims saved from sources. Edit the table, or write notes around it.',
-      },
-      {
-        id: 'b-refs-table',
-        type: 'referencesTable',
-        content: '',
-        records,
-      },
-    ],
-  };
-}
-
-export function withClaimOnReferencesNote(
-  file: WorkspaceFile,
-  row: ReferenceRecord
-): WorkspaceFile {
-  const blocks = file.blocks ?? [];
-  const tableIndex = blocks.findIndex((b) => b.type === 'referencesTable');
-  if (tableIndex === -1) {
-    return {
-      ...file,
-      updatedAt: 'Just now',
-      blocks: [
-        ...blocks,
-        {
-          id: `b-refs-table-${Date.now()}`,
-          type: 'referencesTable',
-          content: '',
-          records: [row],
-        },
-      ],
-    };
-  }
-  return {
-    ...file,
-    updatedAt: 'Just now',
-    blocks: blocks.map((b, i) =>
-      i === tableIndex ? { ...b, records: [row, ...(b.records ?? [])] } : b
-    ),
-  };
-}
-
-export interface OpenRouterModel {
-  id: string;
-  name: string;
-  provider: string;
-  contextWindow: string;
-  pricing: string;
-  badge?: string;
-}
-
 export interface LLMProviderConfig {
   id: 'openrouter' | 'anthropic' | 'openai' | 'google' | 'deepseek' | string;
   name: string;
@@ -1347,10 +1157,6 @@ export function providerIsConfigured(provider: LLMProviderConfig): boolean {
   if (!provider.apiKey.trim()) return false;
   if (provider.kind !== 'azure') return true;
   return Boolean(provider.endpoint?.trim() && provider.deployment?.trim());
-}
-
-function envApiKey(value: string | undefined): string {
-  return (value ?? '').trim();
 }
 
 export const LLM_PROVIDER_SEED: LLMProviderConfig[] = [
@@ -1389,301 +1195,6 @@ export const INITIAL_LLM_PROVIDERS: LLMProviderConfig[] = LLM_PROVIDER_SEED.map(
   })
 );
 
-export interface BackendLog {
-  id: string;
-  timestamp: string;
-  service: 'fs.local' | 'openrouter.api' | 'electron.ipc';
-  action: string;
-  detail: string;
-  status: 'ok' | 'streaming';
-}
-
-export const OPENROUTER_MODELS: OpenRouterModel[] = [
-  {
-    id: 'anthropic/claude-3.7-sonnet',
-    name: 'Claude 3.7 Sonnet',
-    provider: 'Anthropic',
-    contextWindow: '200K',
-    pricing: '$3 / $15',
-    badge: 'Recommended',
-  },
-  {
-    id: 'openai/gpt-4o',
-    name: 'GPT-4o',
-    provider: 'OpenAI',
-    contextWindow: '128K',
-    pricing: '$2.5 / $10',
-    badge: 'Fast',
-  },
-  {
-    id: 'deepseek/deepseek-r1',
-    name: 'DeepSeek R1',
-    provider: 'DeepSeek',
-    contextWindow: '128K',
-    pricing: '$0.55 / $2.19',
-    badge: 'Reasoning',
-  },
-  {
-    id: 'google/gemini-2.5-pro',
-    name: 'Gemini 2.5 Pro',
-    provider: 'Google',
-    contextWindow: '1M',
-    pricing: '$1.25 / $5',
-    badge: 'Long Context',
-  },
-  {
-    id: 'meta-llama/llama-3.3-70b-instruct',
-    name: 'Llama 3.3 70B',
-    provider: 'Meta',
-    contextWindow: '128K',
-    pricing: '$0.12 / $0.30',
-    badge: 'Economy',
-  },
-];
-
-export const INITIAL_FILES: WorkspaceFile[] = [
-  {
-    id: 'note-welcome',
-    name: 'Local AI Workspace Spec.md',
-    folder: NOTES_FOLDER,
-    type: 'note',
-    extension: '.md',
-    icon: '📐',
-    updatedAt: 'Just now',
-    localPath: '~/Documents/DaedalusVault/notes/Local AI Workspace Spec.md',
-    blocks: [
-      {
-        id: 'b-1',
-        type: 'callout',
-        calloutIcon: '⚡',
-        content: 'Local-first Electron workspace for macOS. Every note is saved in /notes as clean Markdown (.md) and every AI conversation in /chats as structured JSON (.json) directly on your disk.',
-      },
-      {
-        id: 'b-2',
-        type: 'h1',
-        content: 'Architecture & Core UX',
-      },
-      {
-        id: 'b-3',
-        type: 'paragraph',
-        content: 'Welcome to the interactive UX playground! Type "/" inside any block to open the BlockNote slash menu.',
-      },
-      {
-        id: 'b-4',
-        type: 'h2',
-        content: 'Key Features Implemented in Mockup',
-      },
-      {
-        id: 'b-5',
-        type: 'todo',
-        checked: true,
-        content: 'BlockNote-style rich block editor with slash commands (/), block type switching, and inline AI actions',
-      },
-      {
-        id: 'b-6',
-        type: 'todo',
-        checked: true,
-        content: 'Multi-tab workspace & side-by-side Split Screen (Note + AI Chat or Note + Note)',
-      },
-      {
-        id: 'b-7',
-        type: 'todo',
-        checked: true,
-        content: 'OpenRouter LLM switcher with model routing, token cost telemetry, and @file context mentions',
-      },
-      {
-        id: 'b-8',
-        type: 'todo',
-        checked: false,
-        content: 'Try clicking "Insert into Active Note" on any AI response in the right pane!',
-      },
-      {
-        id: 'b-9',
-        type: 'h2',
-        content: 'Local Storage Schema',
-      },
-      {
-        id: 'b-10',
-        type: 'code',
-        language: 'json',
-        content: `{\n  "vaultPath": "~/Documents/DaedalusVault",\n  "defaultFolders": [".daedalus"],\n  "notesFormat": "CommonMark (.md in /notes)",\n  "chatsFormat": "OpenRouter Transcript (.json in /chats)",\n  "secrets": ".env in /.daedalus",\n  "workspace": "workspace.json in /.daedalus",\n  "router": "https://openrouter.ai/api/v1/chat/completions"\n}`,
-      },
-    ],
-  },
-  {
-    id: 'note-roadmap',
-    name: 'Q4 Product Roadmap.md',
-    folder: NOTES_FOLDER,
-    type: 'note',
-    extension: '.md',
-    icon: '🚀',
-    updatedAt: '12m ago',
-    localPath: '~/Documents/DaedalusVault/notes/Q4 Product Roadmap.md',
-    blocks: [
-      {
-        id: 'r-1',
-        type: 'h1',
-        content: 'Q4 Product Roadmap — macOS Release',
-      },
-      {
-        id: 'r-2',
-        type: 'paragraph',
-        content: 'Our focus for Q4 is shipping a blazingly fast local Electron shell with zero cloud lock-in and seamless OpenRouter integration.',
-      },
-      {
-        id: 'r-3',
-        type: 'h2',
-        content: 'Milestone 1: File System Watcher',
-      },
-      {
-        id: 'r-4',
-        type: 'bullet',
-        content: 'Two-way chokidar sync with ~/Documents/DaedalusVault so external edits in Cursor or Obsidian appear immediately',
-      },
-      {
-        id: 'r-5',
-        type: 'bullet',
-        content: 'Automatic frontmatter generation for tags and timestamps',
-      },
-      {
-        id: 'r-6',
-        type: 'h2',
-        content: 'Milestone 2: OpenRouter Multi-Model Threads',
-      },
-      {
-        id: 'r-7',
-        type: 'callout',
-        calloutIcon: '🧠',
-        content: 'Allow switching models mid-conversation (e.g. DeepSeek R1 for planning, Claude 3.7 Sonnet for prose editing).',
-      },
-    ],
-  },
-  {
-    id: 'note-meeting',
-    name: 'User Research Synthesis.md',
-    folder: NOTES_FOLDER,
-    type: 'note',
-    extension: '.md',
-    icon: '🔬',
-    updatedAt: '2h ago',
-    localPath: '~/Documents/DaedalusVault/notes/User Research Synthesis.md',
-    blocks: [
-      {
-        id: 'm-1',
-        type: 'h1',
-        content: 'User Research Synthesis (14 Interviews)',
-      },
-      {
-        id: 'm-2',
-        type: 'paragraph',
-        content: 'Power users love Notion’s block editor ergonomics but hate waiting for cloud spinners and paying per-seat AI add-on fees when they already have OpenRouter API keys.',
-      },
-      {
-        id: 'm-3',
-        type: 'bullet',
-        content: '85% want side-by-side split view with their note on the left and an AI assistant on the right',
-      },
-      {
-        id: 'm-4',
-        type: 'bullet',
-        content: '100% want plain .md and .json files stored in a local folder they can back up with Git or iCloud',
-      },
-    ],
-  },
-  {
-    id: 'chat-architecture',
-    name: 'Brainstorm BlockNote Sync.json',
-    folder: CHATS_FOLDER,
-    type: 'chat',
-    extension: '.json',
-    icon: '',
-    updatedAt: 'Just now',
-    localPath: '~/Documents/DaedalusVault/chats/Brainstorm BlockNote Sync.json',
-    selectedModel: 'anthropic/claude-3.7-sonnet',
-    messages: [
-      {
-        id: 'msg-1',
-        role: 'user',
-        content: 'How should we structure local persistence between BlockNote blocks and plain .md files in our Electron app?',
-        timestamp: '1:42 PM',
-        contextRefs: ['note-welcome'],
-      },
-      {
-        id: 'msg-2',
-        role: 'assistant',
-        model: 'anthropic/claude-3.7-sonnet',
-        timestamp: '1:42 PM',
-        tokens: 318,
-        cost: '$0.0014',
-        content: `Based on **@Local AI Workspace Spec.md**, the cleanest pattern for a local-first macOS Electron app is:\n\n1. **Canonical Markdown on Disk (\`.md\`)**: Serialize BlockNote's document tree to lossless Markdown on every debounced keystroke (250ms) via Electron IPC \`fs.writeFile\`.\n2. **Block ID Preservation**: Keep lightweight HTML comments or frontmatter metadata only when custom block attributes are needed.\n3. **JSON Chat Transcripts (\`.json\`)**: Store AI threads with OpenRouter model metadata, token usage, and linked note references so every chat is inspectable and portable.`,
-      },
-    ],
-  },
-  {
-    id: 'chat-prompts',
-    name: 'OpenRouter Prompt Routing.json',
-    folder: CHATS_FOLDER,
-    type: 'chat',
-    extension: '.json',
-    icon: '',
-    updatedAt: 'Yesterday',
-    localPath: '~/Documents/DaedalusVault/chats/OpenRouter Prompt Routing.json',
-    selectedModel: 'deepseek/deepseek-r1',
-    messages: [
-      {
-        id: 'msg-10',
-        role: 'user',
-        content: 'Compare using DeepSeek R1 vs Claude 3.7 Sonnet via OpenRouter for summarizing long research notes.',
-        timestamp: 'Yesterday',
-        contextRefs: ['note-meeting'],
-      },
-      {
-        id: 'msg-11',
-        role: 'assistant',
-        model: 'deepseek/deepseek-r1',
-        timestamp: 'Yesterday',
-        tokens: 412,
-        cost: '$0.0008',
-        content: `When routing through **OpenRouter**:\n\n- **DeepSeek R1** excels at synthesizing contradictions across multiple interviews in **@User Research Synthesis.md** at ~1/6th the token cost.\n- **Claude 3.7 Sonnet** produces cleaner, ready-to-paste BlockNote prose and structured action items.\n\nYou can switch between models per message right from the composer header!`,
-      },
-    ],
-  },
-  createReferencesNote(),
-  createDaedalusEnvFile(),
-  createDaedalusWorkspaceFile(),
-];
-
-export function serializeBlocksToMarkdown(file: WorkspaceFile): string {
-  const header = `---\ntitle: "${file.name.replace(/\.md$/, '')}"\nicon: "${file.icon}"\nupdated: "${file.updatedAt}"\npath: "${file.localPath}"\n---\n\n`;
-  const body = (file.blocks || [])
-    .map((b) => {
-      switch (b.type) {
-        case 'h1':
-          return `# ${b.content}`;
-        case 'h2':
-          return `## ${b.content}`;
-        case 'h3':
-          return `### ${b.content}`;
-        case 'bullet':
-          return `- ${b.content}`;
-        case 'todo':
-          return `- [${b.checked ? 'x' : ' '}] ${b.content}`;
-        case 'callout':
-          return `> ${b.calloutIcon || '💡'} **Note:** ${b.content}`;
-        case 'code':
-          return `\`\`\`${b.language || 'text'}\n${b.content}\n\`\`\``;
-        case 'divider':
-          return `---`;
-        case 'referencesTable':
-          return serializeReferencesToMarkdown(b.records ?? []).trimEnd();
-        default:
-          return b.content;
-      }
-    })
-    .join('\n\n');
-  return header + body + '\n';
-}
-
 function escapeMdCell(value: string): string {
   return value.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 }
@@ -1718,43 +1229,6 @@ export function serializeReferencesToMarkdown(records: ReferenceRecord[]): strin
   return lines.join('\n') + '\n';
 }
 
-export function parseReferencesMarkdown(md: string): ReferenceRecord[] {
-  const lines = md.split('\n');
-  const tableStart = lines.findIndex((l) => l.trim().startsWith('| claim |'));
-  if (tableStart === -1) return [];
-
-  const headerCells = lines[tableStart]
-    .split('|')
-    .map((c) => c.trim())
-    .filter(Boolean);
-  const bodyLines = lines.slice(tableStart + 2).filter((l) => l.trim().startsWith('|'));
-
-  return bodyLines.map((line, idx) => {
-    const cells = line
-      .split('|')
-      .map((c) => c.trim())
-      .filter((_, i, arr) => i > 0 && i < arr.length - 1);
-    const row: Record<string, string> = {};
-    headerCells.forEach((key, i) => {
-      row[key] = cells[i] ?? '';
-    });
-    return {
-      id: `ref-parsed-${idx}`,
-      claim: row.claim ?? '',
-      paper_title: row.paper_title ?? '',
-      authors: row.authors ?? '',
-      year: row.year ?? '',
-      url: row.url ?? '',
-      doi: row.doi || undefined,
-      venue: row.venue || undefined,
-      quote: row.quote || undefined,
-      tags: row.tags ? row.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
-      lit_review_note_id: row.lit_review_note_id || undefined,
-      created_at: row.created_at || new Date().toISOString().slice(0, 10),
-    };
-  });
-}
-
 export function serializeChatToJson(file: WorkspaceFile): string {
   const payload: Record<string, unknown> = {
     schema: 'daedalus.chat.v1',
@@ -1772,10 +1246,6 @@ export function serializeChatToJson(file: WorkspaceFile): string {
   if (file.chatMode) payload.chatMode = file.chatMode;
   if (file.documentSources) payload.documentSources = file.documentSources;
   return JSON.stringify(payload, null, 2);
-}
-
-export function defaultProjectsUiConfig(): ProjectsUiConfig {
-  return { active: null, order: [] };
 }
 
 export function normalizeProjectsUiConfig(

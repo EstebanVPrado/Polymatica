@@ -14,7 +14,6 @@ import {
 import {
   attachmentDetail,
   ChatAttachment,
-  ChatMessage,
   ChatMode,
   ChatQuote,
   ChatSelectionRef,
@@ -550,6 +549,33 @@ function paneWithoutFile(pane: EditorPane, fileId: string): EditorPane | null {
   };
 }
 
+/**
+ * §3.7: opening an item takes over the active tab instead of adding a new one.
+ * The tab keeps its place in the strip, so the file it replaced closes. A file
+ * already open in the pane comes back to its own tab.
+ */
+function paneOpeningFile(pane: EditorPane, fileId: string): EditorPane {
+  if (pane.tabs.includes(fileId)) return { ...pane, activeTabId: fileId };
+  const active = pane.tabs.indexOf(pane.activeTabId);
+  // An empty pane, or a stale active id, has no tab to take over: the pane fills up.
+  if (active < 0) return { tabs: [...pane.tabs, fileId], activeTabId: fileId };
+  const tabs = [...pane.tabs];
+  tabs[active] = fileId;
+  return { tabs, activeTabId: fileId };
+}
+
+/** Focus a pane and show a file in it, taking that pane's active tab (§3.7). */
+function showFileInPane(
+  layout: WorkspaceLayout,
+  paneKey: PaneKey,
+  fileId: string
+): WorkspaceLayout {
+  if (paneKey === 'split' && layout.split) {
+    return { ...layout, split: paneOpeningFile(layout.split, fileId), focused: 'split' };
+  }
+  return { ...layout, main: paneOpeningFile(layout.main, fileId), focused: 'main' };
+}
+
 function focusedEditor(layout: WorkspaceLayout): EditorPane {
   return layout.focused === 'split' && layout.split ? layout.split : layout.main;
 }
@@ -612,24 +638,26 @@ function replaceLauncher(
   return closePane ? closeFileInLayout(opened, closePane, launcherId) : opened;
 }
 
+/**
+ * Where an opened item lands (§3.7). A named pane still wins: the launcher that
+ * asked for it, or a control that opens in that pane. An item already open comes
+ * back to its tab, in the focused pane's own pane first. Anything else takes the
+ * active tab of the focused pane.
+ */
 function openFileInLayout(
   layout: WorkspaceLayout,
   fileId: string,
   pane?: PaneKey
 ): WorkspaceLayout {
-  // Two panes and no named pane: a file, note, or chat always becomes a tab on the left.
-  // A named pane still wins (the launcher that asked for it, Open in new tab).
-  if (!pane && layout.split) {
-    return { ...layout, main: paneWithFile(layout.main, fileId), focused: 'main' };
+  if (pane === 'main') return showFileInPane(layout, 'main', fileId);
+  if (pane === 'split' && layout.split) return showFileInPane(layout, 'split', fileId);
+  const focused: PaneKey = layout.focused === 'split' && layout.split ? 'split' : 'main';
+  if (focused === 'split' && layout.split?.tabs.includes(fileId)) {
+    return showFileInPane(layout, 'split', fileId);
   }
-  if (!pane && layout.main.tabs.includes(fileId)) {
-    return { ...layout, main: { ...layout.main, activeTabId: fileId }, focused: 'main' };
-  }
-  const target: PaneKey = pane === 'split' && layout.split ? 'split' : 'main';
-  if (target === 'split' && layout.split) {
-    return { ...layout, split: paneWithFile(layout.split, fileId), focused: 'split' };
-  }
-  return { ...layout, main: paneWithFile(layout.main, fileId), focused: 'main' };
+  if (layout.main.tabs.includes(fileId)) return showFileInPane(layout, 'main', fileId);
+  if (layout.split?.tabs.includes(fileId)) return showFileInPane(layout, 'split', fileId);
+  return showFileInPane(layout, focused, fileId);
 }
 
 const SPLIT_EDGE_PX = 144;
@@ -1156,7 +1184,6 @@ export function App() {
   const [storedDefaultModelId, setStoredDefaultModelId] = useState<string | null>(null);
   const [chatStreams, setChatStreams] = useState<Record<string, string>>({});
   const [chatStatuses, setChatStatuses] = useState<Record<string, string>>({});
-  const [projectRoot, setProjectRoot] = useState('');
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [defaultDirectory, setDefaultDirectory] = useState('');
   const [gate, setGate] = useState<'loading' | 'projects' | 'workspace'>('loading');
@@ -1545,7 +1572,6 @@ export function App() {
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
-  const vaultPath = settings.vaultPath;
   /** Brave or Tavily answers only when the workspace has a key (§3.6). */
   const internetSearchAvailable = Boolean(
     settings.searchKeys.brave.trim() || settings.searchKeys.tavily.trim()
@@ -1579,7 +1605,6 @@ export function App() {
       if (projectRootRef.current !== root) return;
       const env = await api.readEnvFull();
       if (projectRootRef.current !== root) return;
-      setProjectRoot(opened.root);
       setFiles(opened.files);
       setConfiguredProviders(configured);
       setActiveModelIds(env.activeModelIds);
@@ -1647,7 +1672,6 @@ export function App() {
     }
   }, []);
 
-
   useEffect(() => {
     if (!window.daedalus) {
       gateRef.current = 'projects';
@@ -1667,7 +1691,6 @@ export function App() {
           sessionLiveRef.current = false;
           projectRootRef.current = '';
           gateRef.current = 'projects';
-          setProjectRoot('');
           setFiles([]);
           setLayout(emptyEditorLayout());
           setChatLaunch(null);
@@ -3387,22 +3410,6 @@ export function App() {
     });
   };
 
-  const buildSourceChips = (
-    contextNoteIds: string[],
-    urlSourceChips: SourceChip[] = []
-  ): SourceChip[] => {
-    const localChips: SourceChip[] = contextNoteIds.map((noteId) => {
-      const note = files.find((f) => f.id === noteId);
-      return {
-        id: `local-${noteId}`,
-        kind: 'local',
-        label: note?.name.replace(/\.md$/, '') || noteId,
-        localFileId: noteId,
-      };
-    });
-    return [...localChips, ...urlSourceChips];
-  };
-
   const handleSendMessage = async (
     chatFileId: string,
     userText: string,
@@ -4418,10 +4425,6 @@ export function App() {
               isResizing={isResizingSidebar}
               onResizeStart={handleStartResizeSidebar}
               onResizeReset={handleResetSidebarWidth}
-              workspaceName={activeWorkspace.name}
-              workspacePath={
-                projects.find((project) => project.root === projectRoot)?.displayPath ?? projectRoot
-              }
               activeProject={projectsUi.active}
               projectsOrder={projectsUi.order}
               onSelectProject={(folder) => updateProjectsConfig({ active: folder })}

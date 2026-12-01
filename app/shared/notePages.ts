@@ -67,14 +67,7 @@ export function parentNoteRel(childRel: string): string | null {
   return parentMd
 }
 
-/** True when this folder path is the companion dir of a sibling `.md` file. */
-export function isCompanionFolderPath(folderRel: string, noteRels: ReadonlySet<string>): boolean {
-  const normalized = folderRel.replace(/\\/g, '/')
-  const asParent = `${normalized}.md`
-  return noteRels.has(asParent)
-}
-
-export function isSidebarNotePath(folder: string, name: string, projectFolders: ReadonlySet<string>): boolean {
+export function isSidebarNotePath(folder: string, name: string): boolean {
   if (!name.toLowerCase().endsWith('.md') || name.startsWith('.')) return false
   const folderNorm = folder.replace(/\\/g, '/')
   if (
@@ -111,7 +104,7 @@ function noteParentKey(rel: string, byRel: ReadonlyMap<string, WorkspaceFile>): 
 
 function sidebarNotes(notes: WorkspaceFile[]): WorkspaceFile[] {
   return notes.filter(
-    (file) => file.type === 'note' && isSidebarNotePath(file.folder, file.name, new Set())
+    (file) => file.type === 'note' && isSidebarNotePath(file.folder, file.name)
   )
 }
 
@@ -129,11 +122,8 @@ export function noteSiblings(notes: WorkspaceFile[], folder: string, name: strin
 }
 
 /** Build a forest of note pages (roots only in the returned array). */
-export function buildNoteForest(
-  notes: WorkspaceFile[],
-  projectFolders: ReadonlySet<string>
-): NoteTreeNode[] {
-  const eligible = notes.filter((file) => file.type === 'note' && isSidebarNotePath(file.folder, file.name, projectFolders))
+export function buildNoteForest(notes: WorkspaceFile[]): NoteTreeNode[] {
+  const eligible = notes.filter((file) => file.type === 'note' && isSidebarNotePath(file.folder, file.name))
   const byRel = new Map(eligible.map((file) => [noteRelPath(file), file]))
   const childrenOf = new Map<string, WorkspaceFile[]>()
 

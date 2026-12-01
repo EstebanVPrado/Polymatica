@@ -48,9 +48,7 @@ import {
   isDraftFileId,
   isSidebarNote,
   normalizeSidebarConfig,
-  parseChatDropPayload,
   parseWorkspaceMetadata,
-  PROJECT_MARKER,
   ProjectSummary,
   serializeChatDrop,
   sidebarConfigOf,
@@ -162,18 +160,6 @@ function PdfFileIcon({ className }: { className?: string }) {
       <path fill="#fff" d="M7 13.6h10v1.5H7zm0 3h6.5v1.5H7z" />
     </svg>
   );
-}
-
-function fileGlyph(file: WorkspaceFile) {
-  if (file.icon) {
-    return (
-      <span className="shrink-0 w-4 text-center text-[15px] leading-none">{file.icon}</span>
-    );
-  }
-  if (isPdfFile(file)) {
-    return <PdfFileIcon className="w-3 h-3 text-rose-600 shrink-0" />;
-  }
-  return <FileText className="w-3 h-3 text-zinc-400 shrink-0" />;
 }
 
 function dragNameForFile(file: WorkspaceFile): string {
@@ -382,8 +368,6 @@ interface FileSidebarProps {
   isResizing?: boolean;
   onResizeStart?: (e: React.MouseEvent) => void;
   onResizeReset?: () => void;
-  workspaceName?: string;
-  workspacePath?: string;
   activeProject?: string | null;
   projectsOrder?: string[];
   onSelectProject?: (folder: string | null) => void;
@@ -436,13 +420,11 @@ function ProjectTagActions({
   file,
   projects,
   projectFolders,
-  allFiles,
   onTag,
 }: {
   file: WorkspaceFile;
   projects: UserProject[];
   projectFolders: ReadonlySet<string>;
-  allFiles: WorkspaceFile[];
   onTag?: (fileId: string, destFolder: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1265,8 +1247,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   isResizing = false,
   onResizeStart,
   onResizeReset,
-  workspaceName = 'Workspace',
-  workspacePath = '',
   activeProject = null,
   projectsOrder = [],
   onSelectProject,
@@ -1315,15 +1295,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       [REFS_FOLDER]: false,
     }
   );
-  const [folderNames, setFolderNames] = useState<Record<string, string>>({
-    [DAEDALUS_FOLDER]: DAEDALUS_FOLDER,
-    [CHATS_FOLDER]: 'chats',
-    [NOTES_FOLDER]: 'notes',
-    [REFS_FOLDER]: 'refs',
-  });
-  const [deletedBuiltInFolders, setDeletedBuiltInFolders] = useState<
-    Record<string, boolean>
-  >({});
   const [showRootAddMenu, setShowRootAddMenu] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -1371,7 +1342,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     edge: ModuleDropEdge;
   } | null>(null);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
-  const [dropProjectId, setDropProjectId] = useState<string | null>(null);
   const [filesMenuPos, setFilesMenuPos] = useState<{
     top: number;
     left: number;
@@ -1544,15 +1514,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     });
   };
 
-  const filtered = files.filter(
-    (f) => !isDraftFileId(f.id) && f.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
   const projectList = userProjects(files);
   const projectFolders = new Set(projectList.map((project) => project.folder));
-  const folderChats = filtered.filter((file) => isSidebarChat(file));
-  const folderNotes = filtered.filter(
-    (file) => file.type === 'note' && (file.folder === NOTES_FOLDER || file.folder === '')
-  );
   const matchesQuery = (file: WorkspaceFile) =>
     file.name.toLowerCase().includes(searchQuery.toLowerCase());
   const chatFiles = files
@@ -1562,17 +1525,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   const noteFiles = files
     .filter((file) => isSidebarNote(file, projectFolders))
     .filter((file) => matchesProjectFilter(file, activeProject, files));
-  const daedalusFiles = filtered.filter(
-    (f) => f.folder === DAEDALUS_FOLDER && f.type !== 'folder' && f.type !== 'file'
-  );
-  const refFiles = filtered.filter(
-    (f) => f.folder === REFS_FOLDER && f.type !== 'folder'
-  );
 
   const projectPathOf = (file: WorkspaceFile) =>
     file.folder ? `${file.folder}/${file.name}` : file.name;
-
-  const reservedRoot = new Set([DAEDALUS_FOLDER, NOTES_FOLDER, CHATS_FOLDER, REFS_FOLDER]);
 
   const isProjectEntry = (file: WorkspaceFile) => {
     if (file.type !== 'file' && file.type !== 'folder') return false;
@@ -1728,59 +1683,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     closeRowMenu();
   };
 
-  const query = searchQuery.trim().toLowerCase();
-  const visibleProjects = projectList.filter((project) => {
-    if (!query) return true;
-    if (project.name.toLowerCase().includes(query)) return true;
-    return files.some(
-      (file) =>
-        containingProject(file, projectFolders) === project.folder &&
-        file.name !== PROJECT_MARKER &&
-        !file.name.startsWith('.') &&
-        file.name.toLowerCase().includes(query)
-    );
-  });
-
-  const projectNameMatches = (folder: string) =>
-    projectList.some(
-      (project) => project.folder === folder && project.name.toLowerCase().includes(query)
-    );
-
-  const owningProject = (parent: string) => {
-    let match: string | null = null;
-    for (const folder of projectFolders) {
-      if (parent !== folder && !parent.startsWith(`${folder}/`)) continue;
-      if (!match || folder.length > match.length) match = folder;
-    }
-    return match;
-  };
-
-  const descendantNameMatches = (prefix: string) =>
-    files.some((child) => {
-      if (!child.name || child.name === PROJECT_MARKER || child.name.startsWith('.')) return false;
-      if (child.folder !== prefix && !child.folder.startsWith(`${prefix}/`)) return false;
-      return child.name.toLowerCase().includes(query);
-    });
-
-  const itemsInProjectFolder = (parent: string, parentNameMatches = false) => {
-    const projectFolder = owningProject(parent);
-    return files
-      .filter((file) => {
-        if (file.folder !== parent) return false;
-        if (!file.name || file.name === PROJECT_MARKER || file.name.startsWith('.')) return false;
-        if (!query || parentNameMatches || (projectFolder && projectNameMatches(projectFolder))) {
-          return true;
-        }
-        if (file.name.toLowerCase().includes(query)) return true;
-        if (file.type !== 'folder') return false;
-        return descendantNameMatches(projectPathOf(file));
-      })
-      .sort((a, b) => {
-        if (a.type !== b.type) return a.type === 'folder' ? -1 : 1;
-        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-      });
-  };
-
   const revealProjectFolder = (parent: string) => {
     ensureFolderExpanded(parent);
   };
@@ -1828,34 +1730,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     setMenuAnchor(event.currentTarget);
     setOpenMenuId(id);
   };
-
-  const bindFolderDrop = (destFolder: string, highlightId: string) => ({
-    onDragOver: (event: React.DragEvent) => {
-      if (!Array.from(event.dataTransfer.types).includes(CHAT_DROP_MIME)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.dataTransfer.dropEffect = 'copy';
-      setDropProjectId((current) => (current === highlightId ? current : highlightId));
-    },
-    onDragLeave: (event: React.DragEvent) => {
-      const next = event.relatedTarget as Node | null;
-      if (next && event.currentTarget.contains(next)) return;
-      setDropProjectId((current) => (current === highlightId ? null : current));
-    },
-    onDrop: (event: React.DragEvent) => {
-      if (!Array.from(event.dataTransfer.types).includes(CHAT_DROP_MIME)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setDropProjectId(null);
-      const raw =
-        event.dataTransfer.getData(CHAT_DROP_MIME) || event.dataTransfer.getData('text/plain');
-      const payload = parseChatDropPayload(raw);
-      if (!payload) return;
-      const dropped = files.find((file) => file.id === payload.id);
-      if (!dropped || !canTagToProject(dropped) || dropped.folder === destFolder) return;
-      tagFile(payload.id, destFolder);
-    },
-  });
 
   const renderInlineRename = (
     key: string,
@@ -2014,7 +1888,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 file={entry}
                 projects={projectList}
                 projectFolders={projectFolders}
-                allFiles={files}
                 onTag={tagFile}
               />
               {onCopyNotePath && (
@@ -2090,123 +1963,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     onDragStart: (event: React.DragEvent<HTMLElement>) => beginItemDrag(event, item),
     onDragEnd: () => setDraggingItemId((current) => (current === item.id ? null : current)),
   });
-
-  // Standard filesystem file row (used in Files module — includes file extension, no special exception styling)
-  const renderFileSystemFileRow = (file: WorkspaceFile) => {
-    const isActive = file.id === activeFileId;
-    const isMenuOpen = openMenuId === file.id;
-
-    return (
-      <div
-        key={file.id}
-        data-chat-drag-row
-        className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition ${
-          draggingItemId === file.id ? 'opacity-40' : ''
-        } ${
-          isActive || isMenuOpen
-            ? 'bg-white/75 text-zinc-900 font-medium'
-            : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
-        }`}
-      >
-        {renameKey === `fs:${file.id}` ? (
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span className="w-3 shrink-0" />
-            {fileGlyph(file)}
-            {renderInlineRename(`fs:${file.id}`, file.name, 'Rename file', (value) => {
-              const ext =
-                file.extension ||
-                (file.type === 'chat'
-                  ? '.json'
-                  : file.type === 'env'
-                    ? '.env'
-                    : file.type === 'workspace'
-                      ? '.json'
-                      : '.md');
-              const trimmed = value.trim();
-              if (!trimmed) return;
-              const next = trimmed.endsWith(ext) ? trimmed : `${trimmed}${ext}`;
-              if (next !== file.name) onRenameFile?.(file.id, next);
-            })}
-          </div>
-        ) : (
-        <button
-          {...itemDragProps({
-            id: file.id,
-            kind: dragKindForFile(file),
-            name: dragNameForFile(file),
-            icon: file.icon || undefined,
-          })}
-          onClick={() => onOpenFile(file.id)}
-          className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-grab active:cursor-grabbing"
-        >
-          <span className="w-3 shrink-0" />
-          {fileGlyph(file)}
-          <span className="truncate">{file.name}</span>
-        </button>
-        )}
-
-        <button
-          type="button"
-          data-row-menu
-          onClick={(e) => {
-            e.stopPropagation();
-            setOpenMenuId(isMenuOpen ? null : file.id);
-          }}
-          className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-            isMenuOpen
-              ? 'opacity-100 bg-white/85 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-          }`}
-          title="More actions"
-        >
-          <MoreVertical className="w-3 h-3" />
-        </button>
-
-        {isMenuOpen && (
-          <div
-            data-row-menu
-            onClick={(e) => e.stopPropagation()}
-            className="absolute right-1 top-7 w-44 rounded-lg bg-white border border-zinc-200 shadow-lg p-1 z-30 text-[11px] font-normal"
-          >
-            {onRenameFile && (
-              <button
-                type="button"
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
-                onClick={() => beginRename(`fs:${file.id}`, file.name)}
-                className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-              >
-                <Pencil className="w-3 h-3 text-zinc-400" />
-                <span>Rename</span>
-              </button>
-            )}
-            <ProjectTagActions
-              file={file}
-              projects={projectList}
-              projectFolders={projectFolders}
-              allFiles={files}
-              onTag={tagFile}
-            />
-            {onDeleteFile && (
-              <button
-                type="button"
-                onClick={() => {
-                  onDeleteFile(file.id);
-                  setOpenMenuId(null);
-                }}
-                className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
-              >
-                <Trash2 className="w-3 h-3 text-rose-500" />
-                <span>Delete</span>
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
 
   // Module-specific row for Notes and AI Chat modules
   const renderModuleItemRow = (file: WorkspaceFile) => {
@@ -2412,380 +2168,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         >
           <MoreVertical className="w-3 h-3" />
         </button>
-      </div>
-    );
-  };
-
-  const renderBuiltInFolder = (
-    folderKey: string,
-    folderFiles: WorkspaceFile[],
-    options?: { nested?: React.ReactNode; forceShow?: boolean }
-  ) => {
-    if (deletedBuiltInFolders[folderKey]) return null;
-    const displayName = folderNames[folderKey] || folderKey;
-    if (
-      searchQuery &&
-      !displayName.toLowerCase().includes(searchQuery.toLowerCase()) &&
-      folderFiles.length === 0 &&
-      !options?.forceShow
-    ) {
-      return null;
-    }
-
-    const menuKey = `folder-${folderKey}`;
-    const isMenuOpen = openMenuId === menuKey;
-    const isExpanded =
-      Boolean(expandedFolders[folderKey]) ||
-      (Boolean(searchQuery) &&
-        (folderFiles.length > 0 || Boolean(options?.forceShow)));
-
-    return (
-      <div key={folderKey}>
-        <div
-          onClick={() => {
-            if (renameKey === `builtin:${folderKey}`) return;
-            toggleFolder(folderKey);
-          }}
-          className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition cursor-pointer ${
-            isMenuOpen
-              ? 'bg-white/75 text-zinc-900'
-              : 'text-zinc-700 hover:bg-white/55 hover:text-zinc-900'
-          }`}
-        >
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {isExpanded ? (
-              <ChevronDown className="w-3 h-3 text-zinc-400 shrink-0" />
-            ) : (
-              <ChevronRight className="w-3 h-3 text-zinc-400 shrink-0" />
-            )}
-            {isExpanded ? (
-              <FolderOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            ) : (
-              <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            )}
-            {renderInlineRename(
-              `builtin:${folderKey}`,
-              displayName,
-              'Rename folder',
-              (value) => {
-                const next = value.trim();
-                if (!next) return;
-                setFolderNames((prev) => ({ ...prev, [folderKey]: next }));
-              }
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpenMenuId(isMenuOpen ? null : menuKey);
-            }}
-            className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-              isMenuOpen
-                ? 'opacity-100 bg-white/85 text-zinc-900'
-                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-            }`}
-            title="More actions"
-          >
-            <MoreVertical className="w-3 h-3" />
-          </button>
-
-          {isMenuOpen && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="absolute right-1 top-7 w-36 rounded-lg bg-white border border-zinc-200 shadow-lg p-1 z-30 text-[11px]"
-            >
-              <button
-                type="button"
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
-                onClick={() => beginRename(`builtin:${folderKey}`, displayName)}
-                className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-              >
-                <Pencil className="w-3 h-3 text-zinc-400" />
-                <span>Rename</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDeletedBuiltInFolders((prev) => ({
-                    ...prev,
-                    [folderKey]: true,
-                  }));
-                  setOpenMenuId(null);
-                }}
-                className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
-              >
-                <Trash2 className="w-3 h-3 text-rose-500" />
-                <span>Delete</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
-            {options?.nested}
-            {folderFiles.length > 0
-              ? folderFiles.map((file) => renderFileSystemFileRow(file))
-              : !options?.nested && (
-                  <div className="py-0.5 text-[10px] text-zinc-400 italic">
-                    Empty folder
-                  </div>
-                )}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderTaggedRow = (file: WorkspaceFile) => {
-    const menuId = `item:${file.id}`;
-    const isActive = file.id === activeFileId;
-    const isMenuOpen = openMenuId === menuId;
-    const isChat = file.type === 'chat';
-    const isNote = file.type === 'note';
-    const label = isChat
-      ? sidebarChatLabel(file)
-      : isNote
-        ? noteDisplayTitle(file)
-        : file.name;
-    const renaming = renameKey === menuId;
-    const glyph = isChat ? (
-      <MessageSquare className="w-3 h-3 text-indigo-600 shrink-0" />
-    ) : (
-      fileGlyph(file)
-    );
-
-    return (
-      <div
-        key={file.id}
-        data-chat-drag-row
-        className={`group relative flex items-center justify-between h-7 pl-2 pr-1 rounded-md text-[13px] transition ${
-          draggingItemId === file.id ? 'opacity-40' : ''
-        } ${
-          isActive || isMenuOpen
-            ? 'bg-white/75 text-zinc-900 font-medium'
-            : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
-        }`}
-      >
-        {renaming ? (
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {glyph}
-            {renderInlineRename(
-              menuId,
-              label,
-              isChat ? 'Rename chat' : isNote ? 'Rename note' : 'Rename file',
-              (value) => {
-                if (isChat || isNote) {
-                  const next = moduleFileName(value, isChat ? '.json' : '.md');
-                  if (next && next !== file.name) onRenameFile?.(file.id, next);
-                  return;
-                }
-                const next = value.replace(/[\\/]/g, '').trim();
-                if (next && next !== file.name) onRenameFile?.(file.id, next);
-              }
-            )}
-          </div>
-        ) : (
-          <button
-            {...itemDragProps({
-              id: file.id,
-              kind: dragKindForFile(file),
-              name: isChat || isNote ? label : file.name,
-              icon: file.icon || undefined,
-            })}
-            onClick={() => onOpenFile(file.id)}
-            className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-grab active:cursor-grabbing"
-          >
-            {glyph}
-            <span className="truncate">{label}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          data-row-menu
-          onClick={(event) => {
-            event.stopPropagation();
-            if (isMenuOpen) {
-              closeRowMenu();
-              return;
-            }
-            setMenuAnchor(event.currentTarget);
-            setOpenMenuId(menuId);
-          }}
-          className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-            isMenuOpen
-              ? 'opacity-100 bg-white/85 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-          }`}
-          title="More actions"
-        >
-          <MoreVertical className="w-3 h-3" />
-        </button>
-      </div>
-    );
-  };
-
-  const renderProjectContents = (items: WorkspaceFile[]) =>
-    items.map((file) =>
-      file.type === 'folder' ? renderProjectFolder(file) : renderTaggedRow(file)
-    );
-
-  const renderProjectFolder = (folder: WorkspaceFile): React.ReactNode => {
-    const pathKey = projectPathOf(folder);
-    const menuId = `pfolder:${folder.id}`;
-    const addMenuId = `add:${folder.id}`;
-    const rowActive = openMenuId === menuId || openMenuId === addMenuId;
-    const renaming = renameKey === menuId;
-    const nameHit = Boolean(query) && folder.name.toLowerCase().includes(query);
-    const isExpanded =
-      Boolean(expandedFolders[pathKey]) ||
-      nameHit ||
-      (Boolean(query) && descendantNameMatches(pathKey));
-    const children = itemsInProjectFolder(pathKey, nameHit);
-    const isDropTarget = dropProjectId === folder.id;
-
-    return (
-      <div key={folder.id}>
-        <div
-          onClick={() => {
-            if (renaming) return;
-            toggleFolder(pathKey);
-          }}
-          {...bindFolderDrop(pathKey, folder.id)}
-          className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition cursor-pointer ${
-            isDropTarget
-              ? 'bg-indigo-50 text-zinc-900 ring-1 ring-indigo-300'
-              : rowActive
-                ? 'bg-white/75 text-zinc-900'
-                : 'text-zinc-700 hover:bg-white/55 hover:text-zinc-900'
-          }`}
-        >
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {isExpanded ? (
-              <ChevronDown className="w-3 h-3 text-zinc-400 shrink-0" />
-            ) : (
-              <ChevronRight className="w-3 h-3 text-zinc-400 shrink-0" />
-            )}
-            {isExpanded ? (
-              <FolderOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            ) : (
-              <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            )}
-            {renderInlineRename(menuId, folder.name, 'Rename folder', (value) => {
-              const next = value.replace(/[\\/]/g, '').trim();
-              if (next && next !== folder.name) onRenameFile?.(folder.id, next);
-            })}
-          </div>
-          <button
-            type="button"
-            data-row-menu
-            aria-label="New folder or file"
-            title="New folder or file"
-            onClick={(event) => openRowMenu(event, addMenuId)}
-            className={rowIconButtonClass(openMenuId === addMenuId)}
-          >
-            <Plus className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            data-row-menu
-            aria-label="More actions"
-            title="More actions"
-            onClick={(event) => openRowMenu(event, menuId)}
-            className={rowIconButtonClass(openMenuId === menuId)}
-          >
-            <MoreVertical className="w-3 h-3" />
-          </button>
-        </div>
-        {isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
-            {children.length > 0 ? (
-              renderProjectContents(children)
-            ) : (
-              <div className="py-0.5 text-[10px] text-zinc-400 italic">Empty folder</div>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderUserProject = (project: UserProject) => {
-    const menuId = `project:${project.id}`;
-    const addMenuId = `add:${project.id}`;
-    const rowActive = openMenuId === menuId || openMenuId === addMenuId;
-    const renaming = renameKey === menuId;
-    const isExpanded = Boolean(expandedFolders[project.folder]) || Boolean(query);
-    const children = itemsInProjectFolder(project.folder);
-    const isDropTarget = dropProjectId === project.id;
-
-    return (
-      <div key={project.id}>
-        <div
-          onClick={() => {
-            if (renaming) return;
-            toggleFolder(project.folder);
-          }}
-          {...bindFolderDrop(project.folder, project.id)}
-          className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition cursor-pointer ${
-            isDropTarget
-              ? 'bg-indigo-50 text-zinc-900 ring-1 ring-indigo-300'
-              : rowActive
-                ? 'bg-white/75 text-zinc-900'
-                : 'text-zinc-700 hover:bg-white/55 hover:text-zinc-900'
-          }`}
-        >
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {isExpanded ? (
-              <ChevronDown className="w-3 h-3 text-zinc-400 shrink-0" />
-            ) : (
-              <ChevronRight className="w-3 h-3 text-zinc-400 shrink-0" />
-            )}
-            {isExpanded ? (
-              <FolderOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            ) : (
-              <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            )}
-            {renderInlineRename(menuId, project.name, 'Rename project', (value) => {
-              const next = value.replace(/[\\/]/g, '').trim();
-              if (next && next !== project.name) onRenameFile?.(project.id, next);
-            })}
-          </div>
-          <button
-            type="button"
-            data-row-menu
-            aria-label="New folder or file"
-            title="New folder or file"
-            onClick={(event) => openRowMenu(event, addMenuId)}
-            className={rowIconButtonClass(openMenuId === addMenuId)}
-          >
-            <Plus className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            data-row-menu
-            aria-label="More actions"
-            title="More actions"
-            onClick={(event) => openRowMenu(event, menuId)}
-            className={rowIconButtonClass(openMenuId === menuId)}
-          >
-            <MoreVertical className="w-3 h-3" />
-          </button>
-        </div>
-        {isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
-            {children.length > 0 ? (
-              renderProjectContents(children)
-            ) : (
-              <div className="py-0.5 text-[10px] text-zinc-400 italic">Nothing in this project</div>
-            )}
-          </div>
-        )}
       </div>
     );
   };
@@ -3133,7 +2515,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                   {noteFiles.length > 0 ? (
                     <NotesTree
                       notes={noteFiles}
-                      projectFolders={projectFolders}
                       favorites={new Set(favorites)}
                       expandedPaths={new Set(notesExpanded)}
                       activeFileId={activeFileId}
@@ -3264,7 +2645,6 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             file={moduleMenuFile}
             projects={projectList}
             projectFolders={projectFolders}
-            allFiles={files}
             onTag={tagFile}
           />
           {onDeleteFile && (

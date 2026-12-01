@@ -27,7 +27,7 @@ The side bar is the compact, resizable glass panel on the left (§3.0). It holds
 
 ### 2.2.2 Canvas
 
-The canvas is the glass panel on the right. Its first row is the tab strip, then the tab’s content: notes, chats, the project home, the library file preview, the PDF reader, and the new-tab launcher.
+The canvas is the glass panel on the right. Its first row is the tab strip, then the tab’s content: notes, chats, the project home, the library file preview, the PDF reader, and the new-tab launcher. §3.7 owns where an opened item lands.
 
 ## 2.3 Name
 
@@ -141,8 +141,8 @@ Project Menu:
   - [x] **Create** adds the project, selects it. 
   - [x] A blank name is ignored. `/` and `\` are dropped. A name already used by another project is saved with the next numeric suffix, and that suffix is the name the switcher shows.
   - [x] **Cancel** returns to the menu. 
-- [x] Choosing a project filters Notes, Chat, and Files to that project and opens its home in the left pane. A home already open on the left is selected. Double-click the project name on the switcher button to open that home again.
-- [x] Choosing **All** shows every note, chat, and file again. An open project home stays open until its tab is closed.
+- [x] Choosing a project filters Notes, Chat, and Files to that project and opens its home in the active tab (§3.7). A home already open is selected. Double-click the project name on the switcher button to open that home again.
+- [x] Choosing **All** shows every note, chat, and file again. An open project home stays open until its tab closes or another item opens in it (§3.7).
 
 ### Membership
 
@@ -258,7 +258,7 @@ Polymatica has a Note editor.
 - [x] Create a subpage: On a note row, hover `+` creates a subpage under that note. The subpage appears at once, before it is saved.
 - [x] New note position: A new note, including a subpage, is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → Notes. See §3.6.
 - [x] Open a note:
-  - [x] Open note by clicking a note row: opens the note editor for that row.
+  - [x] Open note by clicking a note row: opens the note editor for that row in the active tab (§3.7).
   - [x] In the `…` menu, **Open in new split pane**: opens the note in the split pane.
 - [x] Duplicate a note: In the `…` menu, **Duplicate** copies the note in the same folder as `{name} copy`, then `{name} copy 2`. The copy keeps the content, icon, and subpages. The copy opens in the workstation.
 - [x] Delete a note: In the `…` menu, **Delete** removes the note and closes any tab that had that note or a child open.
@@ -383,7 +383,7 @@ Divider:
 Subpage:
 
 - [x] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
-- [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row.
+- [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row (§3.7).
 - [x] Subpage link: Inside a block, a subpage hyperlink shows the note’s emoji, then the note’s title. The title is underlined. A note with no emoji shows the page icon. A note with no name shows **New note**.
 - [x] Delete a subpage: When the user deletes the subpage block, then the child note and its children are deleted, including from the sidebar. When the user presses ⌘Z, then the child comes back in the editor and in the sidebar. When the user presses ⌘⇧Z, then the child is deleted again.
 - [x] Open the same subpage: When the user opens a subpage from the tree, then it opens in the editor. When the user opens it from the subpage block, then it opens inline, with a control to open it in a tab.
@@ -476,7 +476,7 @@ Composer stays in place:
 
 Starting and saving:
 
-- [x] `+` in the Chat module or ⌘⇧N creates a chat. The New Tab card **Chat** does the same. The chat opens in a tab, in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
+- [x] `+` in the Chat module or ⌘⇧N creates a chat. The New Tab card **Chat** does the same. The chat opens in a tab (§3.7), in the project selected in the switcher, with the caret in the composer. Nothing is written under `chats/` until the first send. Closing it before that drops it.
 - [x] A new chat is not stored or shown in the sidebar until the user sends the first message. Before that send the Chat module has no row for it, so it cannot be searched, renamed, favorited, tagged with a project, duplicated, or deleted from the sidebar, and the tab reads **New chat** — or **Chat — {file name}** for a side chat.
 - [x] The first send writes the chat file and keeps the prompt, model, attachments, and quoted passages. Each later send saves the thread again. On Home, that send creates the chat, opens it, and clears `homePending` in `.daedalus/workspace.json`.
 - [x] The first send names the chat after the first user message. The stored file name, the sidebar row, and the tab read the first few words of that message: its text flattened to one line, then cut at a word boundary to at most six words or 48 characters, whichever is shorter. `/`, `\`, and a leading `.` are dropped, so the chat is never a hidden file. The row and the tab leave out `.json`. A later message does not rename the chat, and Rename still sets any name the user types. When `chats/{name}.json` is already taken, the file is `{name} 2.json`, then `{name} 3.json`, and the row and the tab follow the file name.
@@ -560,7 +560,7 @@ UI:
 
 UX:
 
-- [x] Open a file: clicking a file row opens it in a viewer tab. A file already open is selected in its existing tab. Clicking a folder row, or its chevron, expands or collapses it. A folder never opens a tab.
+- [x] Open a file: clicking a file row opens it in a viewer tab (§3.7). A file already open is selected in its existing tab. Clicking a folder row, or its chevron, expands or collapses it. A folder never opens a tab.
 - [x] Folders start collapsed. Folders left open come back open when the workspace opens again.
 - [x] Create a folder: **New folder**, from the module header or a folder row, creates `New Folder 1`, then `New Folder 2`, in that place. The parent opens, and the new folder’s name sits in the rename field with the text selected.
 - [ ] Add from Finder: dragging one or more files or folders from Finder over the Files module highlights the target folder, or the library root when the pointer is not over a folder row. Dropping copies them there. A dropped item takes the project rule in §3.1, and nothing opens.
@@ -604,8 +604,8 @@ UI:
 UX:
 
 - [x] Scrolling:
-  - [x] A file tab keeps its own scroll position. When the user scrolls a file in a tab — a PDF, or another preview with a scroll container — opens another tab, and comes back, the viewer restores the scroll offset it had. Each open tab keeps its own position, so the same file open in the left and right panes can sit at two places at once. A PDF restores its page anchor (the page and the offset within that page), so a zoom change or a pane resize keeps the reader in the same place. 
-  - [x] The last active scroll offset is remembered per file: closing the tab keeps it, and opening that file again, in a new tab, returns the viewer to that offset.
+  - [x] A file tab keeps its own scroll position. When the user scrolls a file in a tab — a PDF, or another preview with a scroll container — opens another item, and comes back, the viewer restores the scroll offset it had. Each open tab keeps its own position, so the same file open in the left and right panes can sit at two places at once. A PDF restores its page anchor (the page and the offset within that page), so a zoom change or a pane resize keeps the reader in the same place. 
+  - [x] The last active scroll offset is remembered per file: closing the tab keeps it, and opening that file again returns the viewer to that offset.
 
 - [x] Zoom in and out:
   - [x] Pinch to zoom: When the user pinches with two fingers on a Mac trackpad over an open file in the file viewer, the viewer zooms out and in continuously with the gesture, without the toolbar buttons.
@@ -614,7 +614,7 @@ UX:
 
 - [x] PDF viewer:
   - [x] PDF navigation: the page counter follows the scroll, and **Previous page** and **Next page** move the reader one page and update the counter.
-  - [x] A new tab on a PDF starts at fit width; zoom is not remembered. Scroll position and the PDF page anchor are remembered, as above.
+  - [x] A PDF opened in a tab starts at fit width; zoom is not remembered. Scroll position and the PDF page anchor are remembered, as above.
   - [x] Selecting PDF text shows **Add to Chat** with ⌘L. ⌘L sends the selection to the side chat. With nothing selected and the PDF focused, ⌘L attaches the whole PDF as a file card in a new chat. §3.4 owns the chat side, the card, and the pill.
 
 ## 3.6 Settings
@@ -698,6 +698,14 @@ The ids and context windows are the ones the providers publish in November 2026.
 
 - [x] **Chat** holds the chat display settings, stored on this machine.
 - [x] **Show chat cost** is off until it is turned on. The choice is `polymatica.showConversationCost` in `localStorage` on this machine, not in the workspace. On, a thread that has billing data shows **This chat** with the estimated price and token total, and each assistant reply shows its model, token count, and price. The price is estimated from token counts and published list prices. The time under a reply stays either way. There is no Cost button in the chat.
+
+## 3.7 Tabs
+
+The tab strip at the top of the canvas (§2.2.2) shows the items open in the canvas, and the active tab is the tab active in the focused pane. This subsection is the source of truth for which tab an item lands in when the user opens it: where another section says a note, chat, file, project home, or folder opens in a tab, that is the tab named here. A control that names its own place still opens there: **Open in new split pane** (§3.3), **Split Editor Right** (§2.4), and the new-tab launcher (§2.2.2).
+
+- [x] When the user opens a new note, chat, folder, etc., instead of creating a new tab, the current active tab opens it.
+- [x] An item already open comes back to its own tab, in whichever pane holds it, and that pane takes the focus. No other tab is taken over.
+- [x] A pane with no tab has none to take over, so the item opens as its first tab.
 
 # 4. Tech
 

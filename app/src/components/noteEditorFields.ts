@@ -1,4 +1,4 @@
-import type { RichTextFieldHandle } from './RichTextField';
+import type { RichTextFieldHandle } from './richTextSelection';
 
 export type EditableField = HTMLInputElement | HTMLTextAreaElement | HTMLDivElement;
 
@@ -63,12 +63,4 @@ export function focusField(target: EditableField, preventScroll?: boolean) {
     return;
   }
   target.focus();
-}
-
-export function selectedFieldText(target: EditableField): string {
-  const { start, end } = fieldSelection(target);
-  const from = Math.min(start, end);
-  const to = Math.max(start, end);
-  if (from === to) return '';
-  return fieldValue(target).slice(from, to);
 }

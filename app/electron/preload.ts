@@ -21,7 +21,6 @@ const api = {
   forgetProject: (root: string): Promise<ProjectState> =>
     ipcRenderer.invoke(IPC.projectForget, root),
   listFiles: () => ipcRenderer.invoke(IPC.filesList),
-  readPlain: (fileId: string) => ipcRenderer.invoke(IPC.fileReadPlain, fileId),
   writePlain: (fileId: string, text: string) =>
     ipcRenderer.invoke(IPC.fileWritePlain, fileId, text),
   writeNote: (fileId: string, file: unknown) =>
@@ -103,10 +102,6 @@ const api = {
     ipcRenderer.on(IPC.chatStream, handler)
     return () => ipcRenderer.removeListener(IPC.chatStream, handler)
   },
-  saveClaim: (row: unknown, reviewNoteId?: string) =>
-    ipcRenderer.invoke(IPC.refsSaveClaim, row, reviewNoteId),
-  sessionGet: () => ipcRenderer.invoke(IPC.sessionGet),
-  sessionSet: (email: string | null) => ipcRenderer.invoke(IPC.sessionSet, email),
   rememberWorkstation: (state: WorkstationState) => {
     ipcRenderer.send(IPC.workstationRemember, state)
   },

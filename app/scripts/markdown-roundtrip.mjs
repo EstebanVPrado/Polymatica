@@ -1,4 +1,6 @@
-import { parseMarkdownToBlocks, serializeBlocksToMarkdown } from '../shared/markdown.js';
+// Round-trip check of the Markdown <-> block serializer.
+// Usage: cd app && npm run build:electron && node scripts/markdown-roundtrip.mjs
+import { parseMarkdownToBlocks, serializeBlocksToMarkdown } from '../dist-electron/shared/markdown.js';
 
 const sample = {
   id: 'test',

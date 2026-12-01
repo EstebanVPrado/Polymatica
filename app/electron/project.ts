@@ -409,20 +409,6 @@ export class ProjectStore {
     return this.activeProjectFolder() ?? undefined
   }
 
-  /** Resolve project for notes written from a chat. */
-  noteProjectFromChat(chatProject?: string): string | undefined {
-    return this.projectForCreatedNote(chatProject)
-  }
-
-  /** Keep a note's project when a save omits it. Clearing membership goes through setFileProject. */
-  withPreservedProject(abs: string, file: WorkspaceFile): WorkspaceFile {
-    if (file.project) return file
-    if (!abs.toLowerCase().endsWith('.md') || !fs.existsSync(abs)) return file
-    const project = parseNoteFrontMatter(fs.readFileSync(abs, 'utf8')).project?.trim()
-    if (!project) return file
-    return { ...file, project }
-  }
-
   private assignLibraryProject(rel: string, projectFolder?: string | null) {
     if (!projectFolder) return
     try {
@@ -1039,34 +1025,6 @@ export class ProjectStore {
     return this.fileEntry(nextRel, next, Date.now())
   }
 
-  /** Project written on this note, or on a parent page above it, when that project still exists. */
-  private noteProjectAlong(rel: string): string | undefined {
-    if (!this.projectRoot) return undefined
-    const seen = new Set<string>()
-    let current: string | null = rel
-    while (current && !seen.has(current)) {
-      seen.add(current)
-      const abs = path.join(this.projectRoot, current)
-      if (fs.existsSync(abs)) {
-        const project = parseNoteFrontMatter(fs.readFileSync(abs, 'utf8')).project?.trim()
-        if (project && this.projectFolderExists(project)) return project
-      }
-      current = parentNoteRel(current)
-    }
-    return undefined
-  }
-
-  private projectFolderExists(projectFolder: string): boolean {
-    if (!this.projectRoot) return false
-    if (
-      !projectFolder.startsWith(`${PROJECTS_FOLDER}/`) ||
-      projectFolder.split('/').length !== 2
-    ) {
-      return false
-    }
-    return fs.existsSync(path.join(this.projectRoot, projectFolder, PROJECT_MARKER))
-  }
-
   setNoteOrder(fileId: string, order: number): WorkspaceFile {
     if (!this.projectRoot) throw new Error('No project open')
     const file = this.fileEntry(
@@ -1281,11 +1239,6 @@ export class ProjectStore {
       throw new Error('Path escapes the project')
     }
     return resolved
-  }
-
-  readPlain(relOrId: string): string {
-    const abs = this.resolve(relOrId)
-    return fs.readFileSync(abs, 'utf8')
   }
 
   writePlain(relOrId: string, text: string) {

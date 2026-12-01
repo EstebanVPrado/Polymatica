@@ -116,25 +116,3 @@ export function usageBillingFields(
     ...(costUsd !== undefined ? { cost: formatCostUsd(costUsd) } : {}),
   }
 }
-
-export function mergeUsageTotals(parts: ChatMessageUsage[]): ChatMessageUsage | null {
-  if (parts.length === 0) return null
-  let promptTokens = 0
-  let completionTokens = 0
-  let totalTokens = 0
-  let costUsd = 0
-  let hasCost = true
-  for (const part of parts) {
-    promptTokens += part.promptTokens
-    completionTokens += part.completionTokens
-    totalTokens += part.totalTokens
-    if (typeof part.costUsd === 'number') costUsd += part.costUsd
-    else hasCost = false
-  }
-  return {
-    promptTokens,
-    completionTokens,
-    totalTokens,
-    ...(hasCost ? { costUsd } : {}),
-  }
-}

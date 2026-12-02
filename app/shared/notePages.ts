@@ -1,6 +1,7 @@
 import { noteSiblingRank } from './notePosition'
 import {
-  DAEDALUS_FOLDER,
+  POLYMATICA_FOLDER,
+  LEGACY_POLYMATICA_FOLDER,
   NOTES_FOLDER,
   relativePathOf,
   type WorkspaceFile,
@@ -71,9 +72,9 @@ export function isSidebarNotePath(folder: string, name: string): boolean {
   if (!name.toLowerCase().endsWith('.md') || name.startsWith('.')) return false
   const folderNorm = folder.replace(/\\/g, '/')
   if (
-    folderNorm === DAEDALUS_FOLDER ||
-    folderNorm.startsWith(`${DAEDALUS_FOLDER}/`) ||
-    folderNorm.includes('/.daedalus')
+    folderNorm === POLYMATICA_FOLDER ||
+    folderNorm.startsWith(`${POLYMATICA_FOLDER}/`) ||
+    folderNorm.includes(`/${LEGACY_POLYMATICA_FOLDER}`)
   ) {
     return false
   }

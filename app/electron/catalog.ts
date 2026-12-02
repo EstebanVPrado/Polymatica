@@ -2,7 +2,12 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DAEDALUS_FOLDER, type ProjectState, type ProjectSummary } from '../shared/types'
+import {
+  LEGACY_POLYMATICA_FOLDER,
+  POLYMATICA_FOLDER,
+  type ProjectState,
+  type ProjectSummary,
+} from '../shared/types'
 
 interface CatalogFile {
   activeRoot: string | null
@@ -17,36 +22,29 @@ function stringList(value: unknown): string[] {
 }
 
 function catalogPath() {
-  return path.join(app.getPath('userData'), 'daedalus-projects.json')
+  return path.join(app.getPath('userData'), 'polymatica-projects.json')
 }
 
-function legacyPath() {
-  return path.join(app.getPath('userData'), 'daedalus-project.json')
+function workspaceMetaExists(root: string) {
+  return (
+    fs.existsSync(path.join(root, POLYMATICA_FOLDER, 'workspace.json')) ||
+    fs.existsSync(path.join(root, LEGACY_POLYMATICA_FOLDER, 'workspace.json'))
+  )
 }
 
 export function mvpProjectRoot() {
   const candidates = [
-    path.resolve(app.getAppPath(), '..', 'daedalus_mvp_folder'),
-    path.resolve(app.getAppPath(), 'daedalus_mvp_folder'),
-    path.resolve(process.cwd(), '..', 'daedalus_mvp_folder'),
-    path.resolve(process.cwd(), 'daedalus_mvp_folder'),
+    path.resolve(app.getAppPath(), '..', 'polymatica_mvp_folder'),
+    path.resolve(app.getAppPath(), 'polymatica_mvp_folder'),
+    path.resolve(process.cwd(), '..', 'polymatica_mvp_folder'),
+    path.resolve(process.cwd(), 'polymatica_mvp_folder'),
   ]
-  const found = candidates.find((candidate) =>
-    fs.existsSync(path.join(candidate, DAEDALUS_FOLDER, 'workspace.json'))
-  )
+  const found = candidates.find(workspaceMetaExists)
   return found ?? candidates[0]
 }
 
 function readCatalog(): CatalogFile {
   const file = catalogPath()
-  if (!fs.existsSync(file)) {
-    // The catalog used to live in Application Support/Daedalus.
-    const previous = path.join(app.getPath('appData'), 'Daedalus', 'daedalus-projects.json')
-    if (fs.existsSync(previous)) {
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.copyFileSync(previous, file)
-    }
-  }
   if (fs.existsSync(file)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as {
@@ -60,19 +58,6 @@ function readCatalog(): CatalogFile {
       return { activeRoot, projects, hidden }
     } catch {
       return { activeRoot: null, projects: [] }
-    }
-  }
-
-  if (fs.existsSync(legacyPath())) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(legacyPath(), 'utf8')) as { root?: unknown }
-      if (typeof parsed.root === 'string' && parsed.root.trim()) {
-        const migrated: CatalogFile = { activeRoot: null, projects: [parsed.root] }
-        writeCatalog(migrated)
-        return migrated
-      }
-    } catch {
-      /* start with an empty catalog */
     }
   }
 
@@ -97,8 +82,11 @@ function describeProject(root: string): ProjectSummary {
   let name = path.basename(resolved)
   let emoji: string | undefined
   let guest: boolean | undefined
-  const workspacePath = path.join(resolved, DAEDALUS_FOLDER, 'workspace.json')
-  if (fs.existsSync(workspacePath)) {
+  const workspacePath = [
+    path.join(resolved, POLYMATICA_FOLDER, 'workspace.json'),
+    path.join(resolved, LEGACY_POLYMATICA_FOLDER, 'workspace.json'),
+  ].find((candidate) => fs.existsSync(candidate))
+  if (workspacePath) {
     try {
       const parsed = JSON.parse(fs.readFileSync(workspacePath, 'utf8')) as {
         activeId?: unknown
@@ -148,7 +136,7 @@ export function projectSnapshot(): ProjectState {
   }
 
   const mvp = mvpProjectRoot()
-  if (fs.existsSync(path.join(mvp, DAEDALUS_FOLDER))) add(mvp)
+  if (workspaceMetaExists(mvp)) add(mvp)
   for (const root of catalog.projects) add(root)
 
   let active: ProjectSummary | null = null

@@ -16,7 +16,7 @@ export type SelectionAction = {
 };
 
 export function modShortcut(key: string): string {
-  const platform = window.daedalus?.platform ?? navigator.platform;
+  const platform = window.polymatica?.platform ?? navigator.platform;
   return /mac|darwin/i.test(platform) ? `⌘${key}` : `Ctrl+${key}`;
 }
 

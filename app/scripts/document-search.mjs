@@ -1,5 +1,5 @@
 // Live check of the online PDF search behind the chat's find_documents tool.
-// Reads the search keys from .daedalus/.env in the current workspace, if present.
+// Reads the search keys from .polymatica/.env in the current workspace, if present.
 // Usage: cd app && npm run build:electron && node scripts/document-search.mjs "advaita vedanta"
 // Narrow the sources with SOURCES, e.g. SOURCES=papers or SOURCES=archive,web.
 import { readFileSync } from 'node:fs';
@@ -8,8 +8,18 @@ import { searchOnlineDocuments } from '../dist-electron/electron/documentSearch.
 const query = process.argv.slice(2).join(' ') || 'advaita vedanta';
 
 function envFromWorkspace() {
+  const candidates = ['.polymatica/.env', '.daedalus/.env'];
+  const envPath = candidates.find((candidate) => {
+    try {
+      readFileSync(candidate);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (!envPath) return {};
   try {
-    const text = readFileSync('.daedalus/.env', 'utf8');
+    const text = readFileSync(envPath, 'utf8');
     const env = {};
     for (const line of text.split('\n')) {
       const trimmed = line.trim();

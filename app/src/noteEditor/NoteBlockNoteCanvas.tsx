@@ -90,9 +90,9 @@ async function resolveAssetUrl(url: string): Promise<string> {
   if (!url || url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:')) {
     return url;
   }
-  if (!window.daedalus?.readAsset) return url;
+  if (!window.polymatica?.readAsset) return url;
   try {
-    const bytes = (await window.daedalus.readAsset(url)) as Uint8Array;
+    const bytes = (await window.polymatica.readAsset(url)) as Uint8Array;
     const blob = new Blob([bytes]);
     return URL.createObjectURL(blob);
   } catch {
@@ -176,9 +176,9 @@ export function NoteBlockNoteCanvas({
       trailingBlock: true,
       resolveFileUrl: resolveAssetUrl,
       uploadFile: async (file) => {
-        if (!window.daedalus?.writeAsset) return '';
+        if (!window.polymatica?.writeAsset) return '';
         const buf = new Uint8Array(await file.arrayBuffer());
-        const rel = (await window.daedalus.writeAsset(file.name, buf)) as string | null;
+        const rel = (await window.polymatica.writeAsset(file.name, buf)) as string | null;
         return rel ?? '';
       },
     },

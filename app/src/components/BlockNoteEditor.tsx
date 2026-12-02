@@ -515,8 +515,8 @@ function plainInserted(target: HTMLInputElement | HTMLTextAreaElement, insert: s
 }
 
 async function writeClipboard(text: string) {
-  if (window.daedalus?.writeClipboard) {
-    await window.daedalus.writeClipboard(text);
+  if (window.polymatica?.writeClipboard) {
+    await window.polymatica.writeClipboard(text);
     return;
   }
   try {
@@ -535,8 +535,8 @@ async function writeClipboard(text: string) {
 }
 
 async function readClipboard() {
-  if (window.daedalus?.readClipboard) {
-    const text = await window.daedalus.readClipboard();
+  if (window.polymatica?.readClipboard) {
+    const text = await window.polymatica.readClipboard();
     return typeof text === 'string' ? text : '';
   }
   try {
@@ -1457,7 +1457,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
 
   useEffect(() => {
     const root = editorRootRef.current;
-    if (!root || !window.daedalus?.writeAsset) return;
+    if (!root || !window.polymatica?.writeAsset) return;
     const onPaste = (event: ClipboardEvent) => {
       // The BlockNote canvas inserts pasted images itself, through its own
       // uploadFile. Handling the same paste here would add the picture twice.
@@ -1471,7 +1471,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         if (!file) return;
         void file.arrayBuffer().then((buf) => {
           const ext = file.type.split('/')[1] || 'png';
-          void window.daedalus!.writeAsset(`paste.${ext}`, new Uint8Array(buf)).then((rel) => {
+          void window.polymatica!.writeAsset(`paste.${ext}`, new Uint8Array(buf)).then((rel) => {
             if (!rel) return;
             const image: NoteBlock = {
               id: createBlockId(),
@@ -2030,9 +2030,9 @@ function NoteCoverBanner({
     }
     let cancelled = false;
     void (async () => {
-      if (!window.daedalus?.readAsset) return;
+      if (!window.polymatica?.readAsset) return;
       try {
-        const bytes = (await window.daedalus.readAsset(cover)) as Uint8Array;
+        const bytes = (await window.polymatica.readAsset(cover)) as Uint8Array;
         const blob = new Blob([bytes]);
         const url = URL.createObjectURL(blob);
         if (!cancelled) setImageUrl(url);
@@ -2072,8 +2072,8 @@ function NoteCoverBanner({
           <button
             type="button"
             onClick={async () => {
-              if (!window.daedalus) return;
-              const rel = (await window.daedalus.copyAsset()) as string | null;
+              if (!window.polymatica) return;
+              const rel = (await window.polymatica.copyAsset()) as string | null;
               if (rel) onUpdateCover(rel);
             }}
             className="rounded-md bg-black/40 px-2 py-1 text-xs text-white hover:bg-black/55 cursor-pointer"

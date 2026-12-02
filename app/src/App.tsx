@@ -24,7 +24,8 @@ import {
   DEFAULT_DOCUMENT_SOURCES,
   DocumentSources,
   CHATS_FOLDER,
-  DAEDALUS_FOLDER,
+  CHAT_SCHEMA,
+  POLYMATICA_FOLDER,
   INITIAL_LLM_PROVIDERS,
   NOTES_FOLDER,
   REFS_FOLDER,
@@ -1014,7 +1015,7 @@ type SidebarModuleFlags = Record<SidebarModule, boolean>;
 
 function defaultExpandedFolders(): Record<string, boolean> {
   return {
-    [DAEDALUS_FOLDER]: false,
+    [POLYMATICA_FOLDER]: false,
     [CHATS_FOLDER]: false,
     [NOTES_FOLDER]: false,
     [REFS_FOLDER]: false,
@@ -1288,7 +1289,7 @@ export function App() {
   const lastSentWorkstation = useRef('');
   const commitWorkspaceMetadata = useCallback((next: WorkspaceMetadata) => {
     const workspace = filesRef.current.find((file) => file.type === 'workspace');
-    if (!workspace || !window.daedalus) return;
+    if (!workspace || !window.polymatica) return;
     const withSession = (metadata: WorkspaceMetadata): WorkspaceMetadata => {
       if (!sessionLiveRef.current || !workstationRef.current) return metadata;
       return { ...metadata, workstation: workstationRef.current };
@@ -1304,7 +1305,7 @@ export function App() {
     const pending = workspaceWriteRef.current.then(async () => {
       if (projectRootRef.current !== rootAtSchedule) return;
       const latest = serializeWorkspaceMetadata(withSession(next));
-      const written = (await window.daedalus!.writePlain(fileId, latest)) as WorkspaceFile[];
+      const written = (await window.polymatica!.writePlain(fileId, latest)) as WorkspaceFile[];
       if (projectRootRef.current !== rootAtSchedule) return;
       adoptDiskFilesRef.current(written);
     });
@@ -1418,7 +1419,7 @@ export function App() {
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest('button, a, input, textarea, select, [data-no-window-zoom]')) return;
-    void window.daedalus?.toggleMaximize();
+    void window.polymatica?.toggleMaximize();
   };
 
   React.useEffect(() => {
@@ -1508,7 +1509,7 @@ export function App() {
     const json = JSON.stringify(workstationSnapshot);
     if (json === lastSentWorkstation.current) return;
     lastSentWorkstation.current = json;
-    window.daedalus?.rememberWorkstation?.(workstationSnapshot);
+    window.polymatica?.rememberWorkstation?.(workstationSnapshot);
   }, [workstationSnapshot]);
 
   useEffect(() => {
@@ -1564,7 +1565,7 @@ export function App() {
   }, []);
 
   const [settings, setSettings] = useState<WorkspaceSettings>({
-    vaultPath: '~/Documents/DaedalusVault',
+    vaultPath: '~/Documents/PolymaticaVault',
     providers: INITIAL_LLM_PROVIDERS,
     searchKeys: { brave: '', tavily: '', openalex: '' },
     activeModelIds: null,
@@ -1578,7 +1579,7 @@ export function App() {
   );
 
   const enterProject = useCallback(async (root: string) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     if (
       projectRootRef.current === root &&
       gateRef.current === 'workspace' &&
@@ -1589,7 +1590,7 @@ export function App() {
     const existing = enterFlight.current.get(root);
     if (existing) return existing;
 
-    const api = window.daedalus;
+    const api = window.polymatica;
     const run = (async () => {
       sessionLiveRef.current = false;
       projectRootRef.current = root;
@@ -1673,12 +1674,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!window.daedalus) {
+    if (!window.polymatica) {
       gateRef.current = 'projects';
       setGate('projects');
       return;
     }
-    const api = window.daedalus;
+    const api = window.polymatica;
     let offFiles: (() => void) | undefined;
     let offStream: (() => void) | undefined;
     let offProject: (() => void) | undefined;
@@ -1855,7 +1856,7 @@ export function App() {
   });
 
   useEffect(() => {
-    const subscribe = window.daedalus?.onNewFile;
+    const subscribe = window.polymatica?.onNewFile;
     if (!subscribe) return;
     const unsubscribe = subscribe((type) => {
       createFromShortcutRef.current(type);
@@ -1866,7 +1867,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const subscribe = window.daedalus?.onNewTab;
+    const subscribe = window.polymatica?.onNewTab;
     if (!subscribe) return;
     const unsubscribe = subscribe(() => {
       openLauncherRef.current();
@@ -1877,7 +1878,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const subscribe = window.daedalus?.onCloseTab;
+    const subscribe = window.polymatica?.onCloseTab;
     if (!subscribe) return;
     const unsubscribe = subscribe(() => {
       closeFocusedTabRef.current();
@@ -1891,7 +1892,7 @@ export function App() {
 
   const clearHomePending = async (current: WorkspaceFile[]): Promise<WorkspaceFile[] | null> => {
     const workspace = current.find((file) => file.type === 'workspace');
-    if (!workspace?.textContent || !window.daedalus) return null;
+    if (!workspace?.textContent || !window.polymatica) return null;
     if (!parseWorkspaceMetadata(workspace.textContent).homePending) return null;
     let parsed: Record<string, unknown>;
     try {
@@ -1904,7 +1905,7 @@ export function App() {
       parsed.workstation = workstationRef.current;
     }
     const text = JSON.stringify(parsed, null, 2) + '\n';
-    return (await window.daedalus.writePlain(workspace.id, text)) as WorkspaceFile[];
+    return (await window.polymatica.writePlain(workspace.id, text)) as WorkspaceFile[];
   };
 
   const settleHome = () => {
@@ -1980,7 +1981,7 @@ export function App() {
     pane?: PaneKey,
     projectFolder?: string | null
   ) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const folder = targetFolder ?? (type === 'note' ? NOTES_FOLDER : CHATS_FOLDER);
     const project = projectFolder === undefined ? activeLibraryProject() : projectFolder;
     const draft =
@@ -2006,7 +2007,7 @@ export function App() {
   };
 
   const handleLauncherNote = async (pane: PaneKey, launcherId: string) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const draft = placeCreatedNote(
       makeDraftNote(filesRef.current, NOTES_FOLDER, activeLibraryProject()),
       filesRef.current
@@ -2015,7 +2016,7 @@ export function App() {
   };
 
   const handleLauncherChat = async (pane: PaneKey, launcherId: string) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const draft = makeDraftChat(
       filesRef.current,
       activeLibraryProject(),
@@ -2033,10 +2034,10 @@ export function App() {
   };
 
   const handleLauncherAddPdf = async (pane: PaneKey, launcherId: string) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const before = new Set(filesRef.current.filter(isWorkspacePdf).map((file) => file.id));
     try {
-      let next = (await window.daedalus.importFiles(
+      let next = (await window.polymatica.importFiles(
         'file',
         FILES_FOLDER,
         activeLibraryProject()
@@ -2064,7 +2065,7 @@ export function App() {
     },
     options?: { newChat?: boolean; placeChatRight?: boolean }
   ) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     let chatId = options?.newChat
       ? null
       : sideChatId(layoutRef.current, source.id, filesRef.current);
@@ -2218,8 +2219,8 @@ export function App() {
   };
 
   const handleUpdatePlainFile = async (fileId: string, textContent: string) => {
-    if (!window.daedalus) return;
-    const next = (await window.daedalus.writePlain(fileId, textContent)) as WorkspaceFile[];
+    if (!window.polymatica) return;
+    const next = (await window.polymatica.writePlain(fileId, textContent)) as WorkspaceFile[];
     adoptDiskFilesRef.current(next);
   };
 
@@ -2265,7 +2266,7 @@ export function App() {
   };
 
   const discardCreatedNote = async (created: WorkspaceFile) => {
-    const api = window.daedalus;
+    const api = window.polymatica;
     if (!api) return;
     if (noteHasChildNotes(filesRef.current, created)) return;
     try {
@@ -2278,7 +2279,7 @@ export function App() {
   const promoteDraftNote = (draftId: string, force = false): Promise<string> => {
     const inflight = draftPromote.current.get(draftId);
     if (inflight) return inflight;
-    const api = window.daedalus;
+    const api = window.polymatica;
     const draft = filesRef.current.find((file) => file.id === draftId);
     if (!api || !draft || draft.type !== 'note' || !isDraftFileId(draftId)) return Promise.resolve(draftId);
     if (!force && !noteIsWorthStoring(draft)) return Promise.resolve(draftId);
@@ -2401,7 +2402,7 @@ export function App() {
 
   const demotePromotedNote = async (realId: string) => {
     const draftId = draftIdForReal(realId);
-    const api = window.daedalus;
+    const api = window.polymatica;
     if (!draftId || !api) return;
     const current = filesRef.current.find((file) => file.id === realId);
     if (!current || current.type !== 'note' || noteIsWorthStoring(current)) return;
@@ -2440,7 +2441,7 @@ export function App() {
   };
 
   const persistNote = async (fileId: string, snapshot: WorkspaceFile) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     let realId = fileId;
     if (isDraftFileId(fileId)) {
       try {
@@ -2470,7 +2471,7 @@ export function App() {
       if (blocks !== current.blocks) {
         commitFiles((prev) => prev.map((file) => (file.id === realId ? { ...file, blocks } : file)));
       }
-      await window.daedalus.writeNote(realId, toWrite);
+      await window.polymatica.writeNote(realId, toWrite);
     } finally {
       ack();
     }
@@ -2511,7 +2512,7 @@ export function App() {
   /** Write a trashed subpage back to disk and into the sidebar. */
   const materializeSubpage = async (linkedId: string) => {
     const saved = subpageTrashRef.current.get(linkedId);
-    if (!saved || saved.length === 0 || !window.daedalus) return;
+    if (!saved || saved.length === 0 || !window.polymatica) return;
     const rootId = saved[0]?.id ?? linkedId;
     const gen = (subpageDeleteGen.current.get(rootId) ?? 0) + 1;
     subpageDeleteGen.current.set(rootId, gen);
@@ -2525,13 +2526,13 @@ export function App() {
     if (real.length === 0) return;
     const acks = real.map((file) => rememberNoteWrite(file.id));
     try {
-      let listed = (await window.daedalus.listFiles()) as WorkspaceFile[];
+      let listed = (await window.polymatica.listFiles()) as WorkspaceFile[];
       if (!still()) return;
       let present = new Set(listed.map((file) => file.id));
       for (const file of real) {
         if (!still()) return;
         if (present.has(file.id)) continue;
-        listed = (await window.daedalus.writePlain(
+        listed = (await window.polymatica.writePlain(
           noteRelPath(file),
           serializeBlocksToMarkdown(file)
         )) as WorkspaceFile[];
@@ -2573,7 +2574,7 @@ export function App() {
 
   /** A removed subpage block deletes that child note, including from the sidebar. */
   const forgetRemovedSubpages = async (parentId: string, linkedIds: string[]) => {
-    if (!window.daedalus || linkedIds.length === 0) return;
+    if (!window.polymatica || linkedIds.length === 0) return;
     const parent = filesRef.current.find((file) => file.id === parentId);
     if (!parent || parent.type !== 'note') return;
     const live = pageNoteIds(parent.blocks);
@@ -2628,10 +2629,10 @@ export function App() {
         continue;
       }
       try {
-        latest = (await window.daedalus.deleteFile(id)) as WorkspaceFile[];
+        latest = (await window.polymatica.deleteFile(id)) as WorkspaceFile[];
       } catch {
         try {
-          latest = (await window.daedalus.listFiles()) as WorkspaceFile[];
+          latest = (await window.polymatica.listFiles()) as WorkspaceFile[];
         } catch {
           latest = null;
         }
@@ -2660,7 +2661,7 @@ export function App() {
   };
 
   const handleUpdateBlocks = (fileId: string, blocks: NoteBlock[], _reason: string) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const resolved = draftRealId.current.get(fileId) ?? fileId;
     const existing = filesRef.current.find((file) => file.id === resolved);
     if (!existing || existing.type !== 'note') return;
@@ -2714,7 +2715,7 @@ export function App() {
   };
 
   const handleUpdateTitle = async (fileId: string, newName: string) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const mapped = draftRealId.current.get(fileId);
     if (mapped && mapped !== fileId) return handleUpdateTitle(mapped, newName);
     const existing =
@@ -2764,9 +2765,9 @@ export function App() {
           (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0);
         if (pending) {
           const latest = filesRef.current.find((file) => file.id === fileId) ?? renamedNote;
-          await window.daedalus.writeNote(fileId, { ...latest, name: unique, title: display });
+          await window.polymatica.writeNote(fileId, { ...latest, name: unique, title: display });
         }
-        const renamed = (await window.daedalus.renameFile(fileId, unique, display)) as WorkspaceFile;
+        const renamed = (await window.polymatica.renameFile(fileId, unique, display)) as WorkspaceFile;
         const carriedBlocks =
           filesRef.current.find((file) => file.id === fileId)?.blocks ?? existing.blocks;
         if (renamed?.id && renamed.id !== fileId) {
@@ -2790,7 +2791,7 @@ export function App() {
             )
           );
         }
-        const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+        const next = (await window.polymatica.listFiles()) as WorkspaceFile[];
         const carried =
           renamed?.id
             ? next.map((file) =>
@@ -2821,10 +2822,10 @@ export function App() {
       const nextName = newName.replace(/[\\/]/g, '').trim();
       if (!nextName || nextName === tagged.name) return;
       try {
-        const renamed = (await window.daedalus.renameTaggedProject(fileId, nextName)) as WorkspaceFile;
+        const renamed = (await window.polymatica.renameTaggedProject(fileId, nextName)) as WorkspaceFile;
         const pairs = idsAfterFolderRename(files, tagged.folder, relativePathOf(renamed));
         for (const [fromId, toId] of pairs) retargetOpenFile(fromId, toId);
-        const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+        const next = (await window.polymatica.listFiles()) as WorkspaceFile[];
         adoptDiskFilesRef.current(next);
       } catch (error) {
         window.alert(error instanceof Error ? error.message : 'Could not rename that project');
@@ -2834,14 +2835,14 @@ export function App() {
     const unique = uniqueSiblingName(files, existing.folder, newName, fileId);
     if (unique === existing.name) return;
     try {
-      const renamed = (await window.daedalus.renameFile(fileId, unique)) as WorkspaceFile;
+      const renamed = (await window.polymatica.renameFile(fileId, unique)) as WorkspaceFile;
       if (existing.type === 'folder') {
         const pairs = idsAfterFolderRename(files, relativePathOf(existing), relativePathOf(renamed));
         for (const [fromId, toId] of pairs) retargetOpenFile(fromId, toId);
       } else if (renamed?.id) {
         retargetOpenFile(fileId, renamed.id);
       }
-      const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+      const next = (await window.polymatica.listFiles()) as WorkspaceFile[];
       adoptDiskFilesRef.current(next);
       if (renamed?.name) rewriteFavorites(relativePathOf(existing), relativePathOf(renamed));
     } catch (error) {
@@ -2853,9 +2854,9 @@ export function App() {
     name: string,
     emoji?: string
   ): Promise<{ id: string; name: string; folder: string } | null> => {
-    if (!window.daedalus) return null;
+    if (!window.polymatica) return null;
     try {
-      const created = (await window.daedalus.createTaggedProject(name, emoji)) as {
+      const created = (await window.polymatica.createTaggedProject(name, emoji)) as {
         folder: WorkspaceFile;
         name: string;
         files: WorkspaceFile[];
@@ -2897,7 +2898,7 @@ export function App() {
   };
 
   const handleTagFile = async (fileId: string, destFolder: string) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const existing = files.find((file) => file.id === fileId);
     if (!existing) return;
     if (isDraftFileId(fileId)) {
@@ -2914,26 +2915,26 @@ export function App() {
       const editPending =
         (noteEditGen.current.get(fileId) ?? 0) !== (noteEditAck.current.get(fileId) ?? 0);
       if (existing.type === 'note' && editPending) {
-        await window.daedalus.writeNote(fileId, existing);
+        await window.polymatica.writeNote(fileId, existing);
       }
       const inLibrary = relativePathOf(existing).startsWith(`${FILES_FOLDER}/`);
       const isNoteOrChat = existing.type === 'note' || existing.type === 'chat';
       if (isNoteOrChat || inLibrary) {
         const addingToProject =
           destFolder.startsWith(`${PROJECTS_FOLDER}/`) && destFolder.split('/').length === 2;
-        const updated = (await window.daedalus.setFileProject(
+        const updated = (await window.polymatica.setFileProject(
           fileId,
           addingToProject ? destFolder : null
         )) as WorkspaceFile;
-        const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+        const next = (await window.polymatica.listFiles()) as WorkspaceFile[];
         adoptDiskFilesRef.current(
           next.map((file) => (file.id === updated.id ? { ...file, project: updated.project } : file))
         );
         return;
       }
-      const moved = (await window.daedalus.moveFile(fileId, destFolder)) as WorkspaceFile;
+      const moved = (await window.polymatica.moveFile(fileId, destFolder)) as WorkspaceFile;
       if (moved?.id) retargetOpenFile(fileId, moved.id);
-      const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+      const next = (await window.polymatica.listFiles()) as WorkspaceFile[];
       adoptDiskFilesRef.current(next);
       if (moved?.name) rewriteFavorites(relativePathOf(existing), relativePathOf(moved));
     } catch (error) {
@@ -2942,7 +2943,7 @@ export function App() {
   };
 
   const handleDuplicateFile = async (fileId: string) => {
-    if (!window.daedalus || duplicateFlight.current) return;
+    if (!window.polymatica || duplicateFlight.current) return;
     const existing = files.find((file) => file.id === fileId);
     if (!existing || (existing.type !== 'note' && existing.type !== 'chat')) return;
     if (isDraftFileId(fileId)) {
@@ -2993,8 +2994,8 @@ export function App() {
     const desired = uniqueSiblingName(files, existing.folder, `${stem} copy${ext}`);
     duplicateFlight.current = true;
     try {
-      const created = (await window.daedalus.duplicateFile(fileId, desired)) as WorkspaceFile;
-      const next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+      const created = (await window.polymatica.duplicateFile(fileId, desired)) as WorkspaceFile;
+      const next = (await window.polymatica.listFiles()) as WorkspaceFile[];
       adoptDiskFilesRef.current(next);
       if (created?.id) setLayout((prev) => openFileInLayout(prev, created.id));
     } catch (error) {
@@ -3018,7 +3019,7 @@ export function App() {
     fileId: string,
     patch: Partial<Pick<WorkspaceFile, 'cover' | 'color' | 'order'>>
   ) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const resolved = draftRealId.current.get(fileId) ?? fileId;
     const existing = filesRef.current.find((f) => f.id === resolved);
     if (!existing) return;
@@ -3105,7 +3106,7 @@ export function App() {
   };
 
   const handleNestNote = async (childId: string, parentId: string | null) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     if (isDraftFileId(childId) || (parentId != null && isDraftFileId(parentId))) {
       if (!isDraftFileId(childId)) return;
       const child = filesRef.current.find((file) => file.id === childId);
@@ -3123,7 +3124,7 @@ export function App() {
       return;
     }
     try {
-      const result = (await window.daedalus.nestNote(childId, parentId)) as {
+      const result = (await window.polymatica.nestNote(childId, parentId)) as {
         moved: WorkspaceFile;
         files: WorkspaceFile[];
       };
@@ -3142,12 +3143,12 @@ export function App() {
   };
 
   const handleNoteReorder = async (fileId: string, order: number) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     if (isDraftFileId(fileId)) {
       commitFiles((prev) => prev.map((file) => (file.id === fileId ? { ...file, order } : file)));
       return;
     }
-    const next = (await window.daedalus.setNoteOrder(fileId, order)) as WorkspaceFile[];
+    const next = (await window.polymatica.setNoteOrder(fileId, order)) as WorkspaceFile[];
     adoptDiskFilesRef.current(next);
   };
 
@@ -3179,8 +3180,8 @@ export function App() {
   };
 
   const handleCopyNotePath = async (rel: string) => {
-    if (!window.daedalus) return;
-    await window.daedalus.writeClipboard(rel);
+    if (!window.polymatica) return;
+    await window.polymatica.writeClipboard(rel);
   };
 
   const handleOpenNoteInSplit = (fileId: string) => {
@@ -3192,10 +3193,10 @@ export function App() {
   };
 
   const handleCreateFolder = async (name: string, parent = FILES_FOLDER): Promise<string | null> => {
-    if (!window.daedalus) return null;
+    if (!window.polymatica) return null;
     const folder = parent || FILES_FOLDER;
     try {
-      const next = (await window.daedalus.createFolder(
+      const next = (await window.polymatica.createFolder(
         name,
         folder,
         activeLibraryProject()
@@ -3215,14 +3216,14 @@ export function App() {
     name: string,
     parent = FILES_FOLDER
   ): Promise<{ id: string; name: string } | null> => {
-    if (!window.daedalus) return null;
+    if (!window.polymatica) return null;
     try {
-      const created = (await window.daedalus.createPlainFile(
+      const created = (await window.polymatica.createPlainFile(
         name,
         parent || FILES_FOLDER,
         activeLibraryProject()
       )) as WorkspaceFile;
-      let next = (await window.daedalus.listFiles()) as WorkspaceFile[];
+      let next = (await window.polymatica.listFiles()) as WorkspaceFile[];
       const cleared = await clearHomePending(next);
       if (cleared) next = cleared;
       adoptDiskFilesRef.current(next);
@@ -3243,14 +3244,14 @@ export function App() {
     parent?: string,
     projectFolder?: string | null
   ) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const dest =
       parent && (parent === FILES_FOLDER || parent.startsWith(`${FILES_FOLDER}/`))
         ? parent
         : FILES_FOLDER;
     try {
       const tag = projectFolder === undefined ? activeLibraryProject() : projectFolder;
-      const next = (await window.daedalus.importFiles(kind, dest, tag)) as WorkspaceFile[];
+      const next = (await window.polymatica.importFiles(kind, dest, tag)) as WorkspaceFile[];
       adoptDiskFilesRef.current(next);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not add that');
@@ -3268,8 +3269,8 @@ export function App() {
     document: FoundDocument,
     folder: string
   ): Promise<WorkspaceFile> => {
-    if (!window.daedalus) throw new Error('Downloads need the desktop app.');
-    const response = await window.daedalus.downloadDocument(
+    if (!window.polymatica) throw new Error('Downloads need the desktop app.');
+    const response = await window.polymatica.downloadDocument(
       { url: document.url, name: document.title },
       folder,
       activeLibraryProject()
@@ -3303,14 +3304,14 @@ export function App() {
     const toSave = new Set(changed);
     try {
       const roots = realNoteDeleteRoots(library, doomed);
-      if (roots.length > 0 && window.daedalus) {
+      if (roots.length > 0 && window.polymatica) {
         let listed: WorkspaceFile[] | null = null;
         for (const id of roots) {
           try {
-            listed = (await window.daedalus.deleteFile(id)) as WorkspaceFile[];
+            listed = (await window.polymatica.deleteFile(id)) as WorkspaceFile[];
           } catch {
             try {
-              listed = (await window.daedalus.listFiles()) as WorkspaceFile[];
+              listed = (await window.polymatica.listFiles()) as WorkspaceFile[];
             } catch {
               listed = null;
             }
@@ -3343,7 +3344,7 @@ export function App() {
   };
 
   const handleDeleteFile = async (fileId: string) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const target = filesRef.current.find((file) => file.id === fileId);
     if (!target) return;
     if (target.type === 'note') {
@@ -3366,7 +3367,7 @@ export function App() {
     if (taggedProject) {
       const message = `Delete “${taggedProject.name}”? Notes, chats, and files stay in your library. Only the project is removed.`;
       if (!window.confirm(message)) return;
-      const next = (await window.daedalus.deleteTaggedProject(fileId)) as WorkspaceFile[];
+      const next = (await window.polymatica.deleteTaggedProject(fileId)) as WorkspaceFile[];
       adoptDiskFilesRef.current(next);
       const tabId = userProjectTabId(taggedProject.folder);
       const meta = readWorkspaceMetadata();
@@ -3393,7 +3394,7 @@ export function App() {
       });
       return;
     }
-    const next = (await window.daedalus.deleteFile(fileId)) as WorkspaceFile[];
+    const next = (await window.polymatica.deleteFile(fileId)) as WorkspaceFile[];
     adoptDiskFilesRef.current(next);
     const doomedSet = new Set(doomed);
     setLayout((prev) => {
@@ -3420,7 +3421,7 @@ export function App() {
     rewindBeforeMessageId?: string,
     quotes: ChatQuote[] = []
   ) => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const liveFiles = filesRef.current;
     const homeChat = chatFileId === HOME_CHAT_ID;
     const chatFile = liveFiles.find((f) => f.id === chatFileId);
@@ -3453,7 +3454,7 @@ export function App() {
       .filter(Boolean)
       .join('\n\n');
     const attachmentSummary = attachments.map((a) => `${a.kind}: ${a.name}`).join(', ');
-    const result = (await window.daedalus.chatSend({
+    const result = (await window.polymatica.chatSend({
       chatId: chatFileId,
       userText,
       modelId,
@@ -3489,8 +3490,8 @@ export function App() {
    * chat shows the same chip; a draft keeps them until it is written.
    */
   const persistChatMode = (chatFileId: string, mode: ChatMode, sources: DocumentSources) => {
-    if (isDraftFileId(chatFileId) || !window.daedalus) return;
-    void window.daedalus
+    if (isDraftFileId(chatFileId) || !window.polymatica) return;
+    void window.polymatica
       .writeChatMode(chatFileId, { chatMode: mode, documentSources: sources })
       .then((next) => adoptDiskFilesRef.current(next as WorkspaceFile[]))
       .catch(() => {
@@ -3523,7 +3524,7 @@ export function App() {
   };
 
   const handleComposeDraftChat = async (draftId: string, composed: ChatComposeDraft) => {
-    if (!window.daedalus) throw new Error('Open the Polymatica window to start a chat.');
+    if (!window.polymatica) throw new Error('Open the Polymatica window to start a chat.');
     if (!composeHasSend(composed)) {
       throw new Error('Write a message before saving the chat.');
     }
@@ -3532,14 +3533,14 @@ export function App() {
     const project = existing.project;
     const folder = existing.folder || CHATS_FOLDER;
     const name = chatNameForFirstMessage(composed, filesRef.current, folder, existing.name, draftId);
-    const created = (await window.daedalus.createFile(
+    const created = (await window.polymatica.createFile(
       'chat',
       name,
       folder,
       project ?? null
     )) as WorkspaceFile;
-    let next = (await window.daedalus.writeChat(created.id, {
-      schema: 'daedalus.chat.v1',
+    let next = (await window.polymatica.writeChat(created.id, {
+      schema: CHAT_SCHEMA,
       file: created.name,
       selectedModel: composed.modelId,
       chatMode: composed.chatMode ?? 'agent',
@@ -3565,7 +3566,7 @@ export function App() {
   };
 
   const handleBeginChatFromHome = async (draft: ChatComposeDraft) => {
-    if (!window.daedalus) throw new Error('Open the Polymatica window to start a chat.');
+    if (!window.polymatica) throw new Error('Open the Polymatica window to start a chat.');
     if (!composeHasSend(draft)) {
       throw new Error('Write a message before saving the chat.');
     }
@@ -3578,14 +3579,14 @@ export function App() {
       CHATS_FOLDER,
       `AI Thread ${count}.json`
     );
-    const created = (await window.daedalus.createFile(
+    const created = (await window.polymatica.createFile(
       'chat',
       name,
       CHATS_FOLDER,
       project
     )) as WorkspaceFile;
-    let next = (await window.daedalus.writeChat(created.id, {
-      schema: 'daedalus.chat.v1',
+    let next = (await window.polymatica.writeChat(created.id, {
+      schema: CHAT_SCHEMA,
       file: created.name,
       selectedModel: draft.modelId,
       chatMode: draft.chatMode ?? 'agent',
@@ -3637,7 +3638,7 @@ export function App() {
 
   const handleUpdateSettings = async (next: WorkspaceSettings) => {
     setSettings(next);
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     const patch: Record<string, string | null> = {};
     for (const p of next.providers) {
       patch[p.envVar] = p.apiKey;
@@ -3651,7 +3652,7 @@ export function App() {
     patch.BRAVE_SEARCH_API_KEY = next.searchKeys.brave.trim();
     patch.TAVILY_API_KEY = next.searchKeys.tavily.trim();
     patch.OPENALEX_API_KEY = next.searchKeys.openalex.trim();
-    const result = await window.daedalus.writeEnv(patch);
+    const result = await window.polymatica.writeEnv(patch);
     setSettings((s) => ({
       ...s,
       providers: result.providers,
@@ -3875,7 +3876,7 @@ export function App() {
     tabDragRef.current = drag;
     setTabDrag(drag);
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', `daedalus-tab:${fileId}`);
+    event.dataTransfer.setData('text/plain', `polymatica-tab:${fileId}`);
     event.dataTransfer.setDragImage(event.currentTarget, 24, 16);
     document.body.style.cursor = 'grabbing';
 
@@ -4160,20 +4161,20 @@ export function App() {
         onImportFile={() => void handleImport('file', FILES_FOLDER, folder)}
         onImportFolder={() => void handleImport('folder', FILES_FOLDER, folder)}
         onRename={(name) => {
-          void window.daedalus
+          void window.polymatica
             ?.renameTaggedProject(project.id, name)
-            .then(() => window.daedalus?.listFiles())
+            .then(() => window.polymatica?.listFiles())
             .then((next) => {
               if (next) adoptDiskFilesRef.current(next as WorkspaceFile[]);
             });
         }}
         onUpdateDescription={(description) => {
-          void window.daedalus
+          void window.polymatica
             ?.updateProjectMarker(project.id, { description })
             .then((next) => adoptDiskFilesRef.current(next));
         }}
         onUpdateEmoji={(emoji) => {
-          void window.daedalus
+          void window.polymatica
             ?.updateProjectMarker(project.id, { emoji })
             .then((next) => adoptDiskFilesRef.current(next));
         }}
@@ -4258,7 +4259,7 @@ export function App() {
 
   const handleLogout = () => {
     setProjectError(null);
-    void window.daedalus?.closeProject();
+    void window.polymatica?.closeProject();
   };
 
   // A remembered workspace opens asynchronously at launch. Keep the window on a
@@ -4285,35 +4286,35 @@ export function App() {
         }}
         onCreateProject={async (name, directory) => {
           setProjectError(null);
-          if (!window.daedalus) {
+          if (!window.polymatica) {
             throw new Error('Open the Polymatica window to choose a folder.');
           }
-          await window.daedalus.createProject(name, directory);
+          await window.polymatica.createProject(name, directory);
         }}
         onPickFolder={async () => {
           setProjectError(null);
-          if (!window.daedalus) {
+          if (!window.polymatica) {
             throw new Error('Open the Polymatica window to choose a folder.');
           }
-          await window.daedalus.pickProject();
+          await window.polymatica.pickProject();
         }}
         onChooseDirectory={async () => {
-          if (!window.daedalus) {
+          if (!window.polymatica) {
             throw new Error('Open the Polymatica window to choose a folder.');
           }
-          return window.daedalus.chooseDirectory();
+          return window.polymatica.chooseDirectory();
         }}
         onRefresh={async () => {
-          if (!window.daedalus) return;
-          const state = await window.daedalus.projectState();
+          if (!window.polymatica) return;
+          const state = await window.polymatica.projectState();
           setProjects(state.projects);
           setDefaultDirectory(state.defaultDirectory);
         }}
         onRemoveProject={async (root) => {
-          if (!window.daedalus) {
+          if (!window.polymatica) {
             throw new Error('Open the Polymatica window to remove a workspace from the list.');
           }
-          const state = await window.daedalus.forgetProject(root);
+          const state = await window.polymatica.forgetProject(root);
           setProjects(state.projects);
           setDefaultDirectory(state.defaultDirectory);
         }}

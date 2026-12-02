@@ -630,14 +630,14 @@ export function PdfViewer({
     setCurrentPage(1);
     setMenu(null);
 
-    if (!window.daedalus?.readFileBytes) {
+    if (!window.polymatica?.readFileBytes) {
       setError('Restart Polymatica to open this PDF.');
       return;
     }
 
     void (async () => {
       try {
-        const raw = await window.daedalus.readFileBytes(file.id);
+        const raw = await window.polymatica.readFileBytes(file.id);
         if (cancelled) return;
         const data = raw instanceof Uint8Array ? new Uint8Array(raw) : new Uint8Array(raw);
         const task = getDocument({ data, useSystemFonts: true });

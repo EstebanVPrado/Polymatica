@@ -137,6 +137,6 @@ const api = {
   writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke(IPC.editClipboardWrite, text),
 }
 
-contextBridge.exposeInMainWorld('daedalus', api)
+contextBridge.exposeInMainWorld('polymatica', api)
 
-export type DaedalusApi = typeof api
+export type PolymaticaApi = typeof api

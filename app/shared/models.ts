@@ -14,7 +14,7 @@ export interface ModelOption {
 
 /**
  * Shipped default. It is the menu id for new chats until the workspace
- * writes `DEFAULT_MODEL` to `.daedalus/.env`.
+ * writes `DEFAULT_MODEL` to `.polymatica/.env`.
  */
 export const DEFAULT_MODEL_ID = 'anthropic/claude-sonnet-5-5'
 

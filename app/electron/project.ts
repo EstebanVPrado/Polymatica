@@ -4,7 +4,8 @@ import chokidar from 'chokidar'
 import type { BrowserWindow } from 'electron'
 import {
   CHATS_FOLDER,
-  DAEDALUS_FOLDER,
+  POLYMATICA_FOLDER,
+  LEGACY_POLYMATICA_FOLDER,
   FILES_FOLDER,
   FILES_INDEX,
   FILES_INDEX_SCHEMA,
@@ -15,6 +16,7 @@ import {
   PROJECTS_FOLDER,
   fileIdForRelative,
   idsAfterFolderRename,
+  isChatSchema,
   isLibraryRel,
   projectSlug,
   relativePathOf,
@@ -31,17 +33,16 @@ import {
 import { chatModeFrom, documentSourcesFrom, parseProjectMarker, serializeChatToJson } from '../shared/types'
 import { companionDirRel, noteSiblings, parentNoteRel } from '../shared/notePages'
 import { orderForNewSibling, type NewNotePosition } from '../shared/notePosition'
-import { ensureProjectScaffold } from './seed'
 
 export { fileIdForRelative }
 
-const DAEDALUS_META_FILES = new Set(['.env', 'workspace.json'])
+const POLYMATICA_META_FILES = new Set(['.env', 'workspace.json'])
 
 function inferFileType(relPath: string): WorkspaceFile['type'] {
   const base = path.posix.basename(relPath.replace(/\\/g, '/'))
   if (base === PROJECT_MARKER) return 'file'
-  if (relPath === `${DAEDALUS_FOLDER}/.env`) return 'env'
-  if (relPath === `${DAEDALUS_FOLDER}/workspace.json`) return 'workspace'
+  if (relPath === `${POLYMATICA_FOLDER}/.env`) return 'env'
+  if (relPath === `${POLYMATICA_FOLDER}/workspace.json`) return 'workspace'
   if (relPath.endsWith('.json') && relPath.startsWith(`${CHATS_FOLDER}/`)) return 'chat'
   if (relPath.endsWith('.md') && relPath.startsWith(`${NOTES_FOLDER}/`)) return 'note'
   if (relPath.endsWith('.md')) return 'note'
@@ -85,7 +86,6 @@ export class ProjectStore {
 
   async openProject(root: string, window: BrowserWindow | null): Promise<{ root: string; files: WorkspaceFile[] }> {
     this.projectRoot = path.resolve(root)
-    ensureProjectScaffold(this.projectRoot)
     this.startWatch(window)
     const files = this.listFiles()
     return { root: this.projectRoot, files }
@@ -373,7 +373,7 @@ export class ProjectStore {
    */
   activeProjectFolder(): string | null {
     if (!this.projectRoot) return null
-    const abs = path.join(this.projectRoot, DAEDALUS_FOLDER, 'workspace.json')
+    const abs = path.join(this.projectRoot, POLYMATICA_FOLDER, 'workspace.json')
     let active: unknown
     try {
       const data = JSON.parse(fs.readFileSync(abs, 'utf8')) as {
@@ -476,7 +476,7 @@ export class ProjectStore {
   }
 
   private libraryIndexPath(): string {
-    return path.join(this.projectRoot!, DAEDALUS_FOLDER, FILES_INDEX)
+    return path.join(this.projectRoot!, POLYMATICA_FOLDER, FILES_INDEX)
   }
 
   private readLibraryTags(): Record<string, string> {
@@ -746,7 +746,7 @@ export class ProjectStore {
       }
     }
     const reserved = new Set([
-      DAEDALUS_FOLDER,
+      POLYMATICA_FOLDER,
       NOTES_FOLDER,
       CHATS_FOLDER,
       REFS_FOLDER,
@@ -781,7 +781,7 @@ export class ProjectStore {
     if (!lower.endsWith('.json')) return false
     try {
       const data = JSON.parse(fs.readFileSync(abs, 'utf8')) as { schema?: string }
-      return data.schema === 'daedalus.chat.v1'
+      return isChatSchema(data.schema)
     } catch {
       return false
     }
@@ -827,7 +827,7 @@ export class ProjectStore {
           } catch {
             continue
           }
-          if (schema !== 'daedalus.chat.v1') continue
+          if (!isChatSchema(schema)) continue
           const chatsDir = path.join(this.projectRoot!, CHATS_FOLDER)
           fs.mkdirSync(chatsDir, { recursive: true })
           const fileName = unusedName(chatsDir, name)
@@ -869,7 +869,7 @@ export class ProjectStore {
       } catch {
         throw new Error('Could not read that chat')
       }
-      if (data.schema !== 'daedalus.chat.v1') throw new Error('Not a chat file')
+      if (!isChatSchema(data.schema)) throw new Error('Not a chat file')
       const entry = this.fileEntry(
         relativeFromProject(this.projectRoot!, abs),
         abs,
@@ -926,7 +926,7 @@ export class ProjectStore {
   private settleRootProjects() {
     if (!this.projectRoot) return
     const reserved = new Set([
-      DAEDALUS_FOLDER,
+      POLYMATICA_FOLDER,
       NOTES_FOLDER,
       CHATS_FOLDER,
       REFS_FOLDER,
@@ -1043,7 +1043,7 @@ export class ProjectStore {
   copyAssetFromSystem(sourcePath: string): string {
     if (!this.projectRoot) throw new Error('No project open')
     if (!fs.existsSync(sourcePath)) throw new Error('Source file is missing')
-    const assetsRel = `${DAEDALUS_FOLDER}/assets`
+    const assetsRel = `${POLYMATICA_FOLDER}/assets`
     const assetsAbs = this.assertInside(path.join(this.projectRoot, assetsRel))
     fs.mkdirSync(assetsAbs, { recursive: true })
     const fileName = unusedName(assetsAbs, path.basename(sourcePath))
@@ -1055,13 +1055,18 @@ export class ProjectStore {
 
   readWorkspaceAsset(rel: string): Buffer {
     if (!this.projectRoot) throw new Error('No project open')
-    const abs = this.assertInside(path.join(this.projectRoot, rel.replace(/^\.\//, '')))
+    let assetRel = rel.replace(/^\.\//, '')
+    // Notes saved before the rename point at `.daedalus/assets/…`.
+    if (assetRel.startsWith(`${LEGACY_POLYMATICA_FOLDER}/`)) {
+      assetRel = `${POLYMATICA_FOLDER}/${assetRel.slice(LEGACY_POLYMATICA_FOLDER.length + 1)}`
+    }
+    const abs = this.assertInside(path.join(this.projectRoot, assetRel))
     return fs.readFileSync(abs)
   }
 
   writeWorkspaceAsset(fileName: string, bytes: Buffer): string {
     if (!this.projectRoot) throw new Error('No project open')
-    const assetsRel = `${DAEDALUS_FOLDER}/assets`
+    const assetsRel = `${POLYMATICA_FOLDER}/assets`
     const assetsAbs = this.assertInside(path.join(this.projectRoot, assetsRel))
     fs.mkdirSync(assetsAbs, { recursive: true })
     const base = fileName.replace(/[^\w.\-]+/g, '_') || 'paste.png'
@@ -1083,10 +1088,10 @@ export class ProjectStore {
     }
     const currentRel = relativeFromProject(this.projectRoot, abs)
     if (
-      currentRel === DAEDALUS_FOLDER ||
-      currentRel.startsWith(`${DAEDALUS_FOLDER}/`)
+      currentRel === POLYMATICA_FOLDER ||
+      currentRel.startsWith(`${POLYMATICA_FOLDER}/`)
     ) {
-      throw new Error('Workspace settings stay in .daedalus')
+      throw new Error(`Workspace settings stay in ${POLYMATICA_FOLDER}`)
     }
     const destRel = destFolder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
     if (destRel.split('/').some((part) => part === '..' || part === '.')) {
@@ -1350,7 +1355,7 @@ export class ProjectStore {
     const abs = this.resolve(fileId)
     const rel = relativeFromProject(this.projectRoot!, abs)
     if (
-      rel === DAEDALUS_FOLDER ||
+      rel === POLYMATICA_FOLDER ||
       rel === PROJECTS_FOLDER ||
       rel === FILES_FOLDER ||
       rel === NOTES_FOLDER ||
@@ -1359,7 +1364,7 @@ export class ProjectStore {
     ) {
       return
     }
-    if (DAEDALUS_META_FILES.has(path.basename(abs))) return
+    if (POLYMATICA_META_FILES.has(path.basename(abs))) return
     if (isLibraryRel(rel)) this.dropLibraryTagsUnder(rel)
     const stat = fs.statSync(abs)
     if (stat.isDirectory()) {
@@ -1381,7 +1386,7 @@ export class ProjectStore {
     const currentRel = relativeFromProject(this.projectRoot!, abs)
     if (
       currentRel === PROJECTS_FOLDER ||
-      currentRel === DAEDALUS_FOLDER ||
+      currentRel === POLYMATICA_FOLDER ||
       currentRel === FILES_FOLDER
     ) {
       throw new Error('That folder stays where it is')
@@ -1479,7 +1484,7 @@ export class ProjectStore {
     } catch {
       return
     }
-    if (!data || data.schema !== 'daedalus.chat.v1') return
+    if (!data || !isChatSchema(data.schema)) return
     data.file = fileName
     if ('localPath' in data) data.localPath = abs
     this.expectOwnWrite(abs)

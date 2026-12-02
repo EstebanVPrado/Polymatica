@@ -5,7 +5,6 @@ import os from 'node:os'
 import { IPC } from '../shared/ipc'
 import { ProjectStore } from './project'
 import { clearActiveProject, forgetProject, projectSnapshot, rememberProject } from './catalog'
-import { ensureProjectScaffold } from './seed'
 import {
   configuredProviderIds,
   providersFromEnv,
@@ -17,7 +16,15 @@ import { runAgentCompletion } from './chat'
 import { readPdfFile } from './pdfText'
 import { downloadPdfToTemp } from './documentDownload'
 import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentSources, WorkspaceFile, WorkstationState } from '../shared/types'
-import { DAEDALUS_FOLDER, FILES_FOLDER, chatModeFrom, documentSourcesFrom, parseWorkstationState } from '../shared/types'
+import {
+  POLYMATICA_FOLDER,
+  FILES_FOLDER,
+  LEGACY_WORKSPACE_SCHEMA,
+  WORKSPACE_SCHEMA,
+  chatModeFrom,
+  documentSourcesFrom,
+  parseWorkstationState,
+} from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
 import type { NewNotePosition } from '../shared/notePosition'
 
@@ -36,7 +43,7 @@ function flushWorkstationNow() {
   if (!remembered) return
   const signature = `${remembered.root}\n${JSON.stringify(remembered.state)}`
   if (signature === lastFlushedSignature) return
-  const file = path.join(remembered.root, DAEDALUS_FOLDER, 'workspace.json')
+  const file = path.join(remembered.root, POLYMATICA_FOLDER, 'workspace.json')
   if (!fs.existsSync(file)) return
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
@@ -62,7 +69,7 @@ function scheduleWorkstationFlush() {
 
 /** Keep a renderer rewrite of workspace.json from dropping the session the main process is holding. */
 function withRememberedWorkstation(fileId: string, text: string): string {
-  if (!text.includes('daedalus.workspace.v1')) return text
+  if (!text.includes(WORKSPACE_SCHEMA) && !text.includes(LEGACY_WORKSPACE_SCHEMA)) return text
   const remembered = rememberedWorkstation
   const root = projectStore.projectRoot
   if (!remembered || !root || path.resolve(root) !== remembered.root) return text
@@ -72,7 +79,7 @@ function withRememberedWorkstation(fileId: string, text: string): string {
   } catch {
     return text
   }
-  const workspaceFile = path.join(root, DAEDALUS_FOLDER, 'workspace.json')
+  const workspaceFile = path.join(root, POLYMATICA_FOLDER, 'workspace.json')
   if (path.resolve(abs) !== path.resolve(workspaceFile)) return text
   try {
     const parsed = JSON.parse(text) as Record<string, unknown>
@@ -269,7 +276,6 @@ async function openAndRemember(root: string) {
   if (!fs.existsSync(resolved)) throw new Error('That folder is missing')
   const current = projectStore.projectRoot ? path.resolve(projectStore.projectRoot) : null
   if (current && current !== resolved) dropRememberedWorkstation()
-  ensureProjectScaffold(resolved)
   const opened = await projectStore.openProject(resolved, mainWindow)
   rememberProject(resolved)
   broadcastProject()
@@ -330,44 +336,12 @@ function projectFolderName(name: string) {
 
 function envPath(): string {
   if (!projectStore.projectRoot) throw new Error('No project')
-  return path.join(projectStore.projectRoot, '.daedalus', '.env')
+  return path.join(projectStore.projectRoot, POLYMATICA_FOLDER, '.env')
 }
 
 // Menu bar and process name. The Dock label is the Polymatica.app bundle
-// launched by electron/run-daedalus.sh, not this call.
+// launched by electron/run-polymatica.sh, not this call.
 app.setName('Polymatica')
-
-// Electron names the userData folder after the app, and it creates that folder
-// before this module runs. The app shipped as "Polymatica AI", so move the old
-// folder's contents over once, before anything reads them, to keep the
-// remembered workspaces, the session, and the renderer’s localStorage.
-function migrateUserDataFromFormerName() {
-  const current = app.getPath('userData')
-  const previous = path.join(app.getPath('appData'), 'Polymatica AI')
-  if (current === previous || !fs.existsSync(previous)) return
-  for (const entry of fs.readdirSync(previous)) {
-    const from = path.join(previous, entry)
-    const to = path.join(current, entry)
-    if (fs.existsSync(to)) continue
-    try {
-      fs.renameSync(from, to)
-    } catch {
-      try {
-        fs.cpSync(from, to, { recursive: true })
-        fs.rmSync(from, { recursive: true, force: true })
-      } catch {
-        // Leave this entry in the old folder.
-      }
-    }
-  }
-  try {
-    if (fs.readdirSync(previous).length === 0) fs.rmdirSync(previous)
-  } catch {
-    // The old folder still holds something, or is in use. Leave it.
-  }
-}
-
-migrateUserDataFromFormerName()
 
 function dockIconPath() {
   // Compiled main lives in dist-electron/electron; the PNG stays at app/build.
@@ -437,11 +411,6 @@ function registerIpc() {
     if (!directory || !fs.existsSync(directory)) throw new Error('Choose a folder for the workspace')
     const root = path.join(directory, folderName)
     fs.mkdirSync(root, { recursive: true })
-    const icon = typeof emoji === 'string' ? emoji.trim() : ''
-    ensureProjectScaffold(root, {
-      name: name.trim(),
-      ...(icon ? { emoji: icon } : {}),
-    })
     return openAndRemember(root)
   })
 

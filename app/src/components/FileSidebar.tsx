@@ -37,7 +37,7 @@ import {
   CHAT_DROP_TEXT_PREFIX,
   CHATS_FOLDER,
   ChatAttachmentKind,
-  DAEDALUS_FOLDER,
+  POLYMATICA_FOLDER,
   FILES_FOLDER,
   NOTES_FOLDER,
   REFS_FOLDER,
@@ -686,14 +686,14 @@ export const UserNameDropdown: React.FC<{
   }, [open]);
 
   React.useEffect(() => {
-    if (!window.daedalus) return;
+    if (!window.polymatica) return;
     let cancelled = false;
-    void window.daedalus.projectState().then((state) => {
+    void window.polymatica.projectState().then((state) => {
       if (cancelled) return;
       setKnownProjects(state.projects);
       setActiveRoot(state.active?.root ?? '');
     }).catch(() => {});
-    const unsubscribe = window.daedalus.onProjectChanged((state) => {
+    const unsubscribe = window.polymatica.onProjectChanged((state) => {
       setKnownProjects(state.projects);
       setActiveRoot(state.active?.root ?? '');
     });
@@ -705,8 +705,8 @@ export const UserNameDropdown: React.FC<{
 
   const chooseProject = (root: string) => {
     setOpen(false);
-    if (!window.daedalus || !root || root === activeRoot) return;
-    void window.daedalus.openProject(root).catch(() => {});
+    if (!window.polymatica || !root || root === activeRoot) return;
+    void window.polymatica.openProject(root).catch(() => {});
   };
 
   const closeAdd = () => {
@@ -750,7 +750,7 @@ export const UserNameDropdown: React.FC<{
       setAddError(null);
     }
     void (async () => {
-      if (!window.daedalus) {
+      if (!window.polymatica) {
         if (!cancelled) {
           setKnownProjects([]);
           setActiveRoot('');
@@ -762,7 +762,7 @@ export const UserNameDropdown: React.FC<{
         return;
       }
       try {
-        const state = await window.daedalus.projectState();
+        const state = await window.polymatica.projectState();
         if (cancelled) return;
         setKnownProjects(state.projects);
         setActiveRoot(state.active?.root ?? '');
@@ -781,7 +781,7 @@ export const UserNameDropdown: React.FC<{
   }, [addMode]);
 
   const openExisting = async (root: string) => {
-    if (!window.daedalus) {
+    if (!window.polymatica) {
       setAddError('Open the Polymatica window to choose a folder.');
       return;
     }
@@ -792,7 +792,7 @@ export const UserNameDropdown: React.FC<{
     setAddError(null);
     setAddPending(true);
     try {
-      await window.daedalus.openProject(root);
+      await window.polymatica.openProject(root);
       closeAdd();
     } catch (error) {
       setAddError(error instanceof Error ? error.message : 'Could not open that workspace');
@@ -801,14 +801,14 @@ export const UserNameDropdown: React.FC<{
   };
 
   const pickExisting = async () => {
-    if (!window.daedalus) {
+    if (!window.polymatica) {
       setAddError('Open the Polymatica window to choose a folder.');
       return;
     }
     setAddError(null);
     setAddPending(true);
     try {
-      const opened = await window.daedalus.pickProject();
+      const opened = await window.polymatica.pickProject();
       if (opened) closeAdd();
       else setAddPending(false);
     } catch (error) {
@@ -818,13 +818,13 @@ export const UserNameDropdown: React.FC<{
   };
 
   const chooseCreateDirectory = async () => {
-    if (!window.daedalus) {
+    if (!window.polymatica) {
       setAddError('Open the Polymatica window to choose a folder.');
       return;
     }
     setAddError(null);
     try {
-      const next = await window.daedalus.chooseDirectory();
+      const next = await window.polymatica.chooseDirectory();
       if (next) setDraftDirectory(next);
     } catch (error) {
       setAddError(error instanceof Error ? error.message : 'Could not choose a folder');
@@ -835,7 +835,7 @@ export const UserNameDropdown: React.FC<{
     event.preventDefault();
     const trimmed = draftName.trim();
     if (!trimmed) return;
-    if (!window.daedalus) {
+    if (!window.polymatica) {
       setAddError('Open the Polymatica window to choose a folder.');
       return;
     }
@@ -846,7 +846,7 @@ export const UserNameDropdown: React.FC<{
     setAddError(null);
     setAddPending(true);
     try {
-      await window.daedalus.createProject(
+      await window.polymatica.createProject(
         trimmed,
         draftDirectory,
         draftEmoji || undefined
@@ -1289,7 +1289,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     expandedFoldersProp,
     onExpandedFoldersChange,
     {
-      [DAEDALUS_FOLDER]: false,
+      [POLYMATICA_FOLDER]: false,
       [CHATS_FOLDER]: false,
       [NOTES_FOLDER]: false,
       [REFS_FOLDER]: false,
@@ -1505,7 +1505,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   const ensureFolderExpanded = (folderKey: string) => {
     setExpandedFolders((prev) => {
       const next: Record<string, boolean> = { ...prev, [folderKey]: true };
-      if (folderKey.startsWith(`${DAEDALUS_FOLDER}/`)) next[DAEDALUS_FOLDER] = true;
+      if (folderKey.startsWith(`${POLYMATICA_FOLDER}/`)) next[POLYMATICA_FOLDER] = true;
       const parts = folderKey.split('/');
       for (let index = 1; index < parts.length; index += 1) {
         next[parts.slice(0, index).join('/')] = true;

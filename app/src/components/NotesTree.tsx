@@ -14,7 +14,7 @@ import {
   type NoteTreeNode,
 } from '@shared/notePages';
 
-const NOTE_DRAG_MIME = 'application/x-daedalus-note-tree';
+const NOTE_DRAG_MIME = 'application/x-polymatica-note-tree';
 
 export function NotesTree({
   notes,

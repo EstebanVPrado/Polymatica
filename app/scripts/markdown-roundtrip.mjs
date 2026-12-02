@@ -31,7 +31,7 @@ path: "notes/Roundtrip.md"
 | --- | --- |
 | a | b |
 
-![cap](.daedalus/assets/x.png "w=320 a=center")
+![cap](.polymatica/assets/x.png "w=320 a=center")
 `;
 
 const blocks = parseMarkdownToBlocks(md);

@@ -34,11 +34,11 @@ import {
 import { AnchoredEmojiPicker } from './EmojiPicker';
 
 export interface SearchKeySettings {
-  /** `BRAVE_SEARCH_API_KEY` in `.daedalus/.env`. */
+  /** `BRAVE_SEARCH_API_KEY` in `.polymatica/.env`. */
   brave: string;
-  /** `TAVILY_API_KEY` in `.daedalus/.env`. */
+  /** `TAVILY_API_KEY` in `.polymatica/.env`. */
   tavily: string;
-  /** Optional `OPENALEX_API_KEY` in `.daedalus/.env`. Raises the papers budget. */
+  /** Optional `OPENALEX_API_KEY` in `.polymatica/.env`. Raises the papers budget. */
   openalex: string;
 }
 
@@ -698,7 +698,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <>
                     <h1 className="text-base font-semibold text-zinc-900">Search</h1>
                     <p className="mt-1 text-sm text-zinc-500">
-                      Search keys, stored in .daedalus/.env. Brave or Tavily adds a web search
+                      Search keys, stored in .polymatica/.env. Brave or Tavily adds a web search
                       beyond Internet Archive, and an OpenAlex key raises the daily budget for
                       open-access papers.
                     </p>

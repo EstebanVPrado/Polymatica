@@ -22,7 +22,7 @@ export const ProjectFilePreview: React.FC<{
   useEffect(() => {
     let cancelled = false;
     setPreview(null);
-    void window.daedalus.previewFile(file.id).then((next) => {
+    void window.polymatica.previewFile(file.id).then((next) => {
       if (!cancelled) setPreview(next);
     });
     return () => {

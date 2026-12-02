@@ -1,9 +1,19 @@
 import type { NoteBlock, ReferenceRecord, WorkspaceFile } from './types'
 import { normalizeLegacyDepth } from './noteBlockTree'
-import { DAEDALUS_FOLDER, serializeReferencesToMarkdown } from './types'
+import {
+  LEGACY_POLYMATICA_FOLDER,
+  POLYMATICA_FOLDER,
+  serializeReferencesToMarkdown,
+} from './types'
 
 /** Written when the user has removed every block, so an empty note is not refilled. */
-const EMPTY_NOTE_MARKER = '<!-- daedalus-empty -->'
+const EMPTY_NOTE_MARKER = '<!-- polymatica-empty -->'
+/** Notes saved before the rename used the old marker. */
+const LEGACY_EMPTY_NOTE_MARKER = '<!-- daedalus-empty -->'
+
+function isEmptyNoteMarker(text: string): boolean {
+  return text === EMPTY_NOTE_MARKER || text === LEGACY_EMPTY_NOTE_MARKER
+}
 
 export type NoteFrontMatter = {
   title: string
@@ -82,7 +92,7 @@ function cleanedNoteBody(blocks: NoteBlock[]): string {
     .replace(/\u200b/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-  return text === EMPTY_NOTE_MARKER ? '' : text
+  return isEmptyNoteMarker(text) ? '' : text
 }
 
 /** Markdown the model should read when a note is attached to chat. */
@@ -243,7 +253,13 @@ function parseImageTitle(title: string): { imageWidth?: number; imageAlign?: 'le
  * placeholder is dropped for the images the app itself stores.
  */
 function imageCaptionFromAlt(alt: string, assetPath: string): string {
-  if (alt === 'image' && assetPath.startsWith(`${DAEDALUS_FOLDER}/assets/`)) return ''
+  if (
+    alt === 'image' &&
+    (assetPath.startsWith(`${POLYMATICA_FOLDER}/assets/`) ||
+      assetPath.startsWith(`${LEGACY_POLYMATICA_FOLDER}/assets/`))
+  ) {
+    return ''
+  }
   return alt
 }
 
@@ -386,7 +402,7 @@ function nextBlockId() {
 export function parseMarkdownToBlocks(md: string): NoteBlock[] {
   blockCounter = 0
   const body = stripFrontMatter(md)
-  if (body.trim() === EMPTY_NOTE_MARKER) return []
+  if (isEmptyNoteMarker(body.trim())) return []
   const blocks: NoteBlock[] = []
   const parts = splitCustomFences(body)
 

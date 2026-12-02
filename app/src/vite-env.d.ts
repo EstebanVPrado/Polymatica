@@ -5,11 +5,11 @@ declare module 'pdfjs-dist/build/pdf.worker.min.mjs?url' {
   export default src;
 }
 
-import type { DaedalusApi } from '../electron/preload'
+import type { PolymaticaApi } from '../electron/preload'
 
 declare global {
   interface Window {
-    daedalus: DaedalusApi
+    polymatica: PolymaticaApi
   }
 }
 

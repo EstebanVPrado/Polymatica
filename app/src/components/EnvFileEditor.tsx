@@ -53,11 +53,11 @@ export const EnvFileEditor: React.FC<EnvFileEditorProps> = ({ file, viewKey, onU
     file.type === 'workspace' ? (
       <>
         Workspace name, emoji, and preferences. Stored in{' '}
-        <span className="font-mono">.daedalus/workspace.json</span> on this machine.
+        <span className="font-mono">.polymatica/workspace.json</span> on this machine.
       </>
     ) : (
       <>
-        Secrets for this vault. Values stay in <span className="font-mono">.daedalus/.env</span> on
+        Secrets for this vault. Values stay in <span className="font-mono">.polymatica/.env</span> on
         this machine.
       </>
     );
@@ -74,7 +74,7 @@ export const EnvFileEditor: React.FC<EnvFileEditorProps> = ({ file, viewKey, onU
         value={file.textContent ?? ''}
         onChange={(event) => onUpdateText(file.id, event.target.value)}
         spellCheck={false}
-        aria-label={`.daedalus/${file.name}`}
+        aria-label={`.polymatica/${file.name}`}
         className="min-h-0 flex-1 resize-none bg-transparent px-8 py-6 font-mono text-[13px] leading-6 text-zinc-800 focus:outline-none"
       />
     </div>

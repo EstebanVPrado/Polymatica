@@ -4,7 +4,6 @@ const path = require('path');
 
 const APP_NAME = 'Polymatica';
 const BUNDLE_ID = 'com.polymatica.ai';
-const LEGACY_APP_NAMES = ['Daedalus', 'Polymatica AI'];
 // Bump when the clone's patched metadata changes, so an existing clone is rebuilt.
 const PATCH_REV = '4';
 
@@ -20,10 +19,6 @@ function main() {
 
   const source = path.resolve(electronExecutable, '..', '..', '..');
   const dest = path.join(path.dirname(source), `${APP_NAME}.app`);
-  for (const legacy of LEGACY_APP_NAMES) {
-    const legacyBundle = path.join(path.dirname(source), `${legacy}.app`);
-    if (legacyBundle !== dest) fs.rmSync(legacyBundle, { recursive: true, force: true });
-  }
   restoreStockElectron(source);
   if (needsRebuild(electronExecutable, dest)) {
     rebuild(source, dest, electronExecutable);
@@ -48,7 +43,7 @@ function restoreStockElectron(source) {
   for (const key of ['CFBundleDisplayName', 'CFBundleName']) {
     try {
       const current = plistValue(plist, key);
-      if (current === APP_NAME || LEGACY_APP_NAMES.includes(current)) {
+      if (current === APP_NAME) {
         execFileSync(buddy, ['-c', `Set :${key} Electron`, plist], { stdio: 'ignore' });
       }
     } catch {
@@ -63,9 +58,7 @@ function restoreStockElectron(source) {
     if (!entry.endsWith('.lproj')) continue;
     const stringsPath = path.join(resources, entry, 'InfoPlist.strings');
     if (!fs.existsSync(stringsPath)) continue;
-    const current = fs.readFileSync(stringsPath);
-    const branded = [ours, ...LEGACY_APP_NAMES.map((name) => localizedStringsBody(name))];
-    if (branded.some((body) => current.equals(body))) fs.unlinkSync(stringsPath);
+    if (fs.readFileSync(stringsPath).equals(ours)) fs.unlinkSync(stringsPath);
   }
 }
 
@@ -131,7 +124,7 @@ function localizedStringsBody(name = APP_NAME) {
 }
 
 function stampFile(dest) {
-  return path.join(path.dirname(dest), '.daedalus-dock-stamp');
+  return path.join(path.dirname(dest), '.polymatica-dock-stamp');
 }
 
 function stampValue(electronExecutable) {

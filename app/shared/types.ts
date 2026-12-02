@@ -138,8 +138,8 @@ export interface SourceChip {
 }
 
 /** Drag payload for dropping a vault note, chat, or file onto a chat. */
-export const CHAT_DROP_MIME = 'application/x-daedalus-item';
-export const CHAT_DROP_TEXT_PREFIX = 'daedalus-item:';
+export const CHAT_DROP_MIME = 'application/x-polymatica-item';
+export const CHAT_DROP_TEXT_PREFIX = 'polymatica-item:';
 
 export type ChatAttachmentKind = 'note' | 'chat' | 'file';
 
@@ -383,7 +383,7 @@ export interface WorkspaceFile {
   name: string; // e.g., "Product Roadmap.md" or "Brainstorm Session.chat.json"
   /** Note title as typed. The sidebar, tab, and editor show this. The file name stays unique. */
   title?: string;
-  folder: string; // e.g., "notes", "chats", "refs", ".daedalus", or a custom folder path
+  folder: string; // e.g., "notes", "chats", "refs", ".polymatica", or a custom folder path
   type: 'note' | 'chat' | 'env' | 'workspace' | 'file' | 'folder';
   extension: string;
   icon: string;
@@ -408,7 +408,7 @@ export interface WorkspaceFile {
   chatMode?: ChatMode;
   /** Document Search sources saved on this chat. */
   documentSources?: DocumentSources;
-  // Plain text for .daedalus/.env and .daedalus/workspace.json
+  // Plain text for .polymatica/.env and .polymatica/workspace.json
   textContent?: string;
 }
 
@@ -431,15 +431,17 @@ export type DocumentDownloadResponse =
   | { ok: true; file: WorkspaceFile }
   | { ok: false; error: string };
 
-export const DAEDALUS_FOLDER = '.daedalus';
+export const POLYMATICA_FOLDER = '.polymatica';
+/** Metadata folder used before the Polymatica rename. Read once, then moved into POLYMATICA_FOLDER. */
+export const LEGACY_POLYMATICA_FOLDER = '.daedalus';
 export const NOTES_FOLDER = 'notes';
 export const CHATS_FOLDER = 'chats';
 export const REFS_FOLDER = 'refs';
 /** User folders and imported files. Notes and chats stay in their own folders. */
 export const FILES_FOLDER = 'files';
-/** Tag map for the Files library, stored at `.daedalus/files.json`. */
+/** Tag map for the Files library, stored at `.polymatica/files.json`. */
 export const FILES_INDEX = 'files.json';
-export const FILES_INDEX_SCHEMA = 'daedalus.files.v1';
+export const FILES_INDEX_SCHEMA = 'polymatica.files.v1';
 /** Every user project lives under this folder, as `projects/<slug>`. */
 export const PROJECTS_FOLDER = 'projects';
 
@@ -465,7 +467,7 @@ export function parseUserProjectTabId(tabId: string): string | null {
 
 /** Hidden marker inside a user project folder. Its `name` is the label shown in the sidebar. */
 export const PROJECT_MARKER = '.project.json';
-export const PROJECT_MARKER_SCHEMA = 'daedalus.project.v1';
+export const PROJECT_MARKER_SCHEMA = 'polymatica.project.v1';
 
 /** In-memory note or chat. It is not a file until the user writes or sends. */
 export const DRAFT_FILE_PREFIX = '__draft__:';
@@ -626,7 +628,7 @@ export function canTagToProject(file: WorkspaceFile): boolean {
   const rel = relativePathOf(file);
   if (file.type === 'folder') return rel.startsWith(`${FILES_FOLDER}/`);
   const top = file.folder ? file.folder.split('/')[0] : '';
-  if (top === DAEDALUS_FOLDER || top === PROJECTS_FOLDER) return false;
+  if (top === POLYMATICA_FOLDER || top === PROJECTS_FOLDER) return false;
   return true;
 }
 
@@ -638,7 +640,7 @@ export function isSidebarNote(
   void _projectFolders;
   if (file.type !== 'note' || file.name.startsWith('.')) return false;
   const folder = file.folder.replace(/\\/g, '/');
-  if (folder === DAEDALUS_FOLDER || folder.startsWith(`${DAEDALUS_FOLDER}/`)) return false;
+  if (folder === POLYMATICA_FOLDER || folder.startsWith(`${POLYMATICA_FOLDER}/`)) return false;
   if (folder.includes('/_assets') || folder.endsWith('_assets')) return false;
   if (folder === NOTES_FOLDER || folder.startsWith(`${NOTES_FOLDER}/`)) return true;
   if (folder === '' && file.name.toLowerCase().endsWith('.md')) return true;
@@ -752,7 +754,7 @@ export const DEFAULT_SIDEBAR_MODULE_ORDER = ['favorites', 'notes', 'chat', 'file
 
 export type SidebarModuleId = (typeof DEFAULT_SIDEBAR_MODULE_ORDER)[number];
 
-/** Sidebar layout stored in `.daedalus/workspace.json`. */
+/** Sidebar layout stored in `.polymatica/workspace.json`. */
 export interface SidebarConfig {
   moduleOrder: SidebarModuleId[];
   /** Workspace-relative paths of favorite notes, chats, files, and folders. */
@@ -794,7 +796,7 @@ export interface WorkstationPaneState {
 }
 
 /**
- * Workstation session stored in `.daedalus/workspace.json`.
+ * Workstation session stored in `.polymatica/workspace.json`.
  * Written when the workspace closes or another one opens, and restored on the next open.
  */
 export interface WorkstationState {
@@ -809,8 +811,18 @@ export interface WorkstationState {
   expandedFolders?: string[];
 }
 
+/** Schema ids written by the current app. Readers also accept the legacy `daedalus.*` ids. */
+export const WORKSPACE_SCHEMA = 'polymatica.workspace.v1';
+export const LEGACY_WORKSPACE_SCHEMA = 'daedalus.workspace.v1';
+export const CHAT_SCHEMA = 'polymatica.chat.v1';
+export const LEGACY_CHAT_SCHEMA = 'daedalus.chat.v1';
+
+export function isChatSchema(value: unknown): boolean {
+  return value === CHAT_SCHEMA || value === LEGACY_CHAT_SCHEMA;
+}
+
 export interface WorkspaceMetadata {
-  schema: 'daedalus.workspace.v1';
+  schema: typeof WORKSPACE_SCHEMA;
   activeId: string;
   workspaces: AccountWorkspace[];
   contactEmail?: string;
@@ -951,7 +963,7 @@ export const ESTEBAN_WORKSPACE: AccountWorkspace = {
 
 export function defaultWorkspaceMetadata(): WorkspaceMetadata {
   return {
-    schema: 'daedalus.workspace.v1',
+    schema: WORKSPACE_SCHEMA,
     activeId: ESTEBAN_WORKSPACE.id,
     workspaces: [{ ...ESTEBAN_WORKSPACE }],
     sidebar: defaultSidebarConfig(),
@@ -1113,7 +1125,7 @@ export function parseWorkspaceMetadata(raw: string | undefined): WorkspaceMetada
     }
     const workstation = parseWorkstationState(record.workstation) ?? undefined;
     return {
-      schema: 'daedalus.workspace.v1',
+      schema: WORKSPACE_SCHEMA,
       activeId,
       workspaces,
       contactEmail,
@@ -1231,7 +1243,7 @@ export function serializeReferencesToMarkdown(records: ReferenceRecord[]): strin
 
 export function serializeChatToJson(file: WorkspaceFile): string {
   const payload: Record<string, unknown> = {
-    schema: 'daedalus.chat.v1',
+    schema: CHAT_SCHEMA,
     file: file.name,
     localPath: file.localPath,
     updatedAt: file.updatedAt,

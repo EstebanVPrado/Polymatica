@@ -10,8 +10,8 @@
     "build": "tsc -p tsconfig.electron.json && tsc -b && vite build",
     "build:electron": "tsc -p tsconfig.electron.json",
     "preview": "vite preview",
-    "electron:dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on http://localhost:5174 && ELECTRON_START_URL=http://localhost:5174 sh electron/run-daedalus.sh .\"",
-    "electron:start": "npm run build && sh electron/run-daedalus.sh .",
+    "electron:dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on http://localhost:5174 && ELECTRON_START_URL=http://localhost:5174 sh electron/run-polymatica.sh .\"",
+    "electron:start": "npm run build && sh electron/run-polymatica.sh .",
     "electron:pack": "npm run build && electron-builder --mac --dir"
   },
   "build": {

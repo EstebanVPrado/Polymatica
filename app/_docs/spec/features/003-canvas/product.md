@@ -2,7 +2,8 @@
 
 The tab strip at the top of the canvas ([Main Screen](../001-app-shell/product.md#main-screen)) shows the items open in the canvas, and the active tab is the tab active in the focused pane. This subsection is the source of truth for which tab an item lands in when the user opens it: where another section says a note, chat, file, project home, or folder opens in a tab, that is the tab named here. A control that names its own place still opens there: **Open in new split pane** ([Notes](../006-notes/product.md#notes)), **Split Editor Right** (below), and the new-tab launcher ([Tabs](#tabs)). It is also the source of truth for keeping an item’s sidebar row, stored favorite, and open tabs in step when the item changes.
 
-- [x] The tab strip belongs to the canvas panel, not to a window-wide bar. It is the canvas panel’s first row, inside its rounded top corners, on a chrome band; **Split Editor Right** sits at its right end. The empty parts of that band drag the window.
+- [x] The tab strip belongs to the canvas panel, not to a window-wide bar. It is the canvas panel’s first row, inside its rounded top corners, on a chrome band. 
+  - [x] **Split Editor Right** button sits at its right end. The empty parts of that band drag the window.
 - [x] When the user opens a new note, chat, folder, etc., instead of creating a new tab, the current active tab opens it.
 - [x] An item already open comes back to its own tab, in whichever pane holds it, and that pane takes the focus. No other tab is taken over.
 - [x] A pane with no tab has none to take over, so the item opens as its first tab.

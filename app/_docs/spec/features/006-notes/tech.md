@@ -32,7 +32,7 @@
 - [x] Duplicating a note copies it in the same folder as `{name} copy.md`, then `{name} copy 2.md`. The copy keeps the body, icon, blocks, and companion folder. Front matter `title` and `path` match the new file.
 - [x] Deleting a note removes the `.md` file and its companion folder.
 - [x] Deleting a nested note removes its subpage block from the parent file. Deleting a note deletes every note nested under it.
-- [x] The sidebar row, stored favorite, and open tabs follow each rename, duplicate, and delete ([Tabs](../003-canvas/requirements.md#tabs)); the bullets above describe the file operations behind them.
+- [x] The sidebar row, stored favorite, and open tabs follow each rename, duplicate, and delete ([Tabs](../003-canvas/product.md#tabs)); the bullets above describe the file operations behind them.
 
 ## Editor
 

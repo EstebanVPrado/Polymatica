@@ -18,8 +18,8 @@ A workspace holds many projects. A project groups the notes, chats, and files th
   - [x] A blank name is ignored. `/` and `\` are dropped. A name already used by another project is saved with the next numeric suffix, and that suffix is the name the switcher shows.
   - [x] **Cancel** returns to the menu. 
 - [x] Naming Rules: A project name keeps any text, but a blank name is ignored and `/` and `\` are dropped. A name already used by another project is saved with the next numeric suffix, and that suffix is the name the switcher shows.
-- [x] Choosing a project filters Notes, Chat, and Files to that project and opens its home in the active tab ([Tabs](../003-canvas/requirements.md#tabs)). A home already open is selected. Double-click the project name on the switcher button to open that home again.
-- [x] Choosing **All** shows every note, chat, and file again. An open project home stays open until its tab closes or another item opens in it ([Tabs](../003-canvas/requirements.md#tabs)).
+- [x] Choosing a project filters Notes, Chat, and Files to that project and opens its home in the active tab ([Tabs](../003-canvas/product.md#tabs)). A home already open is selected. Double-click the project name on the switcher button to open that home again.
+- [x] Choosing **All** shows every note, chat, and file again. An open project home stays open until its tab closes or another item opens in it ([Tabs](../003-canvas/product.md#tabs)).
 
 ## Membership
 
@@ -63,6 +63,6 @@ The home is a tab titled with the project name.
 
 ### Lists
 
-- [x] Three lists follow: notes, chats, and files in the project. An empty list says so. Clicking a note, chat, or file opens it. The chats list is ordered newest first, the same as the Chat module ([AI Chat](../007-ai-chat/requirements.md#ui)).
+- [x] Three lists follow: notes, chats, and files in the project. An empty list says so. Clicking a note, chat, or file opens it. The chats list is ordered newest first, the same as the Chat module ([AI Chat](../007-ai-chat/product.md#ui)).
 - [x] **New note** and **New chat** join this project.
 - [x] **Add file** and **Add folder** import into the library and add the import to this project.

@@ -13,4 +13,4 @@ Polymatica is an Electron desktop app written in TypeScript. A React renderer dr
 - **Secrets and settings:** API keys and model choices in `.polymatica/.env`; machine-local UI choices in `localStorage`.
 - **Document search:** Internet Archive, OpenAlex, and optional Brave or Tavily web search (`electron/documentSearch.ts`).
 
-Implementation details for each feature live in its `implementation.md` beside its requirements.
+Implementation details for each feature live in its `tech.md` beside its requirements.

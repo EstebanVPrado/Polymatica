@@ -10,19 +10,19 @@ Polymatica has a Note editor.
   - [x] The chevron sits on a note that has children. It points right when the branch is collapsed and down when it is open. A note with no children leaves that gap empty. A child row is indented under its parent.
   - [x] The icon is the note’s emoji, or a page icon when the note has none.
   - [x] If the note has a name, the label is the note's name. If the note doesn't have a name, the label is "New note".
-  - [x] The project name is small type beside the label when **All** is selected and the note belongs to a project. See [What Each View Shows](../005-projects/requirements.md#what-each-view-shows).
+  - [x] The project name is small type beside the label when **All** is selected and the note belongs to a project. See [What Each View Shows](../005-projects/product.md#what-each-view-shows).
   - [x] A filled star sits on the row when the note is a favorite.
   - [x] `+` and `…` appear when the row is hovered. `+` is **New subpage**. The open note’s row is filled. The `…` button stays filled while its menu is open.
-  - [x] The `…` menu is **Rename**, **Duplicate**, **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/requirements.md#favorites)), **Copy path**, **Open in new split pane**, **Add to project**, **Remove from project**, and **Delete**. There is no color list. The menu floats over the sidebar.
+  - [x] The `…` menu is **Rename**, **Duplicate**, **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/product.md#favorites)), **Copy path**, **Open in new split pane**, **Add to project**, **Remove from project**, and **Delete**. There is no color list. The menu floats over the sidebar.
   - [x] **Rename** replaces the label with a text field. The name is selected and shown without `.md`. The icon stays beside the field.
 
 ### UX
 
 - [x] Create a note: In the Notes module, `+` or ⌘N creates a note. The row appears immediately, before the note is saved.
 - [x] Create a subpage: On a note row, hover `+` creates a subpage under that note. The subpage appears at once, before it is saved.
-- [x] New note position: A new note, including a subpage, is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → Notes. See [Settings → Notes](../010-settings/requirements.md#notes).
+- [x] New note position: A new note, including a subpage, is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → Notes. See [Settings → Notes](../010-settings/product.md#notes).
 - [x] Open a note:
-  - [x] Open note by clicking a note row: opens the note editor for that row in the active tab ([Tabs](../003-canvas/requirements.md#tabs)).
+  - [x] Open note by clicking a note row: opens the note editor for that row in the active tab ([Tabs](../003-canvas/product.md#tabs)).
   - [x] In the `…` menu, **Open in new split pane**: opens the note in the split pane.
 - [x] Duplicate a note: In the `…` menu, **Duplicate** copies the note in the same folder as `{name} copy`, then `{name} copy 2`. The copy keeps the content, icon, and subpages. The copy opens in the workstation.
 - [x] Delete a note: In the `…` menu, **Delete** removes the note and closes any tab that had that note or a child open.
@@ -36,8 +36,8 @@ Polymatica has a Note editor.
 - [x] Link a note: Drop a note row on an open note. The drop inserts a link to that note.
 
 - [x] Rename a note: In the rename field, Enter or leaving the field renames the note. A blank name is ignored. `/` and `\` are dropped.
-  - [x] The editor follows the rename; the row and any open tab follow [Tabs](../003-canvas/requirements.md#tabs).
-  - [x] The user can give notes the same name. (Backend handling in [Notes Implementation](./implementation.md#notes-implementation).)
+  - [x] The editor follows the rename; the row and any open tab follow [Tabs](../003-canvas/product.md#tabs).
+  - [x] The user can give notes the same name. (Backend handling in [Notes Implementation](./tech.md#notes-implementation).)
   - [x] Cancel a rename: In the rename field, Escape cancels.
 
 - [x] Naming Rules:
@@ -59,7 +59,7 @@ Notes header bar:
 - [x] The right of the header contains, in this order:
     - [x] "Edited …" text
     - [x] The favorite star button, immediately left of **Add to chat**. Hovering it says “Add to favorites” or “Remove from favorites”. It keeps the neutral zinc hover of [Surfaces](../../design-system.md#surfaces), because it sits on the note’s white page.
-    - [x] "Add to chat" button. It is a raised glass pill with the chat icon and the label, more visible than the plain header text, and it turns indigo on hover ([App Style](../../design-system.md#app-style)). It opens a side chat with this note attached ([AI Chat UI](../007-ai-chat/requirements.md#ui)). ⌘⇧L does the same while the note is focused.
+    - [x] "Add to chat" button. It is a raised glass pill with the chat icon and the label, more visible than the plain header text, and it turns indigo on hover ([App Style](../../design-system.md#app-style)). It opens a side chat with this note attached ([AI Chat UI](../007-ai-chat/product.md#ui)). ⌘⇧L does the same while the note is focused.
 
 Add icon or cover:
 
@@ -153,7 +153,7 @@ Toggle (Based on Notion toggles):
 ##### Subpage
 
 - [x] Create a subpage: When the user runs `/page`, or chooses Turn into → Subpage, then the child page is created and the sidebar tree stays in sync.
-- [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row ([Tabs](../003-canvas/requirements.md#tabs)).
+- [x] Subpage row: In the parent note, the child note, with an open-in-tab control on the row ([Tabs](../003-canvas/product.md#tabs)).
 - [x] Subpage link: Inside a block, a subpage hyperlink shows the note’s emoji, then the note’s title. The title is underlined. A note with no emoji shows the page icon. A note with no name shows **New note**.
 - [x] Delete a subpage: When the user deletes the subpage block, then the child note and its children are deleted, including from the sidebar. When the user presses ⌘Z, then the child comes back in the editor and in the sidebar. When the user presses ⌘⇧Z, then the child is deleted again.
 - [x] Open the same subpage: When the user opens a subpage from the tree, then it opens in the editor. When the user opens it from the subpage block, then it opens inline, with a control to open it in a tab.
@@ -166,7 +166,7 @@ Toggle (Based on Notion toggles):
 
 ## Interactions Between Note Editor and Chat
 
-- [x] Add whole note to chat: **Add to chat** in the note header, or ⌘⇧L while the note is focused, opens the side chat defined in [AI Chat UI](../007-ai-chat/requirements.md#ui) with the note attached. The header button itself is in [Canvas: Note Editor](#canvas-note-editor); the highlight path below is this section's own.
+- [x] Add whole note to chat: **Add to chat** in the note header, or ⌘⇧L while the note is focused, opens the side chat defined in [AI Chat UI](../007-ai-chat/product.md#ui) with the note attached. The header button itself is in [Canvas: Note Editor](#canvas-note-editor); the highlight path below is this section's own.
 - [x] Add highlighted text to chat:
   - [x] When the user highlights a text, alongside the text-editing options, a button "Add to chat" shows.
   - [x] If the user clicks this button, or presses the command-L hotkey, then a chat pane opens in the right pane of the split pane: The chat composer has:
@@ -175,4 +175,4 @@ Toggle (Based on Notion toggles):
 
 ## Others
 
-- [x] Sync sidebar, tabs, and note editor: Creating, renaming, nesting, reordering, favoriting, duplicating, or deleting a note updates the tree and any open tab together ([Tabs](../003-canvas/requirements.md#tabs)). The editor follows a rename, as in the rename bullet above.
+- [x] Sync sidebar, tabs, and note editor: Creating, renaming, nesting, reordering, favoriting, duplicating, or deleting a note updates the tree and any open tab together ([Tabs](../003-canvas/product.md#tabs)). The editor follows a rename, as in the rename bullet above.

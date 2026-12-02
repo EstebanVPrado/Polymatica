@@ -1,6 +1,6 @@
 # App Shell Implementation
 
-How the Electron frame is built. Behavior is in [Requirements](./requirements.md), the stack in [Architecture](../../architecture.md), identifiers in [App Identity](../../app-identity.md), and surface parameters in [Design System](../../design-system.md#implementation). The side bar and the tabs have their own implementation notes ([Side Bar](../002-sidebar/implementation.md), [Tabs](../003-canvas/implementation.md)); this file covers startup, window chrome, screen gating, and packaging only.
+How the Electron frame is built. Behavior is in [Requirements](./product.md), the stack in [Architecture](../../architecture.md), identifiers in [App Identity](../../app-identity.md), and surface parameters in [Design System](../../design-system.md#implementation). The side bar and the tabs have their own implementation notes ([Side Bar](../002-sidebar/tech.md), [Tabs](../003-canvas/tech.md)); this file covers startup, window chrome, screen gating, and packaging only.
 
 ## Process and Window
 
@@ -43,7 +43,7 @@ How the Electron frame is built. Behavior is in [Requirements](./requirements.md
 
 - [x] The main process keeps the latest `WorkstationState` for the open workspace in `rememberedWorkstation`. `rememberWorkstation` schedules a 400 ms write into `.polymatica/workspace.json` under `workstation`; `flushWorkstationNow` writes immediately before a workspace switch, a window close, and quit.
 - [x] While a session is held, `withRememberedWorkstation` merges it into any renderer rewrite of `workspace.json`, so saving workspace metadata cannot drop the live session.
-- [x] The shell owns when a session is read, captured, and written. What the session contains (tabs, active tab, split, sidebar width, collapsed modules, expanded folders) is defined by [Tabs](../003-canvas/implementation.md) and [Side Bar](../002-sidebar/implementation.md).
+- [x] The shell owns when a session is read, captured, and written. What the session contains (tabs, active tab, split, sidebar width, collapsed modules, expanded folders) is defined by [Tabs](../003-canvas/tech.md) and [Side Bar](../002-sidebar/tech.md).
 
 ## Build and Packaging
 
@@ -61,7 +61,7 @@ How the Electron frame is built. Behavior is in [Requirements](./requirements.md
 
 ## Not in This File
 
-- Side bar content, modules, search, and project switcher: [Side Bar](../002-sidebar/implementation.md).
-- Tab strip, panes, history, and canvas content: [Tabs](../003-canvas/implementation.md).
-- Welcome-screen content and project creation UI: [Welcome Screen](../012-welcome-screen/implementation.md) and [Projects](../005-projects/implementation.md).
+- Side bar content, modules, search, and project switcher: [Side Bar](../002-sidebar/tech.md).
+- Tab strip, panes, history, and canvas content: [Tabs](../003-canvas/tech.md).
+- Welcome-screen content and project creation UI: [Welcome Screen](../012-welcome-screen/tech.md) and [Projects](../005-projects/tech.md).
 - Glass values, surfaces, and accessibility fallbacks: [Design System](../../design-system.md#implementation).

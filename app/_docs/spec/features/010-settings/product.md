@@ -61,19 +61,19 @@ The ids and context windows are the ones the providers publish in November 2026.
 - [x] DeepSeek lists two models. The menu id is the string the DeepSeek client sends.
   - [x] DeepSeek Flash (`deepseek-flash`), 1M tokens. It is served by DeepSeek-V4.1-Flash-1017.
   - [x] DeepSeek V4 Pro (`deepseek-v4-pro`), 1M tokens. It is served by DeepSeek-V4-Pro-0813.
-- [x] The window also sets how much of a PDF a prompt may carry ([Chat Documents](../007-ai-chat/implementation.md#chat-documents)).
+- [x] The window also sets how much of a PDF a prompt may carry ([Chat Documents](../007-ai-chat/tech.md#chat-documents)).
 
 ## Search
 
 - [x] **Search** holds the optional search keys the chat uses to find documents and papers online, written to `.polymatica/.env`.
 - [x] The rows are Brave Search (`BRAVE_SEARCH_API_KEY`), Tavily (`TAVILY_API_KEY`), and OpenAlex (`OPENALEX_API_KEY`). A key is masked. The eye shows it. The trash control clears it. A row with a key says **Configured**.
-- [x] Each change is written to `.polymatica/.env` as it is made. These keys decide which sources answer the chat’s document search ([AI Chat UX](../007-ai-chat/requirements.md#ux)): Internet Archive and Scientific Papers always answer; Brave or Tavily adds a web search, and with both, both answer; OpenAlex needs no key, and its key only raises that source’s free daily budget.
-- [x] A key is also what lets **Internet Search** be checked in the composer’s Document Search panel ([Document Search Sources](../007-ai-chat/requirements.md#document-search-sources)). With neither key that row is disabled and says to add one here. The source choice itself is made in the composer, not in this panel.
+- [x] Each change is written to `.polymatica/.env` as it is made. These keys decide which sources answer the chat’s document search ([AI Chat UX](../007-ai-chat/product.md#ux)): Internet Archive and Scientific Papers always answer; Brave or Tavily adds a web search, and with both, both answer; OpenAlex needs no key, and its key only raises that source’s free daily budget.
+- [x] A key is also what lets **Internet Search** be checked in the composer’s Document Search panel ([Document Search Sources](../007-ai-chat/product.md#document-search-sources)). With neither key that row is disabled and says to add one here. The source choice itself is made in the composer, not in this panel.
 
 ## Notes
 
 - [x] **Notes** holds the note settings, stored on this machine.
-- [x] **New note position** is a choice of **Top** or **Bottom**. **Top** is the default. **Top** inserts a new note at the top of its siblings. **Bottom** inserts it at the bottom. The choice is `polymatica.newNotePosition` in `localStorage` on this machine. Missing, or anything other than `bottom`, is **Top**. See [Notes](../006-notes/requirements.md#notes).
+- [x] **New note position** is a choice of **Top** or **Bottom**. **Top** is the default. **Top** inserts a new note at the top of its siblings. **Bottom** inserts it at the bottom. The choice is `polymatica.newNotePosition` in `localStorage` on this machine. Missing, or anything other than `bottom`, is **Top**. See [Notes](../006-notes/product.md#notes).
 
 ## Chat
 

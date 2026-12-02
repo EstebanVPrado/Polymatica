@@ -11,8 +11,8 @@ Polymatica is an app for research in theoretical physics and philosophy of physi
 This folder holds the specification documentation for the Polymatica app.
 
 - Each feature has a folder under [`features/`](features/).
-- `requirements.md` states what the feature does. Each requirement has a check box: `[ ]` (to do) or `[x]` (done).
-- `implementation.md` states how the feature is built: tech choices, architecture, components, and data flow.
+- `product.md` states what the feature does. Each requirement has a check box: `[ ]` (to do) or `[x]` (done).
+- `tech.md` states how the feature is built: tech choices, architecture, components, and data flow.
 
 ## Index
 
@@ -25,18 +25,18 @@ This folder holds the specification documentation for the Polymatica app.
 
 ### Features
 
-- [App Shell](features/001-app-shell/requirements.md)
-- [Side Bar](features/002-sidebar/requirements.md)
-- [Tabs](features/003-canvas/requirements.md)
-- [Search](features/004-search/requirements.md)
-- [Projects](features/005-projects/requirements.md)
-- [Notes](features/006-notes/requirements.md)
-- [AI Chat](features/007-ai-chat/requirements.md)
-- [Files](features/008-files/requirements.md)
-- [PDF Viewer](features/009-pdf-viewer/requirements.md)
-- [Settings](features/010-settings/requirements.md)
-- [Feedback](features/011-feedback/requirements.md)
-- [Welcome Screen](features/012-welcome-screen/requirements.md)
+- [App Shell](features/001-app-shell/product.md)
+- [Side Bar](features/002-sidebar/product.md)
+- [Tabs](features/003-canvas/product.md)
+- [Search](features/004-search/product.md)
+- [Projects](features/005-projects/product.md)
+- [Notes](features/006-notes/product.md)
+- [AI Chat](features/007-ai-chat/product.md)
+- [Files](features/008-files/product.md)
+- [PDF Viewer](features/009-pdf-viewer/product.md)
+- [Settings](features/010-settings/product.md)
+- [Feedback](features/011-feedback/product.md)
+- [Welcome Screen](features/012-welcome-screen/product.md)
 
 ### Archive
 

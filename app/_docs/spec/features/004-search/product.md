@@ -10,7 +10,7 @@ The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in
 
 - [x] The query is a case-insensitive substring of the name shown in the sidebar. A note matches on its title, without `.md`. A chat matches on its title. A file or folder matches on its name.
 - [x] The body of a note, the messages of a chat, and the contents of a file are not searched.
-- [x] The project selected in the switcher still applies. With a project selected, search looks through the notes, chats, and files in that project. **All** searches the library. See [Projects](../005-projects/requirements.md#projects).
+- [x] The project selected in the switcher still applies. With a project selected, search looks through the notes, chats, and files in that project. **All** searches the library. See [Projects](../005-projects/product.md#projects).
 
 ## Notes
 

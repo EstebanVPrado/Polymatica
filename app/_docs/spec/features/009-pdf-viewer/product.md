@@ -1,6 +1,6 @@
 # PDF Viewer
 
-A `.pdf` opens the PDF reader; every other library file opens the [file preview](../008-files/requirements.md#canvas-file-viewer). The shared viewer shell — the tab, the scroll memory, pinch zoom, and the **Add to chat** pill — is owned by [Files](../008-files/requirements.md#canvas-file-viewer); this feature covers the PDF reader itself.
+A `.pdf` opens the PDF reader; every other library file opens the [file preview](../008-files/product.md#canvas-file-viewer). The shared viewer shell — the tab, the scroll memory, pinch zoom, and the **Add to chat** pill — is owned by [Files](../008-files/product.md#canvas-file-viewer); this feature covers the PDF reader itself.
 
 ## UI
 
@@ -18,4 +18,4 @@ A `.pdf` opens the PDF reader; every other library file opens the [file preview]
 - [x] PDF viewer:
   - [x] PDF navigation: the page counter follows the scroll, and **Previous page** and **Next page** move the reader one page and update the counter.
   - [x] A PDF opened in a tab starts at fit width; zoom is not remembered. Scroll position and the PDF page anchor are remembered, as above.
-  - [x] Selecting PDF text shows **Add to Chat** with ⌘L. ⌘L sends the selection to the side chat. With nothing selected and the PDF focused, ⌘L attaches the whole PDF as a file card in a new chat. [AI Chat](../007-ai-chat/requirements.md#ai-chat) owns the chat side, the card, and the pill.
+  - [x] Selecting PDF text shows **Add to Chat** with ⌘L. ⌘L sends the selection to the side chat. With nothing selected and the PDF focused, ⌘L attaches the whole PDF as a file card in a new chat. [AI Chat](../007-ai-chat/product.md#ai-chat) owns the chat side, the card, and the pill.

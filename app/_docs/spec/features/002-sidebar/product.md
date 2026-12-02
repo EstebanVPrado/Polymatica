@@ -14,11 +14,11 @@ The sidebar is compact and Notion-like. It holds search, the project switcher, f
 
 ## Search
 
-- [x] Search sits in an elevated field at the top. Its behavior is in [Search](../004-search/requirements.md#search).
+- [x] Search sits in an elevated field at the top. Its behavior is in [Search](../004-search/product.md#search).
 
 ## Project Switcher
 
-- [x] The project switcher sits under the search field. Its behavior is in [Projects](../005-projects/requirements.md#projects).
+- [x] The project switcher sits under the search field. Its behavior is in [Projects](../005-projects/product.md#projects).
 
 ## Side Bar Modules
 
@@ -31,7 +31,7 @@ The sidebar is compact and Notion-like. It holds search, the project switcher, f
 ## Favorites
 
 - [x] **Favorites** is its own module, in the same style as Notes, Chat, and Files. It is not a heading inside Notes.
-- [x] It lists favorite notes, chats, files, and folders, in one list. A row shows the item’s icon, its label, and a filled star. When **All** is selected and the item belongs to a project, the project name is small type beside the label, as in [What Each View Shows](../005-projects/requirements.md#what-each-view-shows).
+- [x] It lists favorite notes, chats, files, and folders, in one list. A row shows the item’s icon, its label, and a filled star. When **All** is selected and the item belongs to a project, the project name is small type beside the label, as in [What Each View Shows](../005-projects/product.md#what-each-view-shows).
 - [x] Drag the **Favorites** title to move it among the other modules. The order is saved under `sidebar.moduleOrder`.
 - [x] Clicking a row opens that note, chat, file, or folder.
 - [x] On the `…` menu of a chat, file, or folder, **Add to favorites** or **Remove from favorites** adds that item or takes it out. A note uses those same commands on its `…` menu. The star beside **Add to chat** in the note header, a chat’s top bar, and the file viewer header adds or removes that note, chat, or file.
@@ -42,5 +42,5 @@ The sidebar is compact and Notion-like. It holds search, the project switcher, f
 - [x] The footer has three buttons: a profile button, a **Send feedback** button and a settings button. 
 - [x] The profile button: a button showing the open workspace’s emoji, or its initial, and its name. Clicking it opens a menu above that row. The menu lists workspaces, **New workspace**, and **Log out**. It does not show the workspace path or a plan line.
   - [x] **New workspace** asks whether to open a folder that already exists or to create one. Create asks for a name, an optional emoji, and a parent folder, then scaffolds `.polymatica/` and opens it. Open uses the native folder picker and remembers the folder.
-  - [x] **Log out** closes the active workspace and returns to the [welcome screen](../012-welcome-screen/requirements.md#welcome-screen).
-- [x] Settings is the gear in the footer (⌘,). It is a dialog over the app. Its behavior is in [Settings](../010-settings/requirements.md#settings).
+  - [x] **Log out** closes the active workspace and returns to the [welcome screen](../012-welcome-screen/product.md#welcome-screen).
+- [x] Settings is the gear in the footer (⌘,). It is a dialog over the app. Its behavior is in [Settings](../010-settings/product.md#settings).

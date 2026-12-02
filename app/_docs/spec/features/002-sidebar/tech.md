@@ -1,0 +1,48 @@
+# Side Bar Implementation
+
+How the side bar is built. Behavior is in [Requirements](./product.md); the shell frame that sizes and toggles it is in [App Shell](../001-app-shell/tech.md); glass values are in [Design System](../../design-system.md#implementation). Search and project behavior live in their own notes ([Search](../004-search/tech.md), [Projects](../005-projects/tech.md)).
+
+## Component Map
+
+- [x] `FileSidebar` (`src/components/FileSidebar.tsx`) renders the whole `<aside>`: search field, project switcher, module list, and footer. It also owns transient UI state — open row menu, inline rename, drag/drop, and add-menu position.
+- [x] `NotesTree` (`src/components/NotesTree.tsx`) renders the note hierarchy inside the Notes module, including nesting and note drag/drop.
+- [x] `ProjectSwitcher` (`src/components/ProjectSwitcher.tsx`) renders the All/project selector under search.
+- [x] `UserNameDropdown`, `WorkspaceMark`, `FloatingRowMenu`, `InlineRenameInput`, and `AnchoredEmojiPicker` are local to `FileSidebar.tsx`.
+- [x] `App` (`src/App.tsx`) owns shell state: `sidebarOpen`, `sidebarWidth`, `modulesCollapsed`, `expandedFolders`, and `searchQuery`. It passes them down as controlled props and handles resize, file opening, favorites, and metadata commits.
+- [x] Shared sidebar types and normalization live in `shared/types.ts` (`SidebarConfig`, `SidebarModuleId`, `WorkstationState`, `normalizeSidebarConfig`, `mergeModuleOrder`, `sidebarFavoritePaths`).
+
+## Persistence
+
+- [x] **Module order** is stored as `sidebar.moduleOrder` in `.polymatica/workspace.json`. `FileSidebar` commits through `onUpdateSidebar`, which calls `App`'s `updateSidebarConfig` and `commitWorkspaceMetadata`.
+- [x] **Favorites** are workspace-relative paths stored as `sidebar.favorites`. `sidebarFavoritePaths` merges that list with the legacy `notes.favorites` list, so older note favorites still render. Toggling writes both lists through `normalizeSidebarConfig`.
+- [x] **Open state, width, collapsed modules, and expanded folders** are part of `WorkstationState` (`sidebarOpen`, `sidebarWidth`, `modulesCollapsed`, `expandedFolders`), not `sidebar.*`. `App` captures them into the session and sends them via `window.polymatica.rememberWorkstation`.
+- [x] The Electron main process keeps the latest session in `rememberedWorkstation`, debounces writes to `.polymatica/workspace.json` by 400 ms, and flushes before a workspace switch, window close, or quit. It also merges the session into renderer metadata writes so a metadata save cannot drop it.
+- [x] `normalizeSidebarConfig` and `mergeModuleOrder` guarantee each of the four modules appears exactly once. An unknown or missing id is inserted at its default position; a saved order missing Favorites gains it in place.
+- [x] Earlier installs kept order and collapse state in `localStorage` (`notchai.sidebar.moduleOrder`, `notchai.sidebar.moduleCollapsed`). `FileSidebar` reads those keys once when `workspace.json` has no module order, then seeds the workspace file and lets it win.
+
+## Rendering and Data Flow
+
+- [x] The panel is a `liquid-glass-panel` `<aside>` with `width` and `paddingTop: contentTopInset` (`46` from `App`, reserving space for the floating window controls). Its layout is search, `ProjectSwitcher`, a `flex-1 overflow-y-auto` module list, and a fixed footer.
+- [x] `MODULE_META` holds the label and icon for `favorites`, `notes`, `chat`, and `files`. Default order is `['favorites', 'notes', 'chat', 'files']`.
+- [x] Each module renders a header from `renderModuleHeader` and conditionally its rows when not collapsed. The content branches are `entriesIn(FILES_FOLDER)` for Files, `favoriteItems` for Favorites, `NotesTree` for Notes, and `chatFiles` for Chat.
+- [x] Row data comes from the `files` prop. `isSidebarNote` and `isSidebarChat` select eligible rows; `matchesProjectFilter` applies the active project; chats sort newest first.
+- [x] Search is a controlled input bound to `App`'s `searchQuery`. Chat and note rows filter by case-insensitive name match; Files matches folder names and descendants; Favorites matches the displayed label. `⌘K` focuses the field.
+- [x] A favorite path resolves to a live file through `projectPathOf`. Missing or ineligible paths are dropped from the rendered list. Clicking a favorite folder expands the Files module and reveals that folder.
+- [x] The footer renders the workspace/profile menu, **Send feedback**, and Settings. The profile menu lists workspaces, **New workspace**, and **Log out**, and commits workspace metadata through `onCommitMetadata`.
+
+## Interactions
+
+- [x] **Collapse:** clicking a module header toggles `collapsedModules`; the chevron follows the state. `App` restores saved values with `collapsedFromSession`, falling back to the legacy `localStorage` value on first run.
+- [x] **Module reorder:** each header is an HTML5 draggable operating on `text/plain`. `dropEdgeForPointer` chooses before/after from the pointer's half of the target section. `ArrowUp`/`ArrowDown` on the focused handle performs the same reorder for keyboard users. `reorderVisibleModules` keeps a hidden Files module in its saved slot.
+- [x] **Resize:** `App` clamps the width to 200–440 px while dragging and resets to 240 px on double-click. Both the floating header and the `<aside>` render a `cursor-col-resize` handle, and both call the same `onResizeStart`/`onResizeReset`.
+- [x] **Row menus:** hovering a row reveals `…`; the menu is a `FloatingRowMenu` portaled to `document.body` with `position: fixed` and `z-index: 80`, so it floats over following rows. It closes on outside click, Escape, scroll, or resize.
+- [x] **Row actions:** menu items include Rename, Duplicate, favorite/unfavorite, Copy path, Open in new split pane, Add to project, and Delete. Folder and project menus add their own create/import actions. Renaming uses an inline input; notes and chats hide their file extension.
+- [x] **Item drag:** note, chat, and file rows are draggable into the canvas. `beginItemDrag` serializes a chat attachment payload into `CHAT_DROP_MIME` and a `text/plain` fallback; the `…` button is excluded so it can still open the menu.
+- [x] **Add menu:** the Files header's `+` opens a portaled add menu (`New file`, `New folder`, `Add file`, `Add folder`), positioned to stay inside the viewport and closed on outside click, Escape, resize, or list scroll.
+- [x] **Active row:** `activeFileId` highlights the open note/chat/file. Draft rows scroll into view when the active id changes.
+
+## Verification
+
+- `npm --prefix app run build` type-checks the renderer and shared types and emits the Vite bundle.
+- `npm --prefix app run electron:dev` opens a window where collapsing, reordering, resizing, searching, opening rows, and toggling favorites persist across a workspace switch and app restart.
+- There is no automated sidebar test suite; verify the interactions above manually in the Electron window.

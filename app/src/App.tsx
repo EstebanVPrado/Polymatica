@@ -97,7 +97,7 @@ import { PdfViewer, type PdfChatScope } from './components/PdfViewer';
 import { fileViewTabKey, retainFileViewPositions } from './fileViewScroll';
 import { NewTabLauncher } from './components/NewTabLauncher';
 import { SettingsPage, WorkspaceSettings, type SettingsSection } from './components/SettingsPage';
-import { WelcomeScreen } from './components/LoginScreen';
+import { WelcomeScreen } from './components/WelcomeScreen';
 
 const HOME_CHAT_ID = '__home__';
 const NEW_TAB_PREFIX = '__new__:';

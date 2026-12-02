@@ -36,6 +36,7 @@ This folder holds the specification documentation for the Polymatica app.
 - [PDF Viewer](features/009-pdf-viewer/requirements.md)
 - [Settings](features/010-settings/requirements.md)
 - [Feedback](features/011-feedback/requirements.md)
+- [Welcome Screen](features/012-welcome-screen/requirements.md)
 
 ### Archive
 

@@ -42,5 +42,5 @@ The sidebar is compact and Notion-like. It holds search, the project switcher, f
 - [x] The footer has three buttons: a profile button, a **Send feedback** button and a settings button. 
 - [x] The profile button: a button showing the open workspace’s emoji, or its initial, and its name. Clicking it opens a menu above that row. The menu lists workspaces, **New workspace**, and **Log out**. It does not show the workspace path or a plan line.
   - [x] **New workspace** asks whether to open a folder that already exists or to create one. Create asks for a name, an optional emoji, and a parent folder, then scaffolds `.polymatica/` and opens it. Open uses the native folder picker and remembers the folder.
-  - [x] **Log out** closes the active workspace and returns to the welcome screen.
+  - [x] **Log out** closes the active workspace and returns to the [welcome screen](../012-welcome-screen/requirements.md#welcome-screen).
 - [x] Settings is the gear in the footer (⌘,). It is a dialog over the app. Its behavior is in [Settings](../010-settings/requirements.md#settings).

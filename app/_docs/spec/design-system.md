@@ -4,11 +4,14 @@
 
 Polymatica is built on a liquid glass style. The window rests on a light wallpaper, and the shell is a set of translucent panels that float above it: the side bar and the canvas. Every surface shares one material, so the shell reads as a single sheet of glass rather than a set of separately styled components. Content sits on a readable tint that keeps long-form text at full contrast, while controls, bars, and cards step forward through tint and elevation instead of borders. Notes are the exception: their page is opaque white, so the title and the body share one even surface.
 
-The style follows three principles. First, one material with a small set of tints — clear glass, chrome, and raised control — so hierarchy comes from elevation, not decoration. Second, hairlines and white hover tints in place of zinc borders, so edges stay quiet over a colored backdrop. Third, the design degrades cleanly: Reduce Transparency, Increase Contrast, and a missing `backdrop-filter` each replace the glass with an opaque, legible surface, and menus and dialogs stay solid so the tint never shows through them. The implementation parameters and per-surface details are in [Implementation](#implementation).
+## Design Principles
+
+The style follows three principles:
+  1. One material with a small set of tints — clear glass, chrome, and raised control — so hierarchy comes from elevation, not decoration. 
+  2. Hairlines and white hover tints in place of zinc borders, so edges stay quiet over a colored backdrop. 
+  3. The design degrades cleanly: Reduce Transparency, Increase Contrast, and a missing `backdrop-filter` each replace the glass with an opaque, legible surface, and menus and dialogs stay solid so the tint never shows through them. The implementation parameters and per-surface details are in [Implementation](#implementation).
 
 ## Implementation
-
-The design principles are in [App Style](#app-style). These are the implementation parameters and per-surface details behind them.
 
 ### Material
 

@@ -4,15 +4,10 @@ The app has two main screens, the [Welcome Screen](#welcome-screen) and the [Mai
 
 ## App Name
 
-- [x] The app name is **Polymatica** in:
-  - [x] The window title in browser 
-  - [x] The app menu and process name in macOS
-  - [x] The packaged build
-  - [x] The packaged build uses `productName`
-- [x] The bundle id is `com.polymatica.ai`
-- [x] The npm package is `polymatica-ai`
-- [x] The macOS app bundle is `Polymatica.app`
-- [x] A workspace keeps its metadata in `.polymatica/`
+The shell shows the app name **Polymatica**. Identity and packaging identifiers are specified in [App Identity](../../app-identity.md).
+
+- [x] The window title in browser shows **Polymatica**
+- [x] The app menu and process name in macOS show **Polymatica**
 
 ## Welcome Screen
 
@@ -41,7 +36,7 @@ The right column has the Workspace Selector form. It offers:
 
 ## Main Screen
 
-The main screen consists of two main components, a Side Bar on the left and and a Canvas on the right. The side bar on the left holds the window controls, search, the project switcher, the four modules, and the footer. More details in [Side Bar](../002-sidebar/requirements.md#side-bar). The canvas has tab strip on the top row, then the tab’s content.
+The main screen consists of two main components, a Side Bar on the left and and a Canvas on the right. The side bar on the left holds the window controls, search, the project switcher, the four modules, and the footer. The canvas has tab strip on the top row, then the tab’s content. More details of the side bar in [Side Bar](../002-sidebar/requirements.md). More details of the canvas in [Canvas](../003-canvas/requirements.md).
 
 ## App Style
 

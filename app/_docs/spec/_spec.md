@@ -21,6 +21,7 @@ This folder holds the specification documentation for the Polymatica app.
 - [Architecture](architecture.md) — tech stack.
 - [Design System](design-system.md) — app style: surfaces, depth, borders; color architecture, typographic hierarchy, layout and information density.
 - [Conventions](conventions.md) — app-specific naming conventions.
+- [App Identity](app-identity.md) — app name, bundle id, npm package, and packaging identifiers.
 
 ### Features
 

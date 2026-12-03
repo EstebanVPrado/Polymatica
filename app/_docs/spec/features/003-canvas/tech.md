@@ -6,7 +6,7 @@ How the canvas tab strip and the editor-pane model are built. Behavior is in [Re
 
 - [x] `WorkspaceLayout` in `App.tsx` is `{ main: EditorPane; split: EditorPane | null; focused: 'main' | 'split' }`, and `EditorPane` is `{ tabs: string[]; activeTabId: string }`. Tab order in `tabs` is the strip order.
 - [x] A tab id is one of three things: a workspace file id, a launcher id `__new__:<n>` (`NEW_TAB_PREFIX`), or a project home id `project:<folder>` (`USER_PROJECT_TAB_PREFIX` in `shared/types.ts`). The workspace home is not a tab; it is what the main pane renders when it has no tabs and there is no split.
-- [x] The workstation holds at most two panes. `splitEditorLayout` duplicates the active tab into a new right pane, and `Split Editor Right` and `⌘\` call it. Nothing creates a third pane.
+- [x] The workstation holds at most two panes. `splitEditorLayout` duplicates the active tab into a new right pane, and `Split Editor` and `⌘\` call it. Nothing creates a third pane.
 - [x] `main` is the left pane and the only pane while `split` is null. `focused` is set by pressing a pane (`renderEditorGroup` and the split pane handlers call `setLayout`), and it decides which pane an unqualified open lands in.
 - [x] An empty split pane collapses. `splitEditorLayout` can split even a single-tab pane by duplicating that tab; the drag-to-right-edge route and the drop zone need at least two tabs in `main` and no existing split.
 

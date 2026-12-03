@@ -52,7 +52,7 @@ The Files module is the workspace library. It holds the files and folders under 
 
 - [x] File preview header:
   - [x] The preview and the PDF reader sit on the canvas glass ([App Style](../../design-system.md#app-style)), and each header is a glass chrome bar under the tab strip.
-  - [x] The file preview header shows the file name, then its full local path, then the favorite star immediately left of the raised glass **Add to chat** pill at the right.
+  - [x] The file preview header shows the file name, then its full local path, then the favorite star immediately left of the raised glass **Add to chat** pill at the right. The star adds the file to favorites or removes it; hovering it says **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/product.md#favorites)).
   - [x] **Add to chat** is the same raised glass pill as on a note header ([Notes](../006-notes/product.md#notes)). It opens a side chat beside the file with this file attached as a file card ([AI Chat UI](../007-ai-chat/product.md#ui)); a PDF attaches the whole PDF, the same as ⌘L with nothing selected. The button is disabled in the PDF reader until the PDF has loaded.
 
 - [x] File preview body:

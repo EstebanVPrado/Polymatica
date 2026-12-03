@@ -1,0 +1,98 @@
+{
+  "schema": "polymatica.chat.v1",
+  "file": "Busca textos sobre religion comparativa de.json",
+  "selectedModel": "deepseek-flash",
+  "chatMode": "document-search",
+  "documentSources": {
+    "internetArchive": true,
+    "scientificPapers": true,
+    "internetSearch": true
+  },
+  "messages": [
+    {
+      "id": "u-1796262934161",
+      "role": "user",
+      "content": "Busca textos sobre religion comparativa de cristianismo y buddhismo.",
+      "timestamp": "Just now"
+    },
+    {
+      "id": "a-1796262940404",
+      "role": "assistant",
+      "model": "deepseek-flash",
+      "content": "Se encontraron varios textos de religión comparativa entre cristianismo y budismo: el *Cuadro comparativo de las principales religiones*, *Buda y Jesús* de Werner Thiede, *Budismo y Cristianismo* de Henri de Lubac y *Marga absolvido ou caminho da Cruz?* (budismo/cristianismo, iluminación, nirvana y kénosis cristã). Como complemento sobre filosofía india figura también *Daya Krishna, el coraje de pensar*, de Raquel Ferrández Formoso.",
+      "timestamp": "Just now",
+      "documents": [
+        {
+          "id": "doc-1vahfug",
+          "title": "Cuadro comparativo de las principales religiones",
+          "url": "https://budismolibre.org/docs/libros_budistas/Rosy_T_Cuadro_comparativo_de_las_religiones.pdf",
+          "source": "budismolibre.org",
+          "description": "Siddharta Gautama, llamado también Sakyamuni, vivió al norte de la India entre los siglos VI y V antes de la era cristiana ."
+        },
+        {
+          "id": "doc-1e84r77",
+          "title": "Tajweedi color-coded Quran by Zia-ul-Quran",
+          "url": "https://archive.org/download/TajweediColor-codedQuranByZia-ul-quran/Quran-colored-HQ_text.pdf",
+          "source": "Internet Archive",
+          "sizeLabel": "43 MB"
+        },
+        {
+          "id": "doc-9bn2h7",
+          "title": "Marga absolvido ou caminho da Cruz? – Budismo/Cristianismo – Iluminação, nirvana e kénosis cristã",
+          "url": "https://recil.ulusofona.pt/bitstreams/1747c9a3-58e4-4ae9-94c9-c1c5fdec91ec/download",
+          "source": "Portuguese National Funding Agency for Science, Research and Technology (RCAAP Project by FCT)",
+          "author": "Carlos H. do C. Silva",
+          "year": "2013",
+          "description": "Pretende-se estudar a relação entre marga (ou caminho) do dharma budista e a viacrucis ou o sentido de kénosis (ou despojamento) cristão. Numa reflexão preliminar levantam-se enquadramentos e dificuldades deste contex…"
+        },
+        {
+          "id": "doc-1ddycle",
+          "title": "176 WERNER THIEDE BUDA Y JESÚS",
+          "url": "https://seleccionesdeteologia.net/assets/pdf/175_03.pdf",
+          "source": "seleccionesdeteologia.net",
+          "description": "En las comparaciones, tanto formales como populares, de las figuras"
+        },
+        {
+          "id": "doc-m980ht",
+          "title": "Diary Of A Wimpy Kid Book Series",
+          "url": "https://archive.org/download/diaryofawimpykidbookseriesbyjeffkinney_202004/Diary%20of%20a%20wimpy%20kid%20book02%20rodrick%20rules.pdf",
+          "source": "Internet Archive",
+          "author": "Jeff Kinney",
+          "year": "2007",
+          "sizeLabel": "8.8 MB"
+        },
+        {
+          "id": "doc-1vzb540",
+          "title": "Daya Krishna, el coraje de pensar. Sobre la Filosofía india en el mundo globalizado.",
+          "url": "https://dialnet.unirioja.es/descarga/articulo/9705401.pdf",
+          "source": "Claridades Revista de Filosofía",
+          "author": "Raquel Ferrández Formoso",
+          "year": "2024",
+          "description": "Daya Krishna (1924-2007) fue uno de los pensadores más creativos, polémicos y prolíficos del siglo XX. Trabajó intensamente por deshacer los estereotipos comúnmente atribuidos a la Filosofía india, desafiando las visi…"
+        },
+        {
+          "id": "doc-1vregwu",
+          "title": "HENRI DE LUBAC BUDISMO Y CRISTIANISMO EDICIONES SÍGUEME SALAMANCA 2006",
+          "url": "https://www.sigueme.es/docs/libros/budismo-y-cristianismo.pdf",
+          "source": "sigueme.es",
+          "description": "N OTA SOBRE EL SIMBOLISMO COMPARADO DEL ARTE BUDISTA"
+        },
+        {
+          "id": "doc-5u8np",
+          "title": "The Voynich Manuscript",
+          "url": "https://archive.org/download/TheVoynichManuscript/Voynich_Manuscript_text.pdf",
+          "source": "Internet Archive",
+          "sizeLabel": "5.9 MB"
+        }
+      ],
+      "usage": {
+        "promptTokens": 1335,
+        "completionTokens": 238,
+        "totalTokens": 1573,
+        "costUsd": 0.0006860999999999999
+      },
+      "tokens": 1573,
+      "cost": "$0.0007"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 # Search
 
-The field at the top of the sidebar filters Favorites, Notes, Chat, and Files in place. Typing narrows those four lists. The project switcher, the open canvas, and Settings stay as they are.
+The field at the top of the sidebar filters side bar module items (Favorites, Notes, Chat, and Files) in place. The project switcher, the open canvas, and Settings stay as they are.
 
 ## Field
 
-- [x] ⌘K focuses the field from anywhere in the app. Clicking the field does the same. The query stays until it is cleared. An empty field shows the modules as they are, including which rows are collapsed.
+- [x] Hotkey: ⌘K focuses the field from anywhere in the app. Clicking the field does the same. The query stays until it is cleared. An empty field shows the modules as they are, including which rows are collapsed.
 
 ## What It Matches
 

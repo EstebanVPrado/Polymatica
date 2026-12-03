@@ -1,0 +1,57 @@
+{
+  "schema": "polymatica.workspace.v1",
+  "activeId": "polymatica-esteban-main",
+  "workspaces": [
+    {
+      "id": "polymatica-esteban-main",
+      "name": "Esteban Inc.",
+      "emoji": "🚀",
+      "initial": "E"
+    }
+  ],
+  "contactEmail": "researcher@example.com",
+  "sidebar": {
+    "moduleOrder": [
+      "favorites",
+      "notes",
+      "chat",
+      "files"
+    ],
+    "favorites": [
+      "notes/Rhombicuboctahedron.md",
+      "files/AI",
+      "chats/Search for History of Latter Han.json"
+    ]
+  },
+  "notes": {
+    "favorites": [
+      "notes/Rhombicuboctahedron.md"
+    ],
+    "expanded": []
+  },
+  "projects": {
+    "active": null,
+    "order": [
+      "projects/metaphysics"
+    ]
+  },
+  "workstation": {
+    "sidebarOpen": true,
+    "sidebarWidth": 331,
+    "splitRatio": 0.5083758193736344,
+    "focused": "main",
+    "main": {
+      "tabs": [
+        "project:projects/metaphysics"
+      ],
+      "activeIndex": 0
+    },
+    "split": null,
+    "modulesCollapsed": {
+      "favorites": false,
+      "notes": false,
+      "chat": false,
+      "files": false
+    }
+  }
+}

@@ -14,6 +14,8 @@ import {
   PROJECT_MARKER,
   PROJECT_MARKER_SCHEMA,
   PROJECTS_FOLDER,
+  WORKSPACE_SCHEMA,
+  defaultWorkspaceMetadata,
   fileIdForRelative,
   idsAfterFolderRename,
   isChatSchema,
@@ -21,6 +23,7 @@ import {
   projectSlug,
   relativePathOf,
   sanitizeProjectName,
+  serializeWorkspaceMetadata,
   type NoteBlock,
   type WorkspaceFile,
 } from '../shared/types'
@@ -84,8 +87,46 @@ export class ProjectStore {
     this.projectRoot = null
   }
 
+  /**
+   * Guarantee `.polymatica/workspace.json` exists so sidebar favorites, module
+   * order, project selection, and the workstation session can persist. Legacy
+   * workspaces kept this file under `.daedalus/`; carry that content over.
+   */
+  private ensureWorkspaceMetadata() {
+    if (!this.projectRoot) return
+    const metaFile = path.join(this.projectRoot, POLYMATICA_FOLDER, 'workspace.json')
+    if (fs.existsSync(metaFile)) return
+    try {
+      fs.mkdirSync(path.dirname(metaFile), { recursive: true })
+    } catch {
+      return
+    }
+    const legacyFile = path.join(this.projectRoot, LEGACY_POLYMATICA_FOLDER, 'workspace.json')
+    let text: string | null = null
+    if (fs.existsSync(legacyFile)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(legacyFile, 'utf8')) as Record<string, unknown>
+        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.workspaces)) {
+          text = JSON.stringify({ ...parsed, schema: WORKSPACE_SCHEMA }, null, 2) + '\n'
+        }
+      } catch {
+        /* fall back to fresh workspace metadata */
+      }
+    }
+    try {
+      fs.writeFileSync(
+        metaFile,
+        text ?? serializeWorkspaceMetadata(defaultWorkspaceMetadata()),
+        'utf8'
+      )
+    } catch {
+      /* a read-only workspace still opens; metadata stays in memory */
+    }
+  }
+
   async openProject(root: string, window: BrowserWindow | null): Promise<{ root: string; files: WorkspaceFile[] }> {
     this.projectRoot = path.resolve(root)
+    this.ensureWorkspaceMetadata()
     this.startWatch(window)
     const files = this.listFiles()
     return { root: this.projectRoot, files }

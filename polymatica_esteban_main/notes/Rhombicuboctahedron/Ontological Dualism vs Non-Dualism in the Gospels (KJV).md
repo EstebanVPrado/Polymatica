@@ -2,7 +2,7 @@
 title: "Ontological Dualism vs Non-Dualism in the Gospels (KJV)"
 icon: ""
 updated: "Just now"
-path: "/Users/estebanvindasprado/Documents/software_projects/Polymatica/polymatica_esteban_main/notes/Ontological Dualism vs Non-Dualism in the Gospels (KJV).md"
+path: "/Users/estebanvindasprado/Documents/software_projects/Polymatica/polymatica_esteban_main/notes/Rhombicuboctahedron/Ontological Dualism vs Non-Dualism in the Gospels (KJV).md"
 order: -5
 ---
 

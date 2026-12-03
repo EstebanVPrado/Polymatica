@@ -1608,8 +1608,8 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setLayout((prev) => splitEditorLayout(prev))}
-                  aria-label="Split Editor Right"
-                  title="Split Editor Right (⌘\)"
+                  aria-label="Split Editor"
+                  title="Split Editor (⌘\)"
                   className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-200/70 hover:text-zinc-800"
                 >
                   <Columns2 className="h-4 w-4" />

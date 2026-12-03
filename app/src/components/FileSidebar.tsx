@@ -30,7 +30,13 @@ import {
 import { openFeedback } from '../feedback';
 import { NotesTree } from './NotesTree';
 import { ProjectSwitcher } from './ProjectSwitcher';
-import { noteDisplayTitle, noteRelPath } from '@shared/notePages';
+import {
+  buildNoteForest,
+  companionDirRel,
+  noteDisplayTitle,
+  noteRelPath,
+  type NoteTreeNode,
+} from '@shared/notePages';
 import {
   AccountWorkspace,
   CHAT_DROP_MIME,
@@ -1603,6 +1609,28 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   };
 
   const favoriteQuery = searchQuery.trim().toLowerCase();
+  const expandedNotePaths = new Set(notesExpanded);
+
+  // Index subpages once so a favorite note can reveal its descendants in place.
+  const noteChildrenByRel = new Map<string, WorkspaceFile[]>();
+  const collectNoteChildren = (nodes: NoteTreeNode[]) => {
+    for (const node of nodes) {
+      noteChildrenByRel.set(
+        noteRelPath(node.file),
+        node.children.map((child) => child.file)
+      );
+      collectNoteChildren(node.children);
+    }
+  };
+  collectNoteChildren(buildNoteForest(noteFiles));
+
+  const noteMatchesFavoriteQuery = (file: WorkspaceFile): boolean => {
+    if (!favoriteQuery) return true;
+    if (favoriteLabel(file).toLowerCase().includes(favoriteQuery)) return true;
+    const children = noteChildrenByRel.get(noteRelPath(file)) ?? [];
+    return children.some(noteMatchesFavoriteQuery);
+  };
+
   const favoriteSeen = new Set<string>();
   const favoriteItems = favorites.flatMap((rel) => {
     if (favoriteSeen.has(rel)) return [];
@@ -2090,11 +2118,33 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     );
   };
 
-  const renderFavoriteRow = (file: WorkspaceFile) => {
+  const renderFavoriteRow = (
+    file: WorkspaceFile,
+    depth = 0,
+    keyPath = 'favorites'
+  ): React.ReactNode => {
     const menuId = `module:${file.id}`;
     const isActive = file.id === activeFileId;
     const isMenuOpen = openMenuId === menuId;
     const isFolder = file.type === 'folder';
+    const folderRel = isFolder ? projectPathOf(file) : '';
+    const noteRel = file.type === 'note' ? noteRelPath(file) : '';
+    const noteChildren =
+      file.type === 'note'
+        ? (noteChildrenByRel.get(noteRel) ?? []).filter(noteMatchesFavoriteQuery)
+        : [];
+    const folderChildren = isFolder ? entriesIn(folderRel) : [];
+    const children = isFolder ? folderChildren : noteChildren;
+    // Folders expand like in the Files module; a note expands only when it has subpages.
+    const expandable = isFolder || noteChildren.length > 0;
+    const expanded = !expandable
+      ? false
+      : isFolder
+        ? Boolean(expandedFolders[folderRel])
+        : Boolean(favoriteQuery) ||
+          expandedNotePaths.has(noteRel) ||
+          expandedNotePaths.has(companionDirRel(noteRel));
+    const rowKey = `${keyPath}/${file.id}`;
     const label = favoriteLabel(file);
     const taggedName = favoriteProjectName(file);
     const drag = isFolder
@@ -2106,74 +2156,113 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           icon: file.icon || undefined,
         });
 
+    const toggleExpanded = () => {
+      if (isFolder) toggleFolder(folderRel);
+      else if (file.type === 'note') onToggleNoteExpanded?.(noteRel);
+    };
+
     return (
-      <div
-        key={file.id}
-        data-favorite-row={file.id}
-        data-chat-drag-row={isFolder ? undefined : ''}
-        className={`group relative flex items-center justify-between h-7 pl-2 pr-1 rounded-md text-[13px] transition ${
-          draggingItemId === file.id ? 'opacity-40' : ''
-        } ${
-          isActive || isMenuOpen
-            ? 'bg-white/75 text-zinc-900 font-medium'
-            : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
-        }`}
-      >
-        <button
-          type="button"
-          {...drag}
-          onClick={() => {
-            if (isFolder) {
-              const rel = projectPathOf(file);
-              expandModule('files');
-              ensureFolderExpanded(rel);
-              window.setTimeout(() => {
-                document
-                  .querySelector(`[data-folder-path="${CSS.escape(rel)}"]`)
-                  ?.scrollIntoView({ block: 'nearest' });
-              }, 50);
-              return;
-            }
-            onOpenFile(file.id);
-          }}
-          className={`flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer ${
-            isFolder ? '' : 'active:cursor-grabbing'
+      <div key={rowKey}>
+        <div
+          data-favorite-row={file.id}
+          data-chat-drag-row={isFolder ? undefined : ''}
+          style={{ paddingLeft: `${8 + depth * 14}px` }}
+          className={`group relative flex items-center justify-between h-7 pr-1 rounded-md text-[13px] transition ${
+            draggingItemId === file.id ? 'opacity-40' : ''
+          } ${
+            isActive || isMenuOpen
+              ? 'bg-white/75 text-zinc-900 font-medium'
+              : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
           }`}
         >
-          {favoriteGlyph(file)}
-          <span className="truncate">{label}</span>
-          {taggedName && (
-            <span
-              className="shrink-0 max-w-[72px] truncate text-[10px] font-normal text-zinc-400"
-              title={taggedName}
+          <div className="flex items-center min-w-0 flex-1">
+            {expandable ? (
+              <button
+                type="button"
+                data-favorite-ignore-open
+                aria-expanded={expanded}
+                aria-label={expanded ? 'Collapse' : 'Expand'}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleExpanded();
+                }}
+                className="w-4 h-4 shrink-0 flex items-center justify-center text-zinc-400 hover:text-zinc-700 cursor-pointer"
+              >
+                {expanded ? (
+                  <ChevronDown className="w-3 h-3" />
+                ) : (
+                  <ChevronRight className="w-3 h-3" />
+                )}
+              </button>
+            ) : (
+              <span
+                className="w-4 h-4 shrink-0 flex items-center justify-center"
+                aria-hidden
+              >
+                <ChevronRight className="w-3 h-3 invisible" />
+              </span>
+            )}
+            <button
+              type="button"
+              {...drag}
+              onClick={() => {
+                if (isFolder) {
+                  const rel = projectPathOf(file);
+                  expandModule('files');
+                  ensureFolderExpanded(rel);
+                  window.setTimeout(() => {
+                    document
+                      .querySelector(`[data-folder-path="${CSS.escape(rel)}"]`)
+                      ?.scrollIntoView({ block: 'nearest' });
+                  }, 50);
+                  return;
+                }
+                onOpenFile(file.id);
+              }}
+              className={`flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer ${
+                isFolder ? '' : 'active:cursor-grabbing'
+              }`}
             >
-              {taggedName}
-            </span>
-          )}
-        </button>
-        <Star className="w-3 h-3 shrink-0 fill-amber-400 text-amber-400" />
-        <button
-          type="button"
-          data-row-menu
-          aria-label="More actions"
-          title="More actions"
-          onClick={(event) => {
-            event.stopPropagation();
-            if (isMenuOpen) {
-              closeRowMenu();
-              return;
-            }
-            setMenuAnchor(event.currentTarget);
-            setOpenMenuId(menuId);
-          }}
-          className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-            isMenuOpen
-              ? 'opacity-100 bg-white/85 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-          }`}
-        >
-          <MoreVertical className="w-3 h-3" />
-        </button>
+              {favoriteGlyph(file)}
+              <span className="truncate">{label}</span>
+              {taggedName && (
+                <span
+                  className="shrink-0 max-w-[72px] truncate text-[10px] font-normal text-zinc-400"
+                  title={taggedName}
+                >
+                  {taggedName}
+                </span>
+              )}
+            </button>
+          </div>
+          <button
+            type="button"
+            data-row-menu
+            aria-label="More actions"
+            title="More actions"
+            onClick={(event) => {
+              event.stopPropagation();
+              if (isMenuOpen) {
+                closeRowMenu();
+                return;
+              }
+              setMenuAnchor(event.currentTarget);
+              setOpenMenuId(menuId);
+            }}
+            className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
+              isMenuOpen
+                ? 'opacity-100 bg-white/85 text-zinc-900'
+                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
+            }`}
+          >
+            <MoreVertical className="w-3 h-3" />
+          </button>
+        </div>
+        {expandable && expanded && children.length > 0 && (
+          <div className="space-y-px">
+            {children.map((child) => renderFavoriteRow(child, depth + 1, rowKey))}
+          </div>
+        )}
       </div>
     );
   };
@@ -2364,7 +2453,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       {/* Stacked, collapsible sidebar modules */}
       <div
         ref={moduleListRef}
-        className="flex-1 min-h-0 overflow-y-auto px-1.5 pt-1.5 pb-1 space-y-1"
+        className="no-scrollbar flex-1 min-h-0 overflow-y-auto px-1.5 pt-1.5 pb-1 space-y-1"
         onDragOver={(e) => {
           const from = draggingIdRef.current;
           if (!from || !lastVisibleModule || lastVisibleModule === from) return;

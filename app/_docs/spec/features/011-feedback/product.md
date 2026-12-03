@@ -1,5 +1,5 @@
 # Feedback
 
-Feedback opens from the side bar footer, beside Settings.
+The feedback entry point sits beside Settings in the sidebar footer.
 
-- [x] **Send feedback** is the button in the footer, beside Settings. It opens the mail app to devs@polymatica.com with the subject “Polymatica feedback”.
+- [x] **Send feedback** opens the user’s default mail app addressed to devs@polymatica.com with the subject “Polymatica feedback”.

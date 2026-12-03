@@ -32,7 +32,8 @@
   "projects": {
     "active": null,
     "order": [
-      "projects/metaphysics"
+      "projects/metaphysics",
+      "projects/theology"
     ]
   },
   "workstation": {
@@ -42,7 +43,7 @@
     "focused": "main",
     "main": {
       "tabs": [
-        "project:projects/metaphysics"
+        "chats/I am interested in the question 2.json"
       ],
       "activeIndex": 0
     },
@@ -52,6 +53,11 @@
       "notes": false,
       "chat": false,
       "files": false
-    }
+    },
+    "expandedFolders": [
+      "files/christianity",
+      "projects",
+      "projects/theology"
+    ]
   }
 }

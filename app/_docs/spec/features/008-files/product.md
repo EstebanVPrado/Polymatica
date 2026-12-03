@@ -10,9 +10,9 @@ The Files module is the workspace library. It holds the files and folders under 
 - [x] Every file and folder under `files/` is listed, whatever its extension, except for names that start with `.`.
 - [x] At every level, folders come first, then files, each sorted by name.
 - [x] A folder row shows a chevron (right when collapsed, down when open), a closed or open folder icon, its name, a hover `+`, and a hover `…`.
-- [x] A file row shows an empty gap where a folder chevron would sit, an icon, its whole name with the extension, and a hover `…`. A `.pdf` uses a filled page icon; every other file uses the page icon.
-- [x] When **All** is selected, any file or folder that belongs to a project shows the project name in small type beside its own name. A file inside a folder that belongs to the same project shows no extra name, as in [What Each View Shows](../005-projects/product.md#what-each-view-shows).
-- [x] The open file’s row is filled. A row stays filled while its `…` menu is open. A row being dragged is at 40% opacity.
+- [x] A file row shows an empty gap where a folder chevron would sit, an icon, its whole name with the extension, and a hover `…`. A `.pdf` and every other file use their icons from the [Design System](../../design-system.md#components).
+- [x] When **All** is selected, any file or folder that belongs to a project shows the project name beside its own name ([Design System](../../design-system.md#typography)). A file inside a folder that belongs to the same project shows no extra name, as in [What Each View Shows](../005-projects/product.md#what-each-view-shows).
+- [x] The open file’s row shows the active row state from the [Design System](../../design-system.md#accent-and-interactive-states), and keeps it while its `…` menu is open. A row being dragged shows the drag state from the same section.
 - [x] An expanded folder with nothing inside shows an italic **Empty folder** row.
 - [x] An empty library shows **No files yet**. The search empty state stays **No files found** ([Search](../004-search/product.md#search)).
 - [ ] The Files module header has a hover `+` whose menu is **New folder**, a divider, **Add file**, and **Add folder**. The same menu opens on a folder row’s `+` and applies to that folder. There is no **New file**, and no note or chat command.
@@ -47,9 +47,9 @@ The Files module is the workspace library. It holds the files and folders under 
 - [x] A library file opens in a tab labeled with its whole name, extension included. 
 
 - [x] File preview header:
-  - [x] The preview and the PDF reader sit on the canvas glass ([App Style](../../design-system.md#app-style)), and each header is a glass chrome bar under the tab strip.
-  - [x] The file preview header shows the file name, then its full local path. At the right, a favorite star sits immediately left of the raised glass **Add to chat** pill. The star adds the file to favorites or removes it; hovering it says **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/product.md#favorites)).
-  - [x] **Add to chat** is the same raised glass pill as on a note header ([Notes](../006-notes/product.md#notes)). It opens a side chat beside the file with this file attached as a file card ([AI Chat UI](../007-ai-chat/product.md#ui)); a PDF attaches the whole PDF, the same as ⌘L with nothing selected. The button is disabled in the PDF reader until the PDF has loaded.
+  - [x] The preview and the PDF reader sit on the canvas, and each header is a top bar under the tab strip ([Design System](../../design-system.md#surfaces)).
+  - [x] The file preview header shows the file name, then its full local path. At the right, a favorite star sits immediately left of the **Add to chat** pill ([Design System](../../design-system.md#surfaces)). The star adds the file to favorites or removes it; hovering it says **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/product.md#favorites)).
+  - [x] **Add to chat** is the same pill as on a note header ([Notes](../006-notes/product.md#notes)). It opens a side chat beside the file with this file attached as a file card ([AI Chat UI](../007-ai-chat/product.md#ui)); a PDF attaches the whole PDF, the same as ⌘L with nothing selected. The button is disabled in the PDF reader until the PDF has loaded.
 
 - [x] File preview body:
   - [x] The preview is read-only.

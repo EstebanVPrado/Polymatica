@@ -1,6 +1,6 @@
 # Settings
 
-The gear in the footer and ⌘, open this dialog over the app. It is not a tab. The X, the dimmed backdrop, and Escape close it. Pressing ⌘, again or clicking the gear also closes it. The dialog is a solid white sheet on a dimmed backdrop, not glass ([App Style](../../design-system.md#app-style)). Its rail, light model panels, fields, toggles, and emoji picker keep their zinc surfaces. It is portaled to the document body, so it never sits inside a glass panel.
+The gear in the footer and ⌘, open this dialog over the app. It is not a tab. The X, the dimmed backdrop, and Escape close it. Pressing ⌘, again or clicking the gear also closes it. The dialog is a solid surface on a dimmed backdrop ([Design System](../../design-system.md#accessibility-and-fallbacks)); its rail, model panels, fields, toggles, and emoji picker follow the same system. It is portaled to the document body, so it never sits inside a shell panel.
 - [x] The left rail is headed **Workspace** and lists General, Models, Search, Notes, and Chat.
 
 ## General
@@ -20,8 +20,8 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 
 Each provider offers more than one model. The user turns on the models the chat menu should list.
 
-- [x] **Models** block: Under the key field of the selected provider row, a full-width light panel lists that provider’s models, indented under the row.
-- [x] Model row: A row shows the model name, then its context window in small type, then a check control.
+- [x] **Models** block: Under the key field of the selected provider row, a full-width panel lists that provider’s models, indented under the row ([Design System](../../design-system.md#surfaces)).
+- [x] Model row: A row shows the model name, then its context window ([Design System](../../design-system.md#typography)), then a check control.
 - [x] Check control: The control is a checkbox, not a switch. The whole row is one click target — name, context-window line, and box — and Space or Enter toggles it when the row has focus.
 - [x] **Storage:** Each check or uncheck immediately rewrites `ACTIVE_MODELS` in `.polymatica/.env` as a comma-separated list of model ids.
 - [x] Default: A workspace with no `ACTIVE_MODELS` line treats every model of a provider that has a key as active.
@@ -34,7 +34,7 @@ Each provider offers more than one model. The user turns on the models the chat 
 
 The user picks the model that a new chat starts on. Without a pick, a new chat starts on the first active model in the chat menu.
 
-- [x] **Default model** row: A full-width row under the provider rows shows **Default model**, then the chosen model’s name and provider, then a menu. It sits on the same light panel as the models blocks.
+- [x] **Default model** row: A full-width row under the provider rows shows **Default model**, then the chosen model’s name and provider, then a menu. It sits on the same panel as the models blocks.
 - [x] Picker: The menu groups the active models under their provider name, the same as the chat model menu, and leaves out a provider with no key. The chosen model carries a check.
 - [x] Choosing: Clicking a model writes its id at once to `.polymatica/.env` as `DEFAULT_MODEL`, and the row shows that model.
 - [x] No default: With no `DEFAULT_MODEL` line, the row reads **First active model** and new chats start on the first active model in the chat menu.

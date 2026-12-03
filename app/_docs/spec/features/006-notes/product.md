@@ -15,12 +15,12 @@ Note tree header: title, chevron, and a `+` button
 
 Notes tree:
 
-The note tree shows one row per note. A row shows a chevron, an icon, a label, a project name, a star (filled when favorited), `+`, and `…`.
+The note tree shows one row per note. A row shows a chevron, an icon, a label, a project name, a star that marks whether the note is favorited, `+`, and `…`.
 
 - [x] The chevron appears only on notes with children. It points right when the branch is collapsed and down when it is open. Clicking it expands or collapses that branch. Notes without children leave the chevron space empty. Child rows are indented under their parent.
 - [x] The icon is the note’s emoji, or a page icon when the note has none. This rule applies wherever the note’s icon appears, including the tree and inline links.
 - [x] The label is the note's name, or **New note** if it has no name. This fallback applies wherever a note's name appears: the tree, tab, breadcrumb, and inline links ([Note Title](#note-title)).
-- [x] On hover, the row shows `+` (new subpage) and `…` (menu). The open note’s row has a filled background, and `…` keeps it while its menu is open.
+- [x] On hover, the row shows `+` (new subpage) and `…` (menu). The open note’s row shows the active row state from the [Design System](../../design-system.md#accent-and-interactive-states), and `…` keeps it while its menu is open.
 - [x] The `…` menu is **Rename**, **Duplicate**, **Add to favorites** or **Remove from favorites**, **Copy path**, **Open in new split pane**, **Add to project**, **Remove from project**, and **Delete**. 
   - [x] The menu floats over the sidebar.
   - [x] **Rename** replaces the label with a text field: the name is preselected, shown without `.md`, with the icon beside the field.
@@ -64,17 +64,17 @@ Notes header bar:
 
 - [x] The right side of the header has, in this order:
   - [x] "Edited …" text
-  - [x] The favorite star button, immediately left of **Add to chat**. Hovering it says “Add to favorites” or “Remove from favorites”. Because it sits on the note’s white page, it uses the neutral zinc hover from [Surfaces](../../design-system.md#surfaces).
-  - [x] "Add to chat" button. It is a raised glass pill with the chat icon and label, more prominent than the header text, and turns indigo on hover ([App Style](../../design-system.md#app-style)). It opens a side chat with this note attached ([AI Chat UI](../007-ai-chat/product.md#ui)). ⌘⇧L does the same while the note is focused.
+  - [x] The favorite star button, immediately left of **Add to chat**. Hovering it says “Add to favorites” or “Remove from favorites”. It sits on the note page ([Design System](../../design-system.md#surfaces)).
+  - [x] "Add to chat" button. It is a control with the chat icon and label, the primary action of the header ([Design System](../../design-system.md#surfaces)), and it uses the accent on hover ([Design System](../../design-system.md#accent-and-interactive-states)). It opens a side chat with this note attached ([AI Chat UI](../007-ai-chat/product.md#ui)). ⌘⇧L does the same while the note is focused.
 
 Note Title:
 
-- [x] Title field: a bold text field at the top of the note column that grows with the title. A long title wraps inside the column.
+- [x] Title field: a text field at the top of the note column that grows with the title. A long title wraps inside the column ([Design System](../../design-system.md#typography)).
 
 Note Body:
 
-- [x] Page: When a note is open, everything below the header is one opaque white sheet, edge to edge and top to bottom. The title, body, and side gutters share this background.
-- [x] Heading and text size: In the body, heading 1 is 30px, heading 2 is 24px, and heading 3 is 20px. Headings are semibold with line height 1.3. Heading 1 has 1.08em above it, heading 2 has 1.1em, and heading 3 has 1em. Text is 16px regular with line height 1.5.
+- [x] Page: When a note is open, everything below the header sits on the note page ([Design System](../../design-system.md#material)), edge to edge and top to bottom. The title, body, and side gutters share this background.
+- [x] Heading and text size: Headings and body text follow [Typography](../../design-system.md#typography).
 - [x] Note body: A new note opens with one empty paragraph under the title, with no heading and no starter text. A note is blank while its title is **New note** and its body contains only empty paragraphs.
 - [x] Title and body alignment: When a note is open, the title and body text share the same left edge.
 
@@ -103,7 +103,7 @@ Tables:
 
 - [x] Markdown shortcuts: Typing `#`, `##`, `###`, `-`, `1.`, `[]`, `>`, or three backticks at the start of a block converts it.
 - [x] Keep the caret stable: The caret stays in the block while the user types.
-- [x] Block controls: Hovering a block shows `+` and a drag handle. They sit left of the body, so the body text stays aligned with the title. While the block holds the caret, it gets a light gray background and keeps `+` and the handle visible.
+- [x] Block controls: Hovering a block shows `+` and a drag handle. They sit left of the body, so the body text stays aligned with the title. While the block holds the caret, it shows the active block state from the [Design System](../../design-system.md#accent-and-interactive-states) and keeps `+` and the handle visible.
 - [x] Use the slash menu:
   - [x] Typing `/` at the start of a block or after a space opens the slash menu.
   - [x] Options: BlockNote defaults plus the custom blocks ([Custom Blocks](#custom-blocks)).

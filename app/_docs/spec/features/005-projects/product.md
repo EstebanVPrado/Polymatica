@@ -50,7 +50,7 @@ Project Inheritance:
 ## What Each View Shows
 
 - [x] With a project selected, the side bar module lists items (notes, chats, files, folders, etc.) in that project.
-- [x] With no project selected (**All**), the side bar module item (chat, note, file, or folder) that belongs to a project shows that project’s name in small type beside its label.
+- [x] With no project selected (**All**), the side bar module item (chat, note, file, or folder) that belongs to a project shows that project’s name beside its label ([Design System](../../design-system.md#typography)).
   - [x] A file or folder inside a folder that already belongs to the same project shows no extra label.
 
 ## Project Home

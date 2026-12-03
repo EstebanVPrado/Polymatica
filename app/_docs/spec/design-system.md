@@ -22,6 +22,13 @@ The style follows three principles:
 - [x] A control that is raised off a surface uses the control tint (78% white) with a top inner highlight and a close shadow: the search field, the project switcher, the chat composer, and the active tab.
 - [x] A bar inside a panel uses the chrome tint (50% white) and a hairline only. It never adds a second `backdrop-filter`, so a scrolled canvas never runs two blurs over the same pixels.
 
+### Typography
+
+- [x] A note’s title field is bold and grows with the title; a long title wraps inside the note column.
+- [x] In a note body, heading 1 is 30px, heading 2 is 24px, and heading 3 is 20px. Headings are semibold with line height 1.3. Heading 1 has 1.08em above it, heading 2 has 1.1em, and heading 3 has 1em.
+- [x] Note body text is 16px regular with line height 1.5.
+- [x] A secondary label — a project name in an **All** row, or a model’s context window in Settings — uses small type.
+
 ### Surfaces
 
 - [x] A note’s header bar, a chat’s top bar, the file preview header, the PDF header, and the `.env` header use the chrome tint with a hairline bottom edge. A note’s header draws that chrome on the note’s white page, so it reads white with the hairline; the header of a chat, a file, a PDF, or a `.env` draws it on the canvas glass.
@@ -32,6 +39,23 @@ The style follows three principles:
 - [x] Tabs are rounded capsules: the active tab is a raised glass pill, an inactive tab is clear until hovered, and the tab strip has no per-tab borders.
 - [x] The tab band’s back, forward, and close controls use a white hover, like the tab capsules. An icon button that also sits on the note’s white page — the favorite star — keeps a neutral zinc hover, so it stays visible on white.
 - [x] The side bar’s search field, project switcher, module rows, and footer are clear or raised glass; the hover tint is white, not gray.
+
+### Accent and Interactive States
+
+- [x] Indigo is the accent for chat and document actions: the chat icon wherever it marks a chat, the **Add to chat** pill on hover, and the arrow and download control of a document-results row.
+- [x] An inline text highlight is a blue pill inside the prompt field.
+- [x] The mode chip reads **Agent** in green with a chat icon and **Document Search** in indigo with a search icon.
+- [x] The block that holds the caret in a note gets a light gray background.
+- [x] An expression in a reply that does not parse is drawn as its raw TeX in the error red.
+- [x] The row of the open note or file has a filled background, and the fill stays while its `…` menu is open. A row being dragged is at 40% opacity.
+
+### Components
+
+- [x] A document-results card is horizontally centered in the thread and at most 28rem wide. Hovering a row tints it `white/45` → `white/70` and underlines the title, while the arrow and download control turn indigo and take a white background and an indigo ring when hovered or focused. Keyboard focus draws the same tint and ring inside the row.
+- [x] The PDF reading pane sits on a gray background that overlays the canvas glass at 75% opacity, so the glass shows through the reading pane but never through a page. Pages keep a small gap between them and a thin frame around each one.
+- [x] A `.pdf` uses a filled page icon; every other file uses the page icon.
+- [x] A saved document row shows a green check; a failed link shows a red warning.
+- [x] A drag-over drop overlay is dashed.
 
 ### Accessibility and Fallbacks
 

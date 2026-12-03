@@ -8,7 +8,7 @@ The shared viewer shell — the tab, the scroll memory, pinch zoom, and the **Ad
 
 - [x] PDF reader:
   - [x] A `.pdf` opens the PDF reader; every other library file opens the file preview.
-  - [x] The PDF pages sit in one continuous, scrollable stack on a gray background, with a small gap between pages and a thin frame around each page. The gray overlays the canvas glass at 75% opacity, so the glass shows through the reading pane but never through a page.
+  - [x] The PDF pages sit in one continuous, scrollable stack on the reading-pane background ([Design System](../../design-system.md#components)).
   - [x] While a PDF loads, the reader says **Opening PDF…**. A PDF that cannot be read says **Restart Polymatica to open this PDF.** or **Could not open this PDF.**
 
 ## UX

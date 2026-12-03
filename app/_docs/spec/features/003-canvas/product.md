@@ -6,7 +6,7 @@ The canvas is divided into panes: `main` on the left and an optional split pane 
 
 ## Tab Strip
 
-The tab strip belongs to the canvas panel, not to a window-wide bar. It is the canvas panel’s first row, inside its rounded top corners, on a chrome band.
+The tab strip belongs to the canvas panel, not to a window-wide bar. It is the canvas panel’s first row, on the bar described in the [Design System](../../design-system.md#surfaces).
 
 The tab strip shows
 - [x] The tabs of the open items.
@@ -14,7 +14,7 @@ The tab strip shows
 - [x] The **Split Editor** button sits at the right end of the tab strip. 
 
 Behavior:
-- [x] The empty parts of the chrome band drag the window.
+- [x] The empty parts of the tab strip drag the window.
 - [x] When the user opens a note, chat, folder, etc., the item replaces the current active tab instead of opening in a new tab. In a pane with no active tab it becomes that pane's first tab.
 - [x] An item already open comes back to its own tab, in whichever pane holds it, and that pane takes the focus. No other tab is taken over.
 - [x] A mutation keeps every UI component that shows the item in sync:

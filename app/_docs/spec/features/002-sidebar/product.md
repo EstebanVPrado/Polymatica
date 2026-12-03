@@ -3,7 +3,7 @@
 The sidebar is compact and Notion-like. It holds search, the project switcher, four modules, and a footer. It does not show a logo or the product name.
 
 ## Style
-It is one liquid glass panel over the app wallpaper ([App Style](../../design-system.md#app-style)); its rows and controls use white hover and active tints.
+The side bar’s panel, rows, and controls follow the [Design System](../../design-system.md#surfaces).
 
 ## Window Controls
 
@@ -24,7 +24,7 @@ It is one liquid glass panel over the app wallpaper ([App Style](../../design-sy
 
 ## Search
 
-- [x] Search sits in an elevated field at the top. Its behavior is in [Search](../004-search/product.md#search).
+- [x] Search sits at the top in the search field described in the [Design System](../../design-system.md#surfaces). Its behavior is in [Search](../004-search/product.md#search).
 
 ## Project Switcher
 

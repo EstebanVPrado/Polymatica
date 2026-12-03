@@ -69,7 +69,7 @@ One chat screen serves Home, every chat tab, and the side chat opened beside a n
 
 ### Starting and Saving
 
-- [x] `+` in the Chat module or ⌘⇧N creates a chat. The New Tab card **Chat** does the same. The chat opens in a tab ([Tabs](../003-canvas/product.md#tabs)), in the project it takes from [Projects](../005-projects/product.md#projects), with the caret in the composer. Nothing is written under `chats/` until the first sent message. Closing it before that drops it.
+- [x] `+` in the Chat module or ⌘⇧N creates a chat. The New Tab card **Chat** does the same. The chat opens in a tab ([Tabs](../003-canvas/product.md#tab-strip)), in the project it takes from [Projects](../005-projects/product.md#projects), with the caret in the composer. Nothing is written under `chats/` until the first sent message. Closing it before that drops it.
 - [x] A new chat is not stored or shown in the sidebar until the user sends the first message. Before that send the Chat module has no row for it, so it cannot be searched, renamed, favorited, tagged with a project, duplicated, or deleted from the sidebar, and the tab reads **New chat** — or **Chat — {file name}** for a side chat.
 - [x] The first send writes the chat file under `chats/` and keeps the prompt, model, attachments, and quoted passages. Each later send saves the thread again. On Home, that send creates the chat, opens it, and clears `homePending` in `.polymatica/workspace.json` in the same step, so the file under `chats/` and the cleared `homePending` land together.
 - [x] The first send names the chat by **Naming Rules** below; the stored file name, the sidebar row, and the tab carry that name, and the row and the tab leave out `.json`. A later message does not rename the chat, and Rename still sets any name the user types.
@@ -79,7 +79,7 @@ One chat screen serves Home, every chat tab, and the side chat opened beside a n
   - [x] `/`, `\`, and a leading `.` are dropped, so the chat is never a hidden file.
   - [x] When `chats/{name}.json` is already taken, the file is `{name} 2.json`, then `{name} 3.json`, and the row and the tab follow the file name.
 - [x] Opening a chat shows its thread even when no API key is set. The chat reopens with the model it last used, its project, and its mode with its source checks.
-- [x] The row’s `…` menu holds Rename, Duplicate as `{name} copy.json`, Add to favorites or Remove from favorites ([Favorites](../002-sidebar/product.md#favorites)), Add to project or Remove from project, and Delete. Duplicate opens the copy. The chat file is renamed or removed with the row; the row and any open tab follow [Tabs](../003-canvas/product.md#tabs).
+- [x] The row’s `…` menu holds Rename, Duplicate as `{name} copy.json`, Add to favorites or Remove from favorites ([Favorites](../002-sidebar/product.md#favorites)), Add to project or Remove from project, and Delete. Duplicate opens the copy. The chat file is renamed or removed with the row; the row and any open tab follow [Tabs](../003-canvas/product.md#tab-strip).
 
 ### Sending and Replies
 

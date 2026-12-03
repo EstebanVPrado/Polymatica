@@ -22,13 +22,13 @@ The Files module is the workspace library. It holds the files and folders under 
 
 ### UX
 
-- [x] Open a file: clicking a file row opens it in a viewer tab ([Tabs](../003-canvas/product.md#tabs)). A file already open is selected in its existing tab. Clicking a folder row, or its chevron, expands or collapses it. A folder never opens a tab.
+- [x] Open a file: clicking a file row opens it in a viewer tab ([Tabs](../003-canvas/product.md#tab-strip)). A file already open is selected in its existing tab. Clicking a folder row, or its chevron, expands or collapses it. A folder never opens a tab.
 - [x] Folders start collapsed. Folders left open come back open when the workspace opens again.
 - [x] Create a folder: **New folder**, from the module header or a folder row, creates `New Folder 1`, then `New Folder 2`, in that place. The parent opens, and the new folder’s name sits in the rename field with the text selected.
 - [ ] Add from Finder: dragging one or more files or folders from Finder over the Files module highlights the target folder, or the library root when the pointer is not over a folder row. Dropping copies them there. A dropped item takes the project rule in [Projects](../005-projects/product.md#projects), and nothing opens.
 - [x] **Add file** opens the native picker, allows more than one file, and copies the selection into the module root or the chosen folder. **Add folder** copies a folder and everything inside it. Neither opens a tab.
 - [x] An added file or folder whose name is already used in that folder is saved with the next numeric suffix: `{name} 2.ext` or `{name} 2`.
-- [x] Rename: the field shows the whole name, extension included, with the text selected. Enter or leaving the field saves; Escape cancels; a blank name is ignored. The row, any open tab, and the stored favorite stay in step ([Tabs](../003-canvas/product.md#tabs)).
+- [x] Rename: the field shows the whole name, extension included, with the text selected. Enter or leaving the field saves; Escape cancels; a blank name is ignored. The row, any open tab, and the stored favorite stay in step ([Tabs](../003-canvas/product.md#tab-strip)).
 - [x] A file renamed to a name already used in its folder becomes `{name} 2.ext`.
 - [ ] A folder renamed to a name already used in its folder becomes `{name} 2`. A dot in a folder name is not treated as an extension, so `v1.2` becomes `v1.2 2`.
 - [x] Naming Rules:

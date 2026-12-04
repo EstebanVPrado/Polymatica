@@ -32,8 +32,7 @@ import {
 import { ChatSelectionRef, NoteBlock, WorkspaceFile } from '@shared/types';
 import { EmojiPicker } from './EmojiPicker';
 import { modShortcut, SelectionToolbar } from './SelectionToolbar';
-import { AddToChatButton } from './AddToChatButton';
-import { FavoriteButton } from './FavoriteButton';
+import { CanvasHeaderActions } from './canvasHeaderActions';
 import { NoteBlockNoteCanvas } from '../noteEditor/NoteBlockNoteCanvas';
 import {
   acceptsSlashMenu,
@@ -1263,20 +1262,25 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
               <span className="truncate">{breadcrumbCurrentTitle}</span>
             </span>
           </nav>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {file.updatedAt ? (
-              <span className="min-w-0 truncate text-[11px] text-zinc-400">Edited {file.updatedAt}</span>
-            ) : null}
-            {onToggleFavorite ? (
-              <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />
-            ) : null}
-            {onAddNoteToChat ? (
-              <AddToChatButton
-                onClick={() => addWholeNoteRef.current()}
-                shortcut="⇧L"
-              />
-            ) : null}
-          </div>
+          <CanvasHeaderActions
+            leading={
+              file.updatedAt ? (
+                <span className="min-w-0 truncate text-[11px] text-zinc-400">
+                  Edited {file.updatedAt}
+                </span>
+              ) : null
+            }
+            favorite={
+              onToggleFavorite
+                ? { isFavorite, onToggle: onToggleFavorite }
+                : undefined
+            }
+            addToChat={
+              onAddNoteToChat
+                ? { onClick: () => addWholeNoteRef.current(), shortcut: '⇧L' }
+                : undefined
+            }
+          />
         </div>
       )}
       {/* Editor Body */}

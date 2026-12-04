@@ -13,6 +13,7 @@ import {
   noteRelPath,
   type NoteTreeNode,
 } from '@shared/notePages';
+import { EMPTY_ROW_CLASS, rowIconButtonClass } from './sidebar/sidebarActions';
 
 const NOTE_DRAG_MIME = 'application/x-polymatica-note-tree';
 
@@ -186,7 +187,7 @@ export function NotesTree({
         {dropTarget?.kind === 'reorder' &&
           dropTarget.targetId === file.id &&
           dropTarget.edge === 'before' && (
-            <div className="absolute left-2 right-2 top-0 h-0.5 rounded-full bg-indigo-400 z-20" />
+            <div className="absolute left-2 right-2 top-0 h-0.5 rounded-full bg-zinc-400 z-20" />
           )}
         <div
           data-note-tree-row={file.id}
@@ -303,11 +304,7 @@ export function NotesTree({
               e.stopPropagation();
               openRowMenu(menuId, e.currentTarget);
             }}
-            className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-              isMenuOpen
-                ? 'opacity-100 bg-white/85 text-zinc-900'
-                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-            }`}
+            className={rowIconButtonClass(isMenuOpen)}
             title="More actions"
           >
             <MoreVertical className="w-3 h-3" />
@@ -316,7 +313,7 @@ export function NotesTree({
         {dropTarget?.kind === 'reorder' &&
           dropTarget.targetId === file.id &&
           dropTarget.edge === 'after' && (
-            <div className="absolute left-2 right-2 bottom-0 h-0.5 rounded-full bg-indigo-400 z-20" />
+            <div className="absolute left-2 right-2 bottom-0 h-0.5 rounded-full bg-zinc-400 z-20" />
           )}
         {hasKids && expanded && (
           <div className="space-y-px">{node.children.map((child) => renderRow(child))}</div>
@@ -330,7 +327,7 @@ export function NotesTree({
       {visibleForest.length > 0 ? (
         <div className="space-y-px">{visibleForest.map((node) => renderRow(node))}</div>
       ) : (
-        <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">No notes found</div>
+        <div className={EMPTY_ROW_CLASS}>No notes found</div>
       )}
     </>
   );

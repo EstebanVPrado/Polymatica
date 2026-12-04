@@ -8,6 +8,9 @@ import {
 import { AnchoredEmojiPicker } from '../EmojiPicker';
 import {
   ERROR_BANNER_CLASS,
+  MENU_DANGER_CLASS,
+  MENU_ITEM_CLASS,
+  MENU_PANEL_CLASS,
   PRIMARY_BUTTON_CLASS,
   QUIET_BUTTON_CLASS,
   SolidDialog,
@@ -283,10 +286,9 @@ export const UserNameDropdown: React.FC<{
       {open && (
         <div
           role="menu"
-          className="absolute bottom-full left-0 mb-1.5 w-[280px] rounded-xl bg-white border border-zinc-200 shadow-xl z-50 overflow-hidden text-[13px]"
+          className={`absolute bottom-full left-0 z-50 mb-1.5 w-[280px] overflow-hidden ${MENU_PANEL_CLASS}`}
         >
-          <div className="p-1">
-            <div className="max-h-64 overflow-y-auto">
+          <div className="max-h-64 overflow-y-auto">
             {menuProjects.map((project) => {
               const selected = Boolean(activeRoot) && project.root === activeRoot;
               return (
@@ -296,7 +298,7 @@ export const UserNameDropdown: React.FC<{
                   role="menuitemradio"
                   aria-checked={selected}
                   onClick={() => chooseProject(project.root)}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-zinc-900 hover:bg-zinc-100"
+                  className={MENU_ITEM_CLASS}
                 >
                   <WorkspaceMark workspace={projectAsWorkspace(project)} size="sm" />
                   <span className="min-w-0 flex-1 truncate">{project.name}</span>
@@ -305,45 +307,30 @@ export const UserNameDropdown: React.FC<{
                       Guest
                     </span>
                   )}
-                  {selected && (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-zinc-700" />
-                  )}
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-zinc-700" />}
                 </button>
               );
             })}
-            </div>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={beginAdd}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-blue-600 hover:bg-zinc-100 text-left cursor-pointer"
-            >
-              <span className="flex h-5 w-5 items-center justify-center shrink-0">
-                <Plus className="w-3.5 h-3.5" />
-              </span>
-              <span>New workspace</span>
-            </button>
           </div>
-
+          <button type="button" role="menuitem" onClick={beginAdd} className={MENU_ITEM_CLASS}>
+            <Plus className="w-3 h-3 shrink-0 text-zinc-400" />
+            <span>New workspace</span>
+          </button>
           {onLogout && (
             <>
-              <div className="border-t border-zinc-200" />
-              <div className="p-1">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(false);
-                    onLogout();
-                  }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
-                >
-                  <span className="flex h-5 w-5 items-center justify-center shrink-0">
-                    <LogOut className="w-3 h-3 text-rose-500" />
-                  </span>
-                  <span>Log out</span>
-                </button>
-              </div>
+              <div className="my-1 border-t border-zinc-100" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onLogout();
+                }}
+                className={MENU_DANGER_CLASS}
+              >
+                <LogOut className="w-3 h-3 shrink-0 text-rose-500" />
+                <span>Log out</span>
+              </button>
             </>
           )}
         </div>

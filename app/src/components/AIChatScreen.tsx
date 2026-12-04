@@ -49,8 +49,7 @@ import {
   QuoteList,
 } from './ChatComposer';
 import { modShortcut, SelectionToolbar } from './SelectionToolbar';
-import { AddToChatButton } from './AddToChatButton';
-import { FavoriteButton } from './FavoriteButton';
+import { CanvasHeaderActions } from './canvasHeaderActions';
 import { PRIMARY_BUTTON_CLASS } from './solidChrome';
 import { AssistantMarkdown } from './chat/AssistantMarkdown';
 import { attachmentsFromTransfer, isAttachDrag } from './chat/chatDrop';
@@ -944,12 +943,14 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
             <MessageSquare className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
             <span className="truncate">{file.name.replace(/\.json$/i, '')}</span>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {onToggleFavorite ? (
-              <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} surface="glass" />
-            ) : null}
-            <AddToChatButton onClick={onAddChatToChat} />
-          </div>
+          <CanvasHeaderActions
+            favorite={
+              onToggleFavorite
+                ? { isFavorite, onToggle: onToggleFavorite, surface: 'glass' }
+                : undefined
+            }
+            addToChat={{ onClick: onAddChatToChat }}
+          />
         </div>
       ) : null}
       {isNewChat ? (

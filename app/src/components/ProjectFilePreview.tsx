@@ -1,8 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FilePreview, WorkspaceFile } from '@shared/types';
 import { rememberFileViewPosition, savedFileViewPosition } from '../fileViewScroll';
-import { AddToChatButton } from './AddToChatButton';
-import { FavoriteButton } from './FavoriteButton';
+import { CanvasHeaderActions } from './canvasHeaderActions';
 
 export const ProjectFilePreview: React.FC<{
   file: WorkspaceFile;
@@ -77,12 +76,14 @@ export const ProjectFilePreview: React.FC<{
             {file.localPath}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {onToggleFavorite ? (
-            <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} surface="glass" />
-          ) : null}
-          {onAddToChat ? <AddToChatButton onClick={onAddToChat} /> : null}
-        </div>
+        <CanvasHeaderActions
+          favorite={
+            onToggleFavorite
+              ? { isFavorite, onToggle: onToggleFavorite, surface: 'glass' }
+              : undefined
+          }
+          addToChat={onAddToChat ? { onClick: onAddToChat } : undefined}
+        />
       </div>
       <div
         ref={scrollerRef}

@@ -279,7 +279,7 @@ export const ProjectHome: React.FC<{
         <button
           type="button"
           onClick={onDelete}
-          className="mt-10 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-rose-600 hover:bg-rose-50"
+          className="mt-10 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-rose-600 hover:bg-white/60"
         >
           <Trash2 className="w-4 h-4" />
           Delete project

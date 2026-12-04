@@ -9,6 +9,10 @@ export const MENU_PANEL_CLASS =
 export const MENU_ITEM_CLASS =
   'flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-zinc-700 hover:bg-zinc-100';
 
+/** Destructive row in a solid menu. Same size as MENU_ITEM_CLASS. */
+export const MENU_DANGER_CLASS =
+  'flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left text-rose-600 hover:bg-rose-50';
+
 export const DIALOG_SHADOW =
   'shadow-[0_24px_80px_rgba(0,0,0,0.32),0_0_0_1px_rgba(0,0,0,0.08)]';
 

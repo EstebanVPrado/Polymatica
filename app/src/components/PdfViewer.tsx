@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Minus, Plus } from 'lucide-react';
 import { modShortcut, SelectionToolbar } from './SelectionToolbar';
-import { AddToChatButton } from './AddToChatButton';
-import { FavoriteButton } from './FavoriteButton';
+import { CanvasHeaderActions } from './canvasHeaderActions';
 import { rememberFileViewPosition, savedFileViewPosition } from '../fileViewScroll';
 import {
   getDocument,
@@ -536,12 +535,17 @@ export function PdfViewer({
     <div ref={rootRef} className="pdf-viewer flex h-full min-h-0 flex-col bg-transparent select-text">
       <div className="liquid-glass-chrome flex items-center justify-between gap-3 px-4 py-1.5">
         <div className="truncate text-sm font-medium text-zinc-900">{file.name}</div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {onToggleFavorite ? (
-            <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} surface="glass" />
-          ) : null}
-          <AddToChatButton onClick={() => sendScopeRef.current('document')} disabled={!pdf} />
-        </div>
+        <CanvasHeaderActions
+          favorite={
+            onToggleFavorite
+              ? { isFavorite, onToggle: onToggleFavorite, surface: 'glass' }
+              : undefined
+          }
+          addToChat={{
+            onClick: () => sendScopeRef.current('document'),
+            disabled: !pdf,
+          }}
+        />
       </div>
 
       <div className="liquid-glass-chrome flex items-center gap-2 px-3 py-1.5">

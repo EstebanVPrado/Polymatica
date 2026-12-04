@@ -2,12 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Copy,
-  FilePlus,
-  FolderPlus,
   Link2,
   Mail,
   PanelRight,
-  Pencil,
   Search,
   Settings,
   Trash2,
@@ -42,11 +39,13 @@ import {
   WorkspaceMetadata,
   type SidebarConfig,
 } from '@shared/types';
-import { MENU_ITEM_CLASS, MENU_PANEL_CLASS } from './solidChrome';
+import { MENU_DANGER_CLASS, MENU_ITEM_CLASS, MENU_PANEL_CLASS } from './solidChrome';
 import {
+  EMPTY_ROW_CLASS,
   LibraryAddActions,
   ProjectAddActions,
   ProjectTagActions,
+  RenameMenuItem,
 } from './sidebar/sidebarActions';
 import { FloatingRowMenu } from './sidebar/sidebarMenus';
 import { sidebarRows } from './sidebar/sidebarRows';
@@ -823,7 +822,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                   {entriesIn(FILES_FOLDER).length > 0 ? (
                     entriesIn(FILES_FOLDER).map((entry) => renderProjectEntry(entry))
                   ) : (
-                    <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
+                    <div className={EMPTY_ROW_CLASS}>
                       {libraryIsEmpty ? 'No files yet' : 'No files found'}
                     </div>
                   )}
@@ -834,9 +833,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                   {favoriteItems.length > 0 ? (
                     favoriteItems.map((file) => renderFavoriteRow(file))
                   ) : (
-                    <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
-                      No favorites found
-                    </div>
+                    <div className={EMPTY_ROW_CLASS}>No favorites found</div>
                   )}
                 </div>
               )}
@@ -870,9 +867,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                       }
                     />
                   ) : (
-                    <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
-                      No notes found
-                    </div>
+                    <div className={EMPTY_ROW_CLASS}>No notes found</div>
                   )}
                 </div>
               )}
@@ -880,9 +875,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 <div className="mt-0.5 space-y-px pb-1">
                   {chatFiles.map((file) => renderModuleItemRow(file))}
                   {chatFiles.length === 0 && (
-                    <div className="px-2.5 py-2 text-[11px] text-zinc-400 italic">
-                      No chats found
-                    </div>
+                    <div className={EMPTY_ROW_CLASS}>No chats found</div>
                   )}
                 </div>
               )}
@@ -905,13 +898,8 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       {moduleMenuFile && menuAnchor && (
         <FloatingRowMenu anchor={menuAnchor} onClose={closeRowMenu}>
           {onRenameFile && (
-            <button
-              type="button"
-              onMouseDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onClick={() =>
+            <RenameMenuItem
+              onRename={() =>
                 beginRename(
                   openMenuId ?? `module:${moduleMenuFile.id}`,
                   moduleMenuFile.type === 'note'
@@ -921,11 +909,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                       : moduleMenuFile.name
                 )
               }
-              className={MENU_ITEM_CLASS}
-            >
-              <Pencil className="w-3 h-3 text-zinc-400" />
-              <span>Rename</span>
-            </button>
+            />
           )}
           {onDuplicateFile &&
             (moduleMenuFile.type === 'note' || moduleMenuFile.type === 'chat') && (
@@ -984,7 +968,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 onDeleteFile(moduleMenuFile.id);
                 closeRowMenu();
               }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
+              className={MENU_DANGER_CLASS}
             >
               <Trash2 className="w-3 h-3 text-rose-500" />
               <span>Delete</span>
@@ -998,18 +982,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           <ProjectAddActions {...addActionsFor(projectMenu.folder)} />
           <div className="my-1 border-t border-zinc-100" />
           {onRenameFile && (
-            <button
-              type="button"
-              onMouseDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onClick={() => beginRename(`project:${projectMenu.id}`, projectMenu.name)}
-              className={MENU_ITEM_CLASS}
-            >
-              <Pencil className="w-3 h-3 text-zinc-400" />
-              <span>Rename</span>
-            </button>
+            <RenameMenuItem
+              onRename={() => beginRename(`project:${projectMenu.id}`, projectMenu.name)}
+            />
           )}
           {onDeleteFile && (
             <button
@@ -1018,7 +993,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 onDeleteFile(projectMenu.id);
                 closeRowMenu();
               }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
+              className={MENU_DANGER_CLASS}
             >
               <Trash2 className="w-3 h-3 text-rose-500" />
               <span>Delete</span>
@@ -1032,18 +1007,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           <ProjectAddActions {...addActionsFor(projectPathOf(folderMenu))} />
           <div className="my-1 border-t border-zinc-100" />
           {onRenameFile && (
-            <button
-              type="button"
-              onMouseDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onClick={() => beginRename(`pfolder:${folderMenu.id}`, folderMenu.name)}
-              className={MENU_ITEM_CLASS}
-            >
-              <Pencil className="w-3 h-3 text-zinc-400" />
-              <span>Rename</span>
-            </button>
+            <RenameMenuItem
+              onRename={() => beginRename(`pfolder:${folderMenu.id}`, folderMenu.name)}
+            />
           )}
           {onDeleteFile && (
             <button
@@ -1052,7 +1018,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 onDeleteFile(folderMenu.id);
                 closeRowMenu();
               }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
+              className={MENU_DANGER_CLASS}
             >
               <Trash2 className="w-3 h-3 text-rose-500" />
               <span>Delete</span>
@@ -1096,45 +1062,18 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             }}
             className={`w-48 font-sans normal-case tracking-normal ${MENU_PANEL_CLASS}`}
           >
-            <button
-              type="button"
-              onClick={() => handleAddPlainFile()}
-              className={MENU_ITEM_CLASS}
-            >
-              <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
-              <span>New file</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleAddFolder()}
-              className={MENU_ITEM_CLASS}
-            >
-              <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
-              <span>New folder</span>
-            </button>
-            <div className="my-1 border-t border-zinc-100" />
-            <button
-              type="button"
-              onClick={() => {
+            <LibraryAddActions
+              onFile={() => handleAddPlainFile()}
+              onFolder={() => handleAddFolder()}
+              onImportFile={() => {
                 setShowRootAddMenu(false);
                 onImport?.('file', FILES_FOLDER);
               }}
-              className={MENU_ITEM_CLASS}
-            >
-              <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
-              <span>Add file</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
+              onImportFolder={() => {
                 setShowRootAddMenu(false);
                 onImport?.('folder', FILES_FOLDER);
               }}
-              className={MENU_ITEM_CLASS}
-            >
-              <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
-              <span>Add folder</span>
-            </button>
+            />
           </div>,
           document.body
         )}

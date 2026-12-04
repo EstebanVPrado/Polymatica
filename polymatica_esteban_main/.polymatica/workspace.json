@@ -43,9 +43,10 @@
     "focused": "main",
     "main": {
       "tabs": [
-        "notes/When Nietsche said that God is dead, he was not prescribing or celebrating his death, he was diagnosing that the German population doesn’t take the concept of God seriously..md"
+        "notes/When Nietzsche said that God is dead — with Enlightenment date.md",
+        "chats/hi.json"
       ],
-      "activeIndex": 0
+      "activeIndex": 1
     },
     "split": null,
     "modulesCollapsed": {

@@ -1,12 +1,13 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import { Check, ChevronDown, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { providerIsConfigured, type LLMProviderConfig } from '@shared/types';
 import {
   groupModelsByProvider,
   modelsForProvider,
   type ModelOption,
 } from '@shared/models';
-import { DetailRow, fieldClass } from './chrome';
+import { DetailRow, SecretKeyField, SettingsHeading, SettingsRow } from './chrome';
+import { MENU_ITEM_CLASS, MENU_PANEL_CLASS } from '../solidChrome';
 import type { WorkspaceSettings } from './types';
 
 export function ModelsSection({
@@ -52,10 +53,7 @@ export function ModelsSection({
 }) {
   return (
     <>
-      <h1 className="text-base font-semibold text-zinc-900">Models</h1>
-      <p className="mt-1 text-sm text-zinc-500">
-        Keys are stored with this workspace.
-      </p>
+      <SettingsHeading title="Models">Keys are stored with this workspace.</SettingsHeading>
       <div className="mt-4">
         {settings.providers.map((provider) => {
           const configured = providerIsConfigured(provider);
@@ -72,76 +70,35 @@ export function ModelsSection({
               onClick={() => setEditingProviderId(provider.id)}
               onFocus={() => setEditingProviderId(provider.id)}
             >
-              <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-zinc-200 py-3">
-                <div className="min-w-0 flex-1 basis-52">
-                  <div className="text-sm text-zinc-900">{provider.name}</div>
-                  <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
-                    {provider.description}
-                  </p>
-                </div>
-                <div className="flex w-full items-center gap-3 @2xl:w-96 @2xl:shrink-0">
-                  <span className="w-16 shrink-0 text-right text-[11px] text-zinc-400">
-                    {configured ? 'Configured' : ''}
-                  </span>
-                  <div className="relative min-w-0 flex-1">
-                    <input
-                      id={`llm-key-${provider.id}`}
-                      aria-label={`${provider.name} API key`}
-                      type={revealedKeyId === provider.id ? 'text' : 'password'}
-                      value={provider.apiKey}
-                      onChange={(e) =>
-                        patchProvider(
-                          provider,
-                          { apiKey: e.target.value },
-                          `Updated API key for ${provider.name}`
-                        )
-                      }
-                      placeholder={provider.placeholder}
-                      spellCheck={false}
-                      autoComplete="off"
-                      className={`${fieldClass} pr-16`}
-                    />
-                    <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRevealedKeyId((current) =>
-                            current === provider.id ? null : provider.id
-                          )
-                        }
-                        className="cursor-pointer rounded p-1 text-zinc-400 hover:text-zinc-700"
-                        title={
-                          revealedKeyId === provider.id
-                            ? 'Hide API key'
-                            : 'Show API key'
-                        }
-                      >
-                        {revealedKeyId === provider.id ? (
-                          <EyeOff className="h-3.5 w-3.5" />
-                        ) : (
-                          <Eye className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      {provider.apiKey && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            patchProvider(
-                              provider,
-                              { apiKey: '' },
-                              `Cleared API key for ${provider.name}`
-                            )
-                          }
-                          className="cursor-pointer rounded p-1 text-zinc-400 hover:text-rose-600"
-                          title="Clear API key"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <SettingsRow label={provider.name} hint={provider.description} htmlFor={`llm-key-${provider.id}`}>
+                <SecretKeyField
+                  id={`llm-key-${provider.id}`}
+                  ariaLabel={`${provider.name} API key`}
+                  value={provider.apiKey}
+                  placeholder={provider.placeholder}
+                  revealed={revealedKeyId === provider.id}
+                  configured={configured}
+                  onToggleReveal={() =>
+                    setRevealedKeyId((current) =>
+                      current === provider.id ? null : provider.id
+                    )
+                  }
+                  onChange={(apiKey) =>
+                    patchProvider(
+                      provider,
+                      { apiKey },
+                      `Updated API key for ${provider.name}`
+                    )
+                  }
+                  onClear={() =>
+                    patchProvider(
+                      provider,
+                      { apiKey: '' },
+                      `Cleared API key for ${provider.name}`
+                    )
+                  }
+                />
+              </SettingsRow>
 
               {editing && providerModels.length > 0 && (
                 <div className="mt-2 mb-3 rounded-lg bg-zinc-50 px-4 py-3 ring-1 ring-zinc-200/80">
@@ -256,15 +213,11 @@ export function ModelsSection({
       </div>
 
       <div className="mt-4 rounded-lg bg-zinc-50 px-4 py-3 ring-1 ring-zinc-200/80">
-        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
-          <div className="min-w-0 flex-1 basis-52">
-            <div className="text-sm text-zinc-900">Default model</div>
-            <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
-              New chats start with this model. Without a default, the first active
-              model is used.
-            </p>
-          </div>
-          <div className="flex w-full items-center gap-3 @2xl:w-96 @2xl:shrink-0">
+        <SettingsRow
+          divided={false}
+          label="Default model"
+          hint="New chats start with this model. Without a default, the first active model is used."
+        >
             <div className="relative min-w-0 flex-1" ref={defaultMenuRef}>
               <button
                 type="button"
@@ -293,7 +246,7 @@ export function ModelsSection({
                 <div
                   role="listbox"
                   aria-label="Default model"
-                  className="absolute right-0 bottom-full z-30 mb-1 w-72 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl"
+                  className={`absolute right-0 bottom-full z-30 mb-1 w-72 ${MENU_PANEL_CLASS}`}
                 >
                   <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                     Default model
@@ -320,10 +273,10 @@ export function ModelsSection({
                               );
                               setDefaultMenuOpen(false);
                             }}
-                            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-zinc-800 hover:bg-zinc-100"
+                            className={`${MENU_ITEM_CLASS} justify-between`}
                           >
                             <span className="min-w-0">
-                              <span className="block truncate font-medium">
+                              <span className="block truncate font-medium text-zinc-800">
                                 {model.name}
                               </span>
                               <span className="block text-[10px] text-zinc-400">
@@ -348,8 +301,7 @@ export function ModelsSection({
                 Reset
               </button>
             )}
-          </div>
-        </div>
+        </SettingsRow>
       </div>
     </>
   );

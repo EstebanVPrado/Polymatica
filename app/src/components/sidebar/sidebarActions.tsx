@@ -8,6 +8,7 @@ import {
   FolderMinus,
   FolderPlus,
   MessageSquare,
+  Pencil,
   SquarePen,
 } from 'lucide-react';
 import {
@@ -20,6 +21,27 @@ import {
   type WorkspaceFile,
 } from '@shared/types';
 import { MENU_ITEM_CLASS } from '../solidChrome';
+
+/** Sidebar empty copy: module empties, empty folders, and "No projects yet". */
+export const EMPTY_ROW_CLASS = 'px-2.5 py-2 text-[11px] text-zinc-400 italic';
+
+/** Rename row. The mouse-down guard keeps the rename field from blurring. */
+export function RenameMenuItem({ onRename }: { onRename: () => void }) {
+  return (
+    <button
+      type="button"
+      onMouseDown={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onClick={onRename}
+      className={MENU_ITEM_CLASS}
+    >
+      <Pencil className="w-3 h-3 text-zinc-400" />
+      <span>Rename</span>
+    </button>
+  );
+}
 
 export function ProjectTagActions({
   file,
@@ -52,7 +74,7 @@ export function ProjectTagActions({
       {open && (
         <div className="max-h-36 overflow-y-auto">
           {projects.length === 0 && (
-            <div className="px-2 py-1 text-zinc-400 italic">No projects yet</div>
+            <div className={EMPTY_ROW_CLASS}>No projects yet</div>
           )}
           {projects.map((project) => {
             const selected = project.folder === current;

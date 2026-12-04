@@ -8,7 +8,6 @@ import {
   Link2,
   MessageSquare,
   MoreVertical,
-  Pencil,
   Plus,
   Star,
   Trash2,
@@ -28,11 +27,13 @@ import {
 } from '@shared/types';
 import { companionDirRel, noteDisplayTitle, noteRelPath } from '@shared/notePages';
 import { PdfPageIcon } from '../PdfPageIcon';
-import { MENU_ITEM_CLASS, MENU_PANEL_CLASS } from '../solidChrome';
+import { MENU_DANGER_CLASS, MENU_ITEM_CLASS, MENU_PANEL_CLASS } from '../solidChrome';
 import {
+  EMPTY_ROW_CLASS,
   nextNewFileName,
   nextNewFolderName,
   ProjectTagActions,
+  RenameMenuItem,
   rowIconButtonClass,
 } from './sidebarActions';
 import { InlineRenameInput } from './sidebarMenus';
@@ -400,11 +401,7 @@ export function sidebarRows(api: SidebarRowsApi) {
               e.stopPropagation();
               setOpenMenuId(isMenuOpen ? null : entry.id);
             }}
-            className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-              isMenuOpen
-                ? 'opacity-100 bg-white/85 text-zinc-900'
-                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-            }`}
+            className={rowIconButtonClass(isMenuOpen)}
             title="More actions"
           >
             <MoreVertical className="w-3 h-3" />
@@ -417,18 +414,7 @@ export function sidebarRows(api: SidebarRowsApi) {
               className={`absolute right-1 top-7 z-30 w-44 ${MENU_PANEL_CLASS}`}
             >
               {onRenameFile && (
-                <button
-                  type="button"
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                  }}
-                  onClick={() => beginRename(`entry:${entry.id}`, entry.name)}
-                  className={MENU_ITEM_CLASS}
-                >
-                  <Pencil className="w-3 h-3 text-zinc-400" />
-                  <span>Rename</span>
-                </button>
+                <RenameMenuItem onRename={() => beginRename(`entry:${entry.id}`, entry.name)} />
               )}
               {renderFavoriteMenuItem(entry, () => setOpenMenuId(null))}
               <ProjectTagActions
@@ -457,7 +443,7 @@ export function sidebarRows(api: SidebarRowsApi) {
                     onDeleteFile(entry.id);
                     setOpenMenuId(null);
                   }}
-                  className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
+                  className={MENU_DANGER_CLASS}
                 >
                   <Trash2 className="w-3 h-3 text-rose-500" />
                   <span>Delete</span>
@@ -468,11 +454,11 @@ export function sidebarRows(api: SidebarRowsApi) {
         </div>
 
         {isFolder && isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
+          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-white/50">
             {children.length > 0 ? (
               children.map((child) => renderProjectEntry(child))
             ) : (
-              <div className="py-0.5 text-[10px] text-zinc-400 italic">Empty folder</div>
+              <div className={EMPTY_ROW_CLASS}>Empty folder</div>
             )}
           </div>
         )}
@@ -596,11 +582,7 @@ export function sidebarRows(api: SidebarRowsApi) {
             setMenuAnchor(e.currentTarget);
             setOpenMenuId(menuId);
           }}
-          className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-            isMenuOpen
-              ? 'opacity-100 bg-white/85 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-          }`}
+          className={rowIconButtonClass(isMenuOpen)}
           title="More actions"
         >
           <MoreVertical className="w-3 h-3" />
@@ -762,11 +744,7 @@ export function sidebarRows(api: SidebarRowsApi) {
               setMenuAnchor(event.currentTarget);
               setOpenMenuId(menuId);
             }}
-            className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-              isMenuOpen
-                ? 'opacity-100 bg-white/85 text-zinc-900'
-                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-            }`}
+            className={rowIconButtonClass(isMenuOpen)}
           >
             <MoreVertical className="w-3 h-3" />
           </button>

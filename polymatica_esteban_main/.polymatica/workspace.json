@@ -39,11 +39,11 @@
   "workstation": {
     "sidebarOpen": true,
     "sidebarWidth": 331,
-    "splitRatio": 0.5083758193736344,
+    "splitRatio": 0.5484340859431901,
     "focused": "main",
     "main": {
       "tabs": [
-        "chats/Collect new testament passages that support:.json"
+        "notes/When Nietsche said that God is dead, he was not prescribing or celebrating his death, he was diagnosing that the German population doesn’t take the concept of God seriously..md"
       ],
       "activeIndex": 0
     },

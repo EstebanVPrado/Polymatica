@@ -69,6 +69,8 @@ import { BreadcrumbIcon, NoteCoverBanner } from './editor/noteChrome';
 
 interface BlockNoteEditorProps {
   file: WorkspaceFile;
+  /** Stable id for the BlockNote editor across a draft note's save. */
+  editorKey?: string;
   onUpdateBlocks: (fileId: string, blocks: NoteBlock[], reason: string) => void;
   onUpdateTitle: (fileId: string, newTitle: string) => void;
   onUpdateIcon: (fileId: string, icon: string) => void;
@@ -100,6 +102,7 @@ let noteHistoryOwner = '';
 
 export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   file,
+  editorKey,
   onUpdateBlocks,
   onUpdateTitle,
   onUpdateIcon,
@@ -1396,6 +1399,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
 
               <NoteBlockNoteCanvas
                 fileId={file.id}
+                editorKey={editorKey}
                 parentFileId={file.id}
                 blocks={blocks}
                 caretBlockId={titleEnterFocusId || titleEnterBlockRef.current}

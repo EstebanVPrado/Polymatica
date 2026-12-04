@@ -1246,6 +1246,8 @@ export function App() {
   const draftPromote = useRef(new Map<string, Promise<string>>());
   const draftRealId = useRef(new Map<string, string>());
   const retiredDrafts = useRef(new Set<string>());
+  /** Stable editor identity for a file whose id was retargeted while open. */
+  const editorKeyByFile = useRef(new Map<string, string>());
   const duplicateFlight = useRef(false);
   const layoutRef = useRef<WorkspaceLayout>({
     main: { tabs: [], activeTabId: '' },
@@ -1604,6 +1606,7 @@ export function App() {
       draftPromote.current.clear();
       draftRealId.current.clear();
       retiredDrafts.current.clear();
+      editorKeyByFile.current.clear();
       const configured = await api.providerStatus();
       if (projectRootRef.current !== root) return;
       const env = await api.readEnvFull();
@@ -2228,6 +2231,11 @@ export function App() {
 
   const retargetOpenFile = (fromId: string, toId: string) => {
     if (!toId || toId === fromId) return;
+    // The open editor keeps its identity across the id change, so a save that
+    // renames or promotes the note does not rebuild it and drop the caret.
+    const editorKey = editorKeyByFile.current.get(fromId) ?? fromId;
+    editorKeyByFile.current.delete(fromId);
+    editorKeyByFile.current.set(toId, editorKey);
     setLayout((prev) => {
       const next = replaceFileId(prev, fromId, toId);
       layoutRef.current = next;
@@ -3738,9 +3746,14 @@ export function App() {
       const noteWorkspaceMeta = parseWorkspaceMetadata(
         files.find((f) => f.type === 'workspace')?.textContent
       );
+      // A note's file id changes when a draft is saved, renamed, or moved. Keep
+      // the editor tied to the id it was opened under so the save does not
+      // rebuild it and drop the caret mid-edit.
+      const noteEditorKey = editorKeyByFile.current.get(paneFile.id) ?? paneFile.id;
       return (
         <BlockNoteEditor
           file={paneFile}
+          editorKey={noteEditorKey}
           onUpdateBlocks={handleUpdateBlocks}
           onUpdateTitle={handleUpdateTitle}
           onUpdateIcon={handleUpdateIcon}

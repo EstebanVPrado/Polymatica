@@ -33,6 +33,9 @@ import {
 
 export type NoteBlockNoteCanvasProps = {
   fileId: string;
+  /** Stable id for this editor instance. It differs from `fileId` only while a
+      draft note is saved under its real id, so the editor is not rebuilt then. */
+  editorKey?: string;
   blocks: NoteBlock[];
   onUpdateBlocks: (fileId: string, blocks: NoteBlock[], reason: string) => void;
   onOpenLinkedFile?: (targetId: string, kind: 'note' | 'chat' | 'file') => void;
@@ -122,6 +125,7 @@ function AddToChatToolbarButton({ onClick }: { onClick: () => void }) {
 
 export function NoteBlockNoteCanvas({
   fileId,
+  editorKey,
   blocks,
   onUpdateBlocks,
   onOpenLinkedFile,
@@ -147,11 +151,12 @@ export function NoteBlockNoteCanvas({
   const onAddSelectionToChatRef = useRef(onAddSelectionToChat);
   onAddSelectionToChatRef.current = onAddSelectionToChat;
 
-  const initialContent = useMemo(() => noteBlocksToPartialBlocks(blocks), [fileId]);
+  const canvasKey = editorKey ?? fileId;
+  const initialContent = useMemo(() => noteBlocksToPartialBlocks(blocks), [canvasKey]);
 
   useEffect(() => {
     reportedBlocksRef.current = [];
-  }, [fileId]);
+  }, [canvasKey]);
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const createSubpageRef = useRef<(() => Promise<string | null>) | null>(null);
@@ -182,7 +187,7 @@ export function NoteBlockNoteCanvas({
         return rel ?? '';
       },
     },
-    [fileId]
+    [canvasKey]
   );
 
   const caretEditorRef = useRef(editor);

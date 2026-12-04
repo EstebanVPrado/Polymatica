@@ -336,6 +336,13 @@
   line-height: 1.5;
 }
 
+/* Paragraphs read as separate blocks. BlockNote pads every block 3px top and bottom,
+   which leaves consecutive paragraphs closer than the reference. Give paragraph
+   content 8px so two paragraphs sit 16px apart; headings and lists keep their rhythm. */
+.note-blocknote-canvas .bn-block-content[data-content-type="paragraph"] {
+  padding-block: 8px;
+}
+
 /* Block controls, after docs/block_controls.png: a thin plus and a six-dot grip,
    muted gray and vertically centred on the block. The hit areas stay compact so
    the pair sits as one small cluster in the gutter instead of two large buttons. */

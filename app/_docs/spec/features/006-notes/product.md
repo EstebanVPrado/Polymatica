@@ -75,6 +75,7 @@ Note Body:
 
 - [x] Page: When a note is open, everything below the header sits on the note page ([Design System](../../design-system.md#material)), edge to edge and top to bottom. The title, body, and side gutters share this background.
 - [x] Heading and text size: Headings and body text follow [Typography](../../design-system.md#typography).
+- [x] Paragraph spacing: Consecutive paragraphs in the note body have more space between them than the lines inside one paragraph ([Typography](../../foundation/design-system.md#typography)).
 - [x] Note body: A new note opens with one empty paragraph under the title, with no heading and no starter text. A note is blank while its title is **New note** and its body contains only empty paragraphs.
 - [x] Title and body alignment: When a note is open, the title and body text share the same left edge.
 

@@ -27,6 +27,7 @@ The style follows three principles:
 - [x] A note’s title field is bold and grows with the title; a long title wraps inside the note column.
 - [x] In a note body, heading 1 is 30px, heading 2 is 24px, and heading 3 is 20px. Headings are semibold with line height 1.3. Heading 1 has 1.08em above it, heading 2 has 1.1em, and heading 3 has 1em.
 - [x] Note body text is 16px regular with line height 1.5.
+- [x] A note paragraph has 8px of space above and below its text, so consecutive paragraphs are separated by 16px, while the lines inside one paragraph keep the 1.5 line height.
 - [x] A secondary label — a project name in an **All** row, or a model’s context window in Settings — uses small type.
 
 ### Surfaces

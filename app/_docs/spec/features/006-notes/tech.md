@@ -39,3 +39,4 @@
 - [x] The save that runs when the user presses Enter in the title field does not remount the editor.
 - [x] When a save runs, or the same Markdown reloads, the caret does not move or drop.
 - [x] With the block menu open, Delete or Backspace deletes the block before the grip’s focus timeout has run.
+- [x] Paragraph spacing is set on the BlockNote paragraph content in `.note-blocknote-canvas .bn-block-content[data-content-type="paragraph"]`: 8px block padding replaces BlockNote's 3px default, so consecutive paragraphs sit 16px apart while headings, lists, and custom blocks keep their own spacing.

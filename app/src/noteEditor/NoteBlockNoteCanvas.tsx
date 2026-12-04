@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useCallback, type MutableRefObject } from 'react';
 import {
   FormattingToolbar,
   FormattingToolbarController,
@@ -11,6 +11,8 @@ import {
   useEditorChange,
   type FormattingToolbarProps,
 } from '@blocknote/react';
+import { getBlockInfoFromSelection } from '@blocknote/core';
+import { TextSelection } from 'prosemirror-state';
 import { BlockNoteView } from '@blocknote/mantine';
 import '@blocknote/mantine/style.css';
 import '@blocknote/core/fonts/inter.css';
@@ -32,10 +34,12 @@ import {
 } from './polymaticaBlockNoteSchema';
 
 export type NoteBlockNoteCanvasHandle = {
-  /** The block that holds the caret, for an undo snapshot. */
-  activeBlockId: () => string | null;
+  /** The caret for an undo snapshot: its block and the text offset inside it. */
+  activeCaret: () => { id: string; offset: number } | null;
   /** Put the caret back after undo or redo. Returns false when the block is not there yet. */
   focusBlock: (blockId: string, placement?: 'start' | 'end') => boolean;
+  /** Put the caret back at a text offset inside the block. Returns false when the block is gone. */
+  focusBlockAt: (blockId: string, offset: number) => boolean;
 };
 
 export type NoteBlockNoteCanvasProps = {
@@ -46,7 +50,7 @@ export type NoteBlockNoteCanvasProps = {
   blocks: NoteBlock[];
   onUpdateBlocks: (fileId: string, blocks: NoteBlock[], reason: string) => void;
   /** Snapshot the note before a canvas change reaches the app. `null` starts a new step. */
-  onHistory?: (coalesceKey: string | null, caretBlockId: string | null) => void;
+  onHistory?: (coalesceKey: string | null, caret: { id: string; offset: number } | null) => void;
   /** Bumped when the app restores a snapshot, so a repeated state still reaches the canvas. */
   historyRevision?: number;
   /** Canvas caret access for the note history. */
@@ -169,7 +173,7 @@ export function NoteBlockNoteCanvas({
   const onHistoryRef = useRef(onHistory);
   onHistoryRef.current = onHistory;
   const inputKindRef = useRef<'typing' | 'other'>('other');
-  const inputCaretBlockRef = useRef<string | null>(null);
+  const inputCaretRef = useRef<{ id: string; offset: number } | null>(null);
   const fromHistoryRef = useRef(false);
   const historyRevisionRef = useRef(historyRevision);
 
@@ -218,27 +222,57 @@ export function NoteBlockNoteCanvas({
     placedCaretRef.current = null;
   }
 
+  /** Read the selection as a block id plus the text offset inside that block. */
+  const readCaret = useCallback((): { id: string; offset: number } | null => {
+    const view = editor.prosemirrorView;
+    if (!view) return null;
+    try {
+      const info = getBlockInfoFromSelection(view.state);
+      const id = String(info.bnBlock.node.attrs.id ?? '');
+      if (!id) return null;
+      // Tables and other non-text content have no character offset to restore.
+      if (!info.isBlockContainer || !info.blockContent.node.isTextblock) {
+        return { id, offset: 0 };
+      }
+      const start = info.blockContent.beforePos + 1;
+      return { id, offset: Math.max(0, view.state.selection.head - start) };
+    } catch {
+      return null;
+    }
+  }, [editor]);
+
   useEffect(() => {
     if (!canvasHandleRef) return;
     canvasHandleRef.current = {
-      activeBlockId: () => {
-        try {
-          return editor.getTextCursorPosition().block.id;
-        } catch {
-          return null;
-        }
-      },
+      activeCaret: readCaret,
       focusBlock: (blockId, placement = 'end') => {
         if (!editor.getBlock(blockId)) return false;
         editor.setTextCursorPosition(blockId, placement);
         editor.focus();
         return true;
       },
+      focusBlockAt: (blockId, offset) => {
+        const view = editor.prosemirrorView;
+        if (!view || !editor.getBlock(blockId)) return false;
+        try {
+          editor.setTextCursorPosition(blockId, 'start');
+          const start = view.state.selection.from;
+          const end = view.state.doc.resolve(start).end();
+          const pos = Math.min(start + Math.max(0, offset), end);
+          if (pos !== start) {
+            view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+          }
+          editor.focus();
+          return true;
+        } catch {
+          return false;
+        }
+      },
     };
     return () => {
       canvasHandleRef.current = null;
     };
-  }, [canvasHandleRef, editor]);
+  }, [canvasHandleRef, editor, readCaret]);
 
   const slashActions = useMemo<NoteSlashMenuActions>(
     () => ({
@@ -316,14 +350,48 @@ export function NoteBlockNoteCanvas({
         }, 0);
       }
       try {
-        inputCaretBlockRef.current = editor.getTextCursorPosition().block.id;
+        inputCaretRef.current = readCaret();
       } catch {
-        inputCaretBlockRef.current = null;
+        inputCaretRef.current = null;
       }
     };
     node.addEventListener('beforeinput', onBeforeInput, true);
     return () => node.removeEventListener('beforeinput', onBeforeInput, true);
-  }, [editor]);
+  }, [editor, readCaret]);
+
+  // BlockNote serializes a copied partial selection as a block wrapper carrying a
+  // `data-pm-slice` marker. Pasting that payload back through `pasteHTML` inserts
+  // a fresh block below the caret instead of the copied text at the caret. For an
+  // inline selection inside one text block, hand the paste path the inline HTML
+  // so the text lands in place.
+  useEffect(() => {
+    const node = canvasRef.current;
+    if (!node) return;
+    const onClipboardWrite = (event: ClipboardEvent) => {
+      const data = event.clipboardData;
+      if (!data) return;
+      const blockNoteHtml = data.getData('blocknote/html');
+      if (!blockNoteHtml) return;
+      const slice = /data-pm-slice="(\d+) (\d+)/.exec(blockNoteHtml);
+      if (!slice) return;
+      if (Number(slice[1]) === 0 || Number(slice[2]) === 0) return;
+      // A selection that spans blocks keeps its block payload.
+      const template = document.createElement('template');
+      template.innerHTML = blockNoteHtml;
+      if (template.content.querySelectorAll('.bn-block-content').length !== 1) return;
+      const inline = data.getData('text/html') || data.getData('text/plain');
+      if (!inline) return;
+      data.setData('blocknote/html', inline);
+    };
+    // The listener is on the wrapper so it runs after BlockNote has written the
+    // payload for this copy event. Cut carries the same payload.
+    node.addEventListener('copy', onClipboardWrite);
+    node.addEventListener('cut', onClipboardWrite);
+    return () => {
+      node.removeEventListener('copy', onClipboardWrite);
+      node.removeEventListener('cut', onClipboardWrite);
+    };
+  }, []);
 
   // BlockNote's getSelectedText() concatenates block text without separators,
   // which hides line boundaries from a selection that spans list items. Join
@@ -439,12 +507,12 @@ export function NoteBlockNoteCanvas({
     const structural = changes.some((change) => change.type !== 'update');
     const coalesceKey =
       !structural && inputKindRef.current === 'typing'
-        ? `bn:${inputCaretBlockRef.current ?? 'body'}`
+        ? `bn:${inputCaretRef.current?.id ?? 'body'}`
         : null;
-    const caretBlockId = inputCaretBlockRef.current;
+    const caret = inputCaretRef.current;
     inputKindRef.current = 'other';
-    inputCaretBlockRef.current = null;
-    if (!fromHistory) onHistoryRef.current?.(coalesceKey, caretBlockId);
+    inputCaretRef.current = null;
+    if (!fromHistory) onHistoryRef.current?.(coalesceKey, caret);
     blocksRef.current = next;
     const signatures = reportedBlocksRef.current;
     signatures.push(noteBlocksSignature(next));

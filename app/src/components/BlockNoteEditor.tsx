@@ -349,8 +349,8 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       }
     }
     if (editorRootRef.current && editorHost(active) === editorRootRef.current) {
-      const id = canvasHandleRef.current?.activeBlockId();
-      if (id) return { kind: 'canvas', id };
+      const caret = canvasHandleRef.current?.activeCaret();
+      if (caret) return { kind: 'canvas', id: caret.id, offset: caret.offset };
     }
     return null;
   };
@@ -411,7 +411,12 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const placeCaret = (caret: Caret) => {
     const apply = (attempt: number) => {
       if (caret.kind === 'canvas') {
-        if (canvasHandleRef.current?.focusBlock(caret.id, caret.placement)) return;
+        const handle = canvasHandleRef.current;
+        const restored =
+          caret.offset != null
+            ? handle?.focusBlockAt(caret.id, caret.offset)
+            : handle?.focusBlock(caret.id, caret.placement);
+        if (restored) return;
         if (attempt < 6) window.setTimeout(() => apply(attempt + 1), 20);
         return;
       }
@@ -1423,13 +1428,13 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 onCaretPlaced={releaseTitleEnterCaret}
                 onUpdateBlocks={onUpdateBlocks}
                 canvasHandleRef={canvasHandleRef}
-                onHistory={(coalesceKey, caretBlockId) => {
+                onHistory={(coalesceKey, caret) => {
                   if (historyLock.current) return;
                   undoArmed.current = false;
                   noteHistoryOwner = file.id;
                   rememberUndo(
                     coalesceKey,
-                    caretBlockId ? { kind: 'canvas', id: caretBlockId } : null
+                    caret ? { kind: 'canvas', id: caret.id, offset: caret.offset } : null
                   );
                 }}
                 onOpenLinkedFile={onOpenLinkedFile}

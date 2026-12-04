@@ -183,6 +183,23 @@
   animation: attach-flash 1.1s ease;
 }
 
+@keyframes chat-loading-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+.chat-loading-dot {
+  animation: chat-loading-dot 1.2s ease-in-out infinite;
+}
+
 .pdf-viewer .pdf-page canvas {
   display: block;
   max-width: none;

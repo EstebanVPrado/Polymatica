@@ -3,7 +3,6 @@ import {
   Check,
   Copy,
   FileText,
-  Loader2,
   MessageSquare,
   Pencil,
   RefreshCw,
@@ -1265,8 +1264,18 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
               ) : null}
 
               {(isStreaming || showLaunchBubble) && (
-                <div className="flex items-center gap-3 text-xs text-indigo-700 px-2 py-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                <div className="flex items-center gap-3 text-xs text-zinc-500 px-2 py-2">
+                  <span className="flex items-center gap-1" aria-hidden="true">
+                    <span className="chat-loading-dot h-1.5 w-1.5 rounded-full bg-zinc-500" />
+                    <span
+                      className="chat-loading-dot h-1.5 w-1.5 rounded-full bg-zinc-500"
+                      style={{ animationDelay: '160ms' }}
+                    />
+                    <span
+                      className="chat-loading-dot h-1.5 w-1.5 rounded-full bg-zinc-500"
+                      style={{ animationDelay: '320ms' }}
+                    />
+                  </span>
                   <span>
                     {streamStatus || `Generating response (${activeModelLabel || 'model'})…`}
                   </span>

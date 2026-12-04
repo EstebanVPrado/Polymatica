@@ -20,7 +20,7 @@ One chat screen serves Home, every chat tab, and the side chat opened beside a n
 - [x] Each user prompt and each assistant reply has Copy, which confirms with a check for a moment. The latest turn keeps its actions visible; older turns show them on hover. A user prompt also has Edit and Retry.
 - [x] A reply that made a note shows a note card with a file icon, the note title, and **Document · MD**. Clicking it opens that note in the other pane. The card stays pressed while the note is open.
 - [x] Selecting text in the thread opens a floating toolbar with **Reply** (⌘L) and **Copy**.
-- [x] While a reply runs, a spinner row reads **Generating response ({model})…**; while the model searches for documents, it shows the search line described in [Document Search Mode](#document-search-mode) ([UX](#ux)).
+- [x] While a reply runs, a loading row reads **Generating response ({model})…**; while the model searches for documents, it shows the search line described in [Document Search Mode](#document-search-mode) ([UX](#ux)). The row’s indicator and color follow [Design System → Accent and Interactive States](../../design-system.md#accent-and-interactive-states).
 
 ### Composer
 
@@ -117,7 +117,7 @@ One chat screen serves Home, every chat tab, and the side chat opened beside a n
 ### Document Search Mode
 
 - [x] Send in **Document Search** runs one search before the model is called. The prompt is the query, prepared the same way `find_documents` prepares its subject (see [Chat Documents](./tech.md#chat-documents)), and only the checked sources answer ([Document Search Sources](#document-search-sources)).
-- [x] While that search runs, the spinner row above the reply reads **Searching {source} for “{query}”…**, where `{source}` is **Internet Archive**, **OpenAlex**, or **the web** (for **Internet Search**). When more than one source is checked, their names appear as one list joined with commas and **and** — **Searching Internet Archive, OpenAlex and the web for “{query}”…**. It clears before the reply streams.
+- [x] While that search runs, the loading row above the reply reads **Searching {source} for “{query}”…**, where `{source}` is **Internet Archive**, **OpenAlex**, or **the web** (for **Internet Search**). When more than one source is checked, their names appear as one list joined with commas and **and** — **Searching Internet Archive, OpenAlex and the web for “{query}”…**. It clears before the reply streams.
 - [x] The documents the search finds are the reply’s document card, the same card `find_documents` fills, with the same rows, download controls, and stored state. The model answers from that one list in the style described in [Documents Found Online](#documents-found-online), and it does not search a second time in that turn.
 - [x] A checked source never crowds out another: the app takes rows from each answering source in rotation, up to an equal share of the card (at least two rows each when the card has room), then fills any remaining slots in the order the sources are listed.
 - [x] A search that finds nothing still answers: the reply says plainly that nothing was found and includes the search’s own reason; the reply is saved. A failed provider is named in the reply in the same way.

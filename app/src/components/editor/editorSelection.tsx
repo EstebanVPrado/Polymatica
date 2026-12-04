@@ -30,7 +30,7 @@ export function fitGrowingTextareas(
 export type Caret =
   | { kind: 'title'; start: number; end: number }
   | { kind: 'block'; id: string; start: number; end: number }
-  | { kind: 'canvas'; id: string; placement?: 'start' | 'end' };
+  | { kind: 'canvas'; id: string; offset?: number; placement?: 'start' | 'end' };
 
 export type EditorSnapshot = {
   blocks: NoteBlock[];

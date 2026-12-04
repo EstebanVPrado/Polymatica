@@ -47,6 +47,7 @@ The style follows three principles:
 - [x] An inline text highlight is a blue pill inside the prompt field.
 - [x] The mode chip reads **Agent** in green with a chat icon and **Document Search** in indigo with a search icon.
 - [x] The block that holds the caret in a note gets a light gray background.
+- [ ] The chat loading row shows an animated three-dot indicator, and its dots and text are secondary gray (`text-zinc-500`), so the row recedes beside the reply ([AI Chat](features/007-ai-chat/product.md#thread)).
 - [x] An expression in a reply that does not parse is drawn as its raw TeX in the error red.
 - [x] The row of the open note or file has a filled background, and the fill stays while its `…` menu is open. A row being dragged is at 40% opacity.
 

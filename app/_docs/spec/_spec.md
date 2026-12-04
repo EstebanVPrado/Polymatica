@@ -37,7 +37,7 @@ This folder holds the specification documentation for the Polymatica app.
 - [Settings](features/010-settings/product.md)
 - [Feedback](features/011-feedback/product.md)
 - [Welcome Screen](features/012-welcome-screen/product.md)
-- [Writing Assistant](features/013-writing-assistant/product.md)
+- [AI Sidebar](features/013-ai-sidebar/product.md)
 
 ### Archive
 

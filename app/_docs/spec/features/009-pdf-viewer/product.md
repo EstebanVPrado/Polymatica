@@ -18,4 +18,4 @@ The shared viewer shell — the tab, the scroll memory, pinch zoom, and the **Ad
 - [x] PDF reader:
   - [x] The page counter follows the scroll. **Previous page** and **Next page** move the reader one page at a time.
   - [x] A PDF opened in a tab starts at fit width; zoom is not remembered.
-  - [x] Selecting PDF text shows **Add to chat** with ⌘L, which sends the selection to the side chat. With the PDF focused and nothing selected, ⌘L attaches the whole PDF as a file card in a new chat. [AI Chat](../007-ai-chat/product.md#ai-chat) owns the chat side, the card, and the pill.
+  - [x] Selecting PDF text shows **Add to chat** with ⌘L, which sends the selection to the [AI sidebar](../013-ai-sidebar/product.md) chat. With the PDF focused and nothing selected, ⌘L attaches the whole PDF as a file card in the sidebar chat. [AI Chat](../007-ai-chat/product.md#ai-chat) owns the chat UI, the card, and the pill.

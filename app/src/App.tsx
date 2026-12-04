@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import {
   Columns2,
   PanelLeft,
+  PanelRight,
   Plus,
   X,
   ChevronLeft,
@@ -50,6 +51,12 @@ import {
   type ProjectsUiConfig,
   isUserProjectTab,
   isDraftFileId,
+  isSidebarChat,
+  compareChatsNewestFirst,
+  matchesProjectFilter,
+  AI_SIDEBAR_WIDTH_DEFAULT,
+  AI_SIDEBAR_WIDTH_MIN,
+  AI_SIDEBAR_WIDTH_MAX,
   parseUserProjectTabId,
   userProjectTabId,
   ProjectState,
@@ -100,6 +107,7 @@ import { NewTabLauncher } from './components/NewTabLauncher';
 import { SettingsPage, WorkspaceSettings, type SettingsSection } from './components/SettingsPage';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { PdfPageIcon } from './components/PdfPageIcon';
+import { AiSidebar } from './components/AiSidebar';
 
 const HOME_CHAT_ID = '__home__';
 const NEW_TAB_PREFIX = '__new__:';
@@ -159,6 +167,48 @@ function replaceFileId(layout: WorkspaceLayout, fromId: string, toId: string): W
     main: swap(layout.main),
     split: layout.split ? swap(layout.split) : null,
   };
+}
+
+function replaceFileIdInPane(pane: EditorPane, fromId: string, toId: string): EditorPane {
+  if (fromId === toId) return pane;
+  return {
+    tabs: pane.tabs.map((id) => (id === fromId ? toId : id)),
+    activeTabId: pane.activeTabId === fromId ? toId : pane.activeTabId,
+  };
+}
+
+function closeTabInPane(pane: EditorPane, tabId: string): EditorPane {
+  const tabs = pane.tabs.filter((id) => id !== tabId);
+  if (tabs.length === 0) return { tabs: [], activeTabId: '' };
+  let activeTabId = pane.activeTabId;
+  if (activeTabId === tabId) {
+    const index = pane.tabs.indexOf(tabId);
+    activeTabId = tabs[Math.min(index, tabs.length - 1)] ?? tabs[tabs.length - 1];
+  }
+  return { tabs, activeTabId };
+}
+
+function paneWithChatTab(pane: EditorPane, chatId: string): EditorPane {
+  if (pane.tabs.includes(chatId)) return { ...pane, activeTabId: chatId };
+  return { tabs: [...pane.tabs, chatId], activeTabId: chatId };
+}
+
+function chatOnlyPane(pane: EditorPane, workspaceFiles: WorkspaceFile[]): EditorPane {
+  const tabs = pane.tabs.filter((id) =>
+    workspaceFiles.some((file) => file.id === id && file.type === 'chat')
+  );
+  if (tabs.length === 0) return { tabs: [], activeTabId: '' };
+  const activeTabId = tabs.includes(pane.activeTabId) ? pane.activeTabId : tabs[tabs.length - 1];
+  return { tabs, activeTabId };
+}
+
+function aiSidebarPaneFromSession(
+  session: WorkstationPaneState | undefined,
+  workspaceFiles: WorkspaceFile[]
+): EditorPane {
+  if (!session) return { tabs: [], activeTabId: '' };
+  const restored = sessionPaneToEditor(session, workspaceFiles);
+  return restored ? chatOnlyPane(restored, workspaceFiles) : { tabs: [], activeTabId: '' };
 }
 
 function uniqueSiblingName(
@@ -869,83 +919,6 @@ function openNoteBesideLayout(
   };
 }
 
-function pdfPaneFor(layout: WorkspaceLayout, sourceFileId: string): PaneKey {
-  const inMain = layout.main.tabs.includes(sourceFileId);
-  const inSplit = layout.split?.tabs.includes(sourceFileId) ?? false;
-  return inSplit && (!inMain || layout.focused === 'split') ? 'split' : 'main';
-}
-
-/** Chat already showing in the pane opposite the PDF, if one is open. */
-function sideChatId(
-  layout: WorkspaceLayout,
-  sourceFileId: string,
-  workspaceFiles: WorkspaceFile[]
-): string | null {
-  const side = pdfPaneFor(layout, sourceFileId) === 'main' ? layout.split : layout.main;
-  if (!side) return null;
-  const isChat = (id: string) =>
-    workspaceFiles.some((file) => file.id === id && file.type === 'chat');
-  if (isChat(side.activeTabId)) return side.activeTabId;
-  for (let index = side.tabs.length - 1; index >= 0; index -= 1) {
-    if (isChat(side.tabs[index])) return side.tabs[index];
-  }
-  return null;
-}
-
-/** Note or PDF active on the left, `chatId` a new tab on the right. */
-function placeSourceLeftAndChatRight(
-  layout: WorkspaceLayout,
-  sourceFileId: string,
-  chatId: string
-): WorkspaceLayout {
-  const empty: EditorPane = { tabs: [], activeTabId: '' };
-  const mainBase = paneWithoutFile(layout.main, chatId) ?? empty;
-  let splitBase = layout.split ? paneWithoutFile(layout.split, chatId) : null;
-  if (splitBase?.tabs.includes(sourceFileId)) {
-    splitBase = paneWithoutFile(splitBase, sourceFileId);
-  }
-  const main = mainBase.tabs.includes(sourceFileId)
-    ? { ...mainBase, activeTabId: sourceFileId }
-    : paneWithFile(mainBase, sourceFileId);
-  return {
-    main,
-    split: paneWithFile(splitBase ?? empty, chatId),
-    focused: 'split',
-  };
-}
-
-/** Keep the PDF where it is and show `chatId` in the other pane. */
-function openChatBesideLayout(
-  layout: WorkspaceLayout,
-  sourceFileId: string,
-  chatId: string
-): WorkspaceLayout {
-  const empty: EditorPane = { tabs: [], activeTabId: '' };
-  if (pdfPaneFor(layout, sourceFileId) === 'main') {
-    const left = paneWithoutFile(layout.main, chatId) ?? empty;
-    const main = left.tabs.includes(sourceFileId)
-      ? { ...left, activeTabId: sourceFileId }
-      : paneWithFile(left.tabs.length ? left : { tabs: [sourceFileId], activeTabId: sourceFileId }, sourceFileId);
-    return {
-      main: main.tabs.length ? main : { tabs: [sourceFileId], activeTabId: sourceFileId },
-      split: paneWithFile(layout.split ?? empty, chatId),
-      focused: 'split',
-    };
-  }
-  const splitBase = paneWithoutFile(layout.split ?? empty, chatId) ?? empty;
-  const split = splitBase.tabs.includes(sourceFileId)
-    ? { ...splitBase, activeTabId: sourceFileId }
-    : paneWithFile(
-        splitBase.tabs.length ? splitBase : { tabs: [sourceFileId], activeTabId: sourceFileId },
-        sourceFileId
-      );
-  return {
-    main: paneWithFile(layout.main, chatId),
-    split: split.tabs.length ? split : { tabs: [sourceFileId], activeTabId: sourceFileId },
-    focused: 'main',
-  };
-}
-
 /** Page links that still point at an unsaved note stay in memory, not in the file. */
 function withoutUnstoredDraftLinks(blocks: NoteBlock[]): NoteBlock[] {
   let changed = false;
@@ -1151,9 +1124,15 @@ function captureWorkstation(input: {
   splitRatio: number;
   modulesCollapsed: SidebarModuleFlags;
   expandedFolders: Record<string, boolean>;
+  aiSidebarOpen: boolean;
+  aiSidebarWidth: number;
+  aiSidebarPane: EditorPane;
 }): WorkstationState {
   const split = input.layout.split ? paneToSession(input.layout.split, input.files) : null;
   const expanded = expandedFolderPaths(input.expandedFolders);
+  const aiChatPane = chatOnlyPane(input.aiSidebarPane, input.files);
+  const aiSidebar =
+    aiChatPane.tabs.length > 0 ? paneToSession(aiChatPane, input.files) : undefined;
   return {
     sidebarOpen: input.sidebarOpen,
     sidebarWidth: Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, input.sidebarWidth)),
@@ -1163,6 +1142,12 @@ function captureWorkstation(input: {
     split: split && split.tabs.length > 0 ? split : null,
     modulesCollapsed: input.modulesCollapsed,
     ...(expanded.length > 0 ? { expandedFolders: expanded } : {}),
+    aiSidebarOpen: input.aiSidebarOpen,
+    aiSidebarWidth: Math.min(
+      AI_SIDEBAR_WIDTH_MAX,
+      Math.max(AI_SIDEBAR_WIDTH_MIN, input.aiSidebarWidth)
+    ),
+    ...(aiSidebar ? { aiSidebar } : {}),
   };
 }
 
@@ -1236,6 +1221,9 @@ export function App() {
       return next;
     });
   };
+  const openAiSidebarChatRef = useRef<() => void>(() => {});
+  const closeAiSidebarTabRef = useRef<() => void>(() => {});
+  const replaceAiSidebarChatTabRef = useRef<() => void>(() => {});
   const enterFlight = useRef<Map<string, Promise<void>>>(new Map());
   const noteEditGen = useRef(new Map<string, number>());
   /** Deleted subpage notes, kept so Command-Z can write them back. */
@@ -1254,6 +1242,9 @@ export function App() {
     split: null,
     focused: 'main',
   });
+  const aiSidebarPaneRef = useRef<EditorPane>({ tabs: [], activeTabId: '' });
+  const aiSidebarFocusRef = useRef(false);
+  const aiSidebarOpenRef = useRef(false);
   const adoptDiskFilesRef = useRef<(incoming: WorkspaceFile[]) => void>(() => {});
   adoptDiskFilesRef.current = (incoming) => {
     // Merge against the ref, not inside the state updater: the very next line of
@@ -1409,6 +1400,16 @@ export function App() {
     useState<Record<string, boolean>>(defaultExpandedFolders);
   const [splitLeftRatio, setSplitLeftRatio] = useState(DEFAULT_SPLIT_LEFT_RATIO);
   const [isResizingSplit, setIsResizingSplit] = useState(false);
+  const [aiSidebarOpen, setAiSidebarOpen] = useState(false);
+  const [aiSidebarWidth, setAiSidebarWidth] = useState(AI_SIDEBAR_WIDTH_DEFAULT);
+  const [isResizingAiSidebar, setIsResizingAiSidebar] = useState(false);
+  const [aiSidebarPane, setAiSidebarPane] = useState<EditorPane>({ tabs: [], activeTabId: '' });
+  const seenAiSidebarPane = useRef(aiSidebarPane);
+  if (aiSidebarPane !== seenAiSidebarPane.current) {
+    seenAiSidebarPane.current = aiSidebarPane;
+    aiSidebarPaneRef.current = aiSidebarPane;
+  }
+  aiSidebarOpenRef.current = aiSidebarOpen;
 
   const handleStartResizeSidebar = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -1476,6 +1477,26 @@ export function App() {
     };
   }, [isResizingSplit, sidebarOpen, sidebarWidth]);
 
+  React.useEffect(() => {
+    if (!isResizingAiSidebar) return;
+    const handleMouseMove = (e: MouseEvent) => {
+      const width = Math.min(
+        AI_SIDEBAR_WIDTH_MAX,
+        Math.max(AI_SIDEBAR_WIDTH_MIN, window.innerWidth - SHELL_GUTTER - e.clientX)
+      );
+      setAiSidebarWidth(width);
+    };
+    const handleMouseUp = () => setIsResizingAiSidebar(false);
+    document.body.style.cursor = 'col-resize';
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      document.body.style.cursor = '';
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizingAiSidebar]);
+
   const [layout, setLayout] = useState<WorkspaceLayout>({
     main: { tabs: [], activeTabId: '' },
     split: null,
@@ -1504,6 +1525,9 @@ export function App() {
           splitRatio: splitLeftRatio,
           modulesCollapsed,
           expandedFolders,
+          aiSidebarOpen,
+          aiSidebarWidth,
+          aiSidebarPane,
         })
       : null;
   if (workstationSnapshot) workstationRef.current = workstationSnapshot;
@@ -1517,7 +1541,11 @@ export function App() {
   }, [workstationSnapshot]);
 
   useEffect(() => {
-    const open = new Set([...layout.main.tabs, ...(layout.split?.tabs ?? [])]);
+    const open = new Set([
+      ...layout.main.tabs,
+      ...(layout.split?.tabs ?? []),
+      ...aiSidebarPane.tabs,
+    ]);
     setFiles((prev) => {
       const stillOpen = prev.filter((file) => !isDraftFileId(file.id) || open.has(file.id));
       const linked = draftIdsReferencedBy(stillOpen);
@@ -1531,7 +1559,7 @@ export function App() {
       filesRef.current = next;
       return next;
     });
-  }, [layout]);
+  }, [layout, aiSidebarPane]);
   const [homeModelId, setHomeModelId] = useState('');
   const [homeChatMode, setHomeChatMode] = useState<ChatMode>('agent');
   const [homeDocumentSources, setHomeDocumentSources] =
@@ -1654,6 +1682,14 @@ export function App() {
       setSplitLeftRatio(
         Math.min(0.72, Math.max(0.28, saved?.splitRatio ?? DEFAULT_SPLIT_LEFT_RATIO))
       );
+      setAiSidebarOpen(saved?.aiSidebarOpen ?? false);
+      setAiSidebarWidth(
+        Math.min(
+          AI_SIDEBAR_WIDTH_MAX,
+          Math.max(AI_SIDEBAR_WIDTH_MIN, saved?.aiSidebarWidth ?? AI_SIDEBAR_WIDTH_DEFAULT)
+        )
+      );
+      setAiSidebarPane(aiSidebarPaneFromSession(saved?.aiSidebar, opened.files));
       setModulesCollapsed(collapsedFromSession(saved?.modulesCollapsed));
       setExpandedFolders(expandedFoldersFromSession(saved?.expandedFolders));
       lastSentWorkstation.current = '';
@@ -1834,6 +1870,31 @@ export function App() {
       if (gateRef.current !== 'workspace') return;
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.repeat) return;
       const key = e.key.toLowerCase();
+      const inAiSidebar =
+        aiSidebarFocusRef.current ||
+        (document.activeElement instanceof Element &&
+          document.activeElement.closest('[data-ai-sidebar]') != null);
+      if (inAiSidebar) {
+        if (key === 't' && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          openAiSidebarChatRef.current();
+          return;
+        }
+        if (key === 'w' && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeAiSidebarTabRef.current();
+          return;
+        }
+        if (key === 'r' && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          replaceAiSidebarChatTabRef.current();
+          return;
+        }
+        return;
+      }
       if (key === 'n') {
         e.preventDefault();
         e.stopPropagation();
@@ -2061,6 +2122,132 @@ export function App() {
     }
   };
 
+  const openNewAiSidebarChat = (name?: string) => {
+    const draft = makeDraftChat(
+      filesRef.current,
+      activeLibraryProject(),
+      name,
+      workspaceDefaultModelId ?? ''
+    );
+    commitFiles((prev) => [...prev, draft]);
+    setAiSidebarPane((prev) => {
+      const next = paneWithChatTab(prev, draft.id);
+      aiSidebarPaneRef.current = next;
+      return next;
+    });
+    setAiSidebarOpen(true);
+    setInitialFocusId(draft.id);
+    return draft.id;
+  };
+
+  openAiSidebarChatRef.current = () => openNewAiSidebarChat();
+
+  const closeAiSidebarTab = (tabId: string) => {
+    if (isDraftFileId(tabId)) {
+      retiredDrafts.current.add(tabId);
+      commitFiles((prev) => prev.filter((file) => file.id !== tabId));
+    }
+    setAiSidebarPane((prev) => {
+      const next = closeTabInPane(prev, tabId);
+      aiSidebarPaneRef.current = next;
+      return next;
+    });
+  };
+
+  closeAiSidebarTabRef.current = () => {
+    const tabId = aiSidebarPaneRef.current.activeTabId;
+    if (tabId) closeAiSidebarTab(tabId);
+  };
+
+  replaceAiSidebarChatTabRef.current = () => {
+    const tabId = aiSidebarPaneRef.current.activeTabId;
+    const draft = makeDraftChat(
+      filesRef.current,
+      activeLibraryProject(),
+      undefined,
+      workspaceDefaultModelId ?? ''
+    );
+    if (tabId && isDraftFileId(tabId)) retiredDrafts.current.add(tabId);
+    commitFiles((prev) => {
+      const withDraft = [...prev, draft];
+      return tabId && isDraftFileId(tabId)
+        ? withDraft.filter((file) => file.id !== tabId)
+        : withDraft;
+    });
+    setAiSidebarPane((prev) => {
+      const without = tabId ? closeTabInPane(prev, tabId) : prev;
+      const next = paneWithChatTab(without, draft.id);
+      aiSidebarPaneRef.current = next;
+      return next;
+    });
+    setAiSidebarOpen(true);
+    setInitialFocusId(draft.id);
+  };
+
+  const openHistoryChatInAiSidebar = (fileId: string) => {
+    setAiSidebarPane((prev) => {
+      const next = paneWithChatTab(prev, fileId);
+      aiSidebarPaneRef.current = next;
+      return next;
+    });
+    setAiSidebarOpen(true);
+    setInitialFocusId(fileId);
+  };
+
+  const setAiSidebarShortcutArmed = (armed: boolean) => {
+    aiSidebarFocusRef.current = armed;
+    window.polymatica?.setAiSidebarShortcuts?.(armed);
+  };
+
+  const handleAiSidebarFocusScope = (focused: boolean) => {
+    setAiSidebarShortcutArmed(focused);
+  };
+
+  const handleToggleAiSidebar = () => {
+    setAiSidebarOpen((open) => !open);
+  };
+
+  useEffect(() => {
+    if (!aiSidebarOpen) {
+      setAiSidebarShortcutArmed(false);
+      return;
+    }
+    const isAiSidebarTarget = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return false;
+      if (document.querySelector('[data-ai-sidebar]')?.contains(target)) return true;
+      return Boolean(document.querySelector('[data-ai-sidebar-history]')?.contains(target));
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      setAiSidebarShortcutArmed(isAiSidebarTarget(event.target));
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (isAiSidebarTarget(event.target)) setAiSidebarShortcutArmed(true);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('focusin', onFocusIn, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('focusin', onFocusIn, true);
+    };
+  }, [aiSidebarOpen]);
+
+  useEffect(() => {
+    if (gate !== 'workspace' || !aiSidebarOpen) return;
+    if (aiSidebarPane.tabs.length > 0) return;
+    openNewAiSidebarChat();
+  }, [gate, aiSidebarOpen, aiSidebarPane.tabs.length]);
+
+  useEffect(() => {
+    const subscribe = window.polymatica?.onAiSidebarShortcut;
+    if (!subscribe) return;
+    return subscribe((key) => {
+      if (!aiSidebarOpenRef.current || !aiSidebarFocusRef.current) return;
+      if (key === 't') openAiSidebarChatRef.current();
+      else if (key === 'w') closeAiSidebarTabRef.current();
+      else if (key === 'r') replaceAiSidebarChatTabRef.current();
+    });
+  }, []);
+
   const injectIntoSourceChat = async (
     source: WorkspaceFile,
     payload: {
@@ -2068,23 +2255,30 @@ export function App() {
       fileText?: string;
       selection?: ChatSelectionRef;
     },
-    options?: { newChat?: boolean; placeChatRight?: boolean }
+    options?: { newChat?: boolean }
   ) => {
     if (!window.polymatica) return;
-    let chatId = options?.newChat
-      ? null
-      : sideChatId(layoutRef.current, source.id, filesRef.current);
+    setAiSidebarOpen(true);
+    let chatId: string | null = null;
+    if (!options?.newChat) {
+      const activeId = aiSidebarPaneRef.current.activeTabId;
+      if (
+        activeId &&
+        filesRef.current.some((file) => file.id === activeId && file.type === 'chat')
+      ) {
+        chatId = activeId;
+      }
+    }
     if (!chatId) {
       const name = uniqueSiblingName(filesRef.current, CHATS_FOLDER, chatNameForSource(source.name));
-      const draft = makeDraftChat(
-        filesRef.current,
-        activeLibraryProject(),
-        name,
-        workspaceDefaultModelId ?? ''
-      );
-      commitFiles((prev) => [...prev, draft]);
-      chatId = draft.id;
+      chatId = openNewAiSidebarChat(name);
       settleHome();
+    } else {
+      setAiSidebarPane((prev) => {
+        const next = paneWithChatTab(prev, chatId!);
+        aiSidebarPaneRef.current = next;
+        return next;
+      });
     }
     const targetId = chatId;
     injectionSeq.current += 1;
@@ -2094,13 +2288,6 @@ export function App() {
       attachment: payload.attachment,
       fileText: payload.fileText,
       selection: payload.selection,
-    });
-    setLayout((prev) => {
-      const next = options?.newChat || options?.placeChatRight
-        ? placeSourceLeftAndChatRight(prev, source.id, targetId)
-        : openChatBesideLayout(prev, source.id, targetId);
-      layoutRef.current = next;
-      return next;
     });
   };
 
@@ -2135,7 +2322,7 @@ export function App() {
           icon: isNote ? source.icon || undefined : undefined,
         },
       },
-      isNote ? { ...options, placeChatRight: true } : options
+      options
     );
   };
 
@@ -2159,7 +2346,7 @@ export function App() {
           icon: source.icon || undefined,
         },
       },
-      { newChat: true }
+
     );
   };
 
@@ -2182,7 +2369,7 @@ export function App() {
           fileId: source.id,
         },
       },
-      { newChat: true }
+
     );
   };
 
@@ -2200,7 +2387,7 @@ export function App() {
           icon: source.icon || undefined,
         },
       },
-      { newChat: true }
+
     );
   };
 
@@ -2239,6 +2426,11 @@ export function App() {
     setLayout((prev) => {
       const next = replaceFileId(prev, fromId, toId);
       layoutRef.current = next;
+      return next;
+    });
+    setAiSidebarPane((prev) => {
+      const next = replaceFileIdInPane(prev, fromId, toId);
+      aiSidebarPaneRef.current = next;
       return next;
     });
     setChatStreams((prev) => {
@@ -2501,6 +2693,12 @@ export function App() {
       }
       layoutRef.current = layoutNext;
       return layoutNext;
+    });
+    setAiSidebarPane((prev) => {
+      let next = prev;
+      for (const id of ids) next = closeTabInPane(next, id);
+      aiSidebarPaneRef.current = next;
+      return next;
     });
   };
 
@@ -3704,6 +3902,56 @@ export function App() {
     />
   );
 
+  const renderAiSidebarChat = (paneFile: WorkspaceFile) => (
+    <AIChatScreen
+      placement="sidebar"
+      file={paneFile}
+      allNotes={allNotes}
+      pdfs={workspacePdfs}
+      files={files}
+      onDownloadDocument={handleDownloadDocument}
+      onCreateFolder={handleCreateFolder}
+      onSendMessage={handleSendMessage}
+      onChangeModel={handleChangeModel}
+      onChangeChatMode={handleChangeChatMode}
+      onChangeDocumentSources={handleChangeDocumentSources}
+      internetSearchAvailable={internetSearchAvailable}
+      onOpenSearchSettings={() => {
+        setSettingsSection('search');
+        setSettingsOpen(true);
+      }}
+      onCompose={
+        isDraftFileId(paneFile.id)
+          ? (composed) => handleComposeDraftChat(paneFile.id, composed)
+          : undefined
+      }
+      onToggleCreatedFile={(noteId) => handleOpenCreatedNoteFromChat(noteId, paneFile.id)}
+      availableModels={availableModels}
+      configuredProviders={configuredProviders}
+      defaultModelId={workspaceDefaultModelId}
+      onChooseModels={() => {
+        setSettingsSection('models');
+        setSettingsOpen(true);
+      }}
+      streamBuffer={chatStreams[paneFile.id]}
+      streamStatus={chatStatuses[paneFile.id]}
+      autoFocusInput={initialFocusId === paneFile.id}
+      onAutoFocusInput={() =>
+        setInitialFocusId((current) => (current === paneFile.id ? null : current))
+      }
+      launch={chatLaunch?.chatId === paneFile.id ? chatLaunch : null}
+      injection={chatInjection?.chatId === paneFile.id ? chatInjection : null}
+      onConsumeInjection={(token) => {
+        setChatInjection((current) => (current?.token === token ? null : current));
+      }}
+      onConsumeLaunch={consumeLaunch}
+      onLaunchSettled={() =>
+        setChatLaunch((current) => (current?.chatId === paneFile.id ? null : current))
+      }
+      onAddChatToChat={() => handleAddChatToChat(paneFile)}
+    />
+  );
+
   const renderPaneContent = (paneFile: WorkspaceFile, paneKey: PaneKey) => {
     const viewKey = fileViewTabKey(paneKey, paneFile.id);
     if (paneFile.type === 'env' || paneFile.type === 'workspace') {
@@ -4347,6 +4595,14 @@ export function App() {
     workspaceMeta.workspaces[0];
   const taggedProjects = userProjects(files);
   const projectsUi = projectsUiConfigOf(workspaceMeta, taggedProjects.map((project) => project.folder));
+  const projectFolderSet = new Set(taggedProjects.map((project) => project.folder));
+  const aiSidebarHistoryChats = files
+    .filter((file) => isSidebarChat(file, projectFolderSet))
+    .filter((file) => matchesProjectFilter(file, projectsUi.active, files))
+    .sort(compareChatsNewestFirst);
+  const aiSidebarActiveFile = files.find(
+    (file) => file.id === aiSidebarPane.activeTabId && file.type === 'chat'
+  );
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-transparent text-zinc-900 select-none">
@@ -4535,8 +4791,53 @@ export function App() {
                 </>
               )}
             </div>
+            <button
+              type="button"
+              onClick={handleToggleAiSidebar}
+              className={`app-no-drag m-0.5 mr-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition ${
+                aiSidebarOpen
+                  ? 'liquid-glass-control text-zinc-800'
+                  : 'text-zinc-500 hover:bg-white/60 hover:text-zinc-800'
+              }`}
+              title="Toggle AI sidebar"
+              aria-label="Toggle AI sidebar"
+              aria-pressed={aiSidebarOpen}
+            >
+              <PanelRight className="h-4 w-4" />
+            </button>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col">{renderMainWorkspace()}</div>
+          <div className="flex min-h-0 flex-1 min-w-0">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">{renderMainWorkspace()}</div>
+            {aiSidebarOpen && (
+              <>
+                <div
+                  onMouseDown={() => setIsResizingAiSidebar(true)}
+                  onDoubleClick={() => setAiSidebarWidth(AI_SIDEBAR_WIDTH_DEFAULT)}
+                  className="w-1 shrink-0 cursor-col-resize bg-white/40 transition-colors hover:bg-indigo-400/60"
+                  title="Drag to resize AI sidebar (double-click to reset)"
+                />
+                <AiSidebar
+                  width={aiSidebarWidth}
+                  pane={aiSidebarPane}
+                  files={files}
+                  historyChats={aiSidebarHistoryChats}
+                  onSelectTab={(tabId) =>
+                    setAiSidebarPane((prev) => {
+                      const next = { ...prev, activeTabId: tabId };
+                      aiSidebarPaneRef.current = next;
+                      return next;
+                    })
+                  }
+                  onCloseTab={closeAiSidebarTab}
+                  onNewTab={() => openNewAiSidebarChat()}
+                  onOpenHistoryChat={openHistoryChatInAiSidebar}
+                  onFocusScopeChange={handleAiSidebarFocusScope}
+                >
+                  {aiSidebarActiveFile ? renderAiSidebarChat(aiSidebarActiveFile) : null}
+                </AiSidebar>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

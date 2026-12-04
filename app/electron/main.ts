@@ -33,6 +33,7 @@ const MODE_SWITCH_ACCELERATOR = 'CommandOrControl+Tab'
 let mainWindow: BrowserWindow | null = null
 let projectStore: ProjectStore
 let modeShortcutWanted = false
+let aiSidebarShortcutWanted = false
 /** Latest workstation session for the open workspace. Flushed before a switch, close, or quit. */
 let rememberedWorkstation: { root: string; state: WorkstationState } | null = null
 let lastFlushedSignature = ''
@@ -148,7 +149,8 @@ function sendCloseTab() {
   target.webContents.send(IPC.commandCloseTab)
 }
 
-function createMenu() {
+/** When the AI sidebar owns ⌘T / ⌘W / ⌘R, strip those accelerators so macOS does not steal them. */
+function rebuildApplicationMenu(canvasTabShortcuts: boolean) {
   const isMac = process.platform === 'darwin'
   const template = [
     ...(isMac
@@ -174,7 +176,7 @@ function createMenu() {
       submenu: [
         {
           label: 'New Tab',
-          accelerator: 'CmdOrCtrl+T',
+          ...(canvasTabShortcuts ? { accelerator: 'CmdOrCtrl+T' as const } : {}),
           click: () => sendNewTab(),
         },
         {
@@ -200,7 +202,7 @@ function createMenu() {
         { type: 'separator' },
         {
           label: 'Close Tab',
-          accelerator: 'CmdOrCtrl+W',
+          ...(canvasTabShortcuts ? { accelerator: 'CmdOrCtrl+W' as const } : {}),
           click: () => sendCloseTab(),
         },
         ...(isMac ? [] : [{ role: 'quit' as const }]),
@@ -221,12 +223,33 @@ function createMenu() {
         { role: 'selectAll' },
       ],
     },
-    { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }] },
+    {
+      label: 'View',
+      submenu: canvasTabShortcuts
+        ? [{ role: 'reload' as const }, { role: 'toggleDevTools' as const }]
+        : [
+            {
+              label: 'Reload',
+              click: (_item: Electron.MenuItem, window: BrowserWindow | undefined) => {
+                window?.webContents.reload()
+              },
+            },
+            { role: 'toggleDevTools' as const },
+          ],
+    },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
   ]
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[])
   )
+}
+
+function syncAiSidebarMenu() {
+  rebuildApplicationMenu(!aiSidebarShortcutWanted)
+}
+
+function createMenu() {
+  rebuildApplicationMenu(true)
 }
 
 function createWindow() {
@@ -260,6 +283,19 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)
     return { action: 'deny' }
+  })
+
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (!aiSidebarShortcutWanted || input.type !== 'keyDown') return
+    if (!input.meta && !input.control) return
+    if (input.alt) return
+    if (input.shift && input.key?.toLowerCase() === 't') return
+    const key = input.key?.toLowerCase()
+    if (key === 't' || key === 'w' || key === 'r') {
+      event.preventDefault()
+      const win = BrowserWindow.getFocusedWindow() ?? mainWindow
+      if (win && !win.isDestroyed()) win.webContents.send(IPC.aiSidebarShortcut, key)
+    }
   })
 
   mainWindow.on('close', () => {
@@ -397,6 +433,11 @@ function registerIpc() {
   ipcMain.on(IPC.modeShortcutSet, (_e, enabled: boolean) => {
     modeShortcutWanted = Boolean(enabled)
     syncModeShortcut()
+  })
+
+  ipcMain.on(IPC.aiSidebarShortcutSet, (_e, enabled: boolean) => {
+    aiSidebarShortcutWanted = Boolean(enabled)
+    syncAiSidebarMenu()
   })
 
   ipcMain.handle(IPC.projectGetState, () => projectSnapshot())

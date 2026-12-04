@@ -42,7 +42,9 @@
     "splitRatio": 0.72,
     "focused": "main",
     "main": {
-      "tabs": [],
+      "tabs": [
+        "files/Physics/holography/265.fields Second-Order Cybernetics.pdf"
+      ],
       "activeIndex": 0
     },
     "split": null,
@@ -57,6 +59,8 @@
       "files/Physics/holography",
       "projects",
       "projects/theology"
-    ]
+    ],
+    "aiSidebarOpen": true,
+    "aiSidebarWidth": 377
   }
 }

@@ -1,0 +1,49 @@
+# AI Sidebar Implementation
+
+How the right-hand AI chat panel is built. Behavior is in [Requirements](./product.md); the canvas tab model stays in [Tabs](../003-canvas/tech.md); chat threads and the composer are in [AI Chat](../007-ai-chat/tech.md).
+
+## Component Map
+
+- [x] `AiSidebar` ([`src/components/AiSidebar.tsx`](../../../src/components/AiSidebar.tsx)) renders the panel chrome: chat-only tab strip, **+**, history popover, and the active chat body slot. It sets `data-ai-sidebar` for focus scoping.
+- [x] `App` ([`src/App.tsx`](../../../src/App.tsx)) owns `aiSidebarOpen`, `aiSidebarWidth`, and `aiSidebarPane` (`EditorPane`: `tabs` + `activeTabId`). It renders the toggle on the canvas tab bar, wires **Add to chat** into the sidebar, and persists the pane in `WorkstationState`.
+- [x] `AIChatScreen` with `placement="sidebar"` reuses `ChatComposer` and modes unchanged; composer placement differs from the canvas home layout ([Composer placement](#composer-placement)).
+
+## Layout in the Canvas Glass
+
+- [x] The main workspace glass (`liquid-glass-panel` in `App`) has two rows: the existing tab chrome, then a horizontal split between the editor (`renderMainWorkspace`) and, when open, the AI sidebar.
+- [x] **Toggle:** `PanelRight` at the far right of the tab chrome (after split controls). Open state uses `liquid-glass-control`; closed uses the same hover treatment as the left library sidebar toggle.
+- [x] **Resize:** A vertical handle between editor and sidebar; drag clamps width to 300–520 px (`AI_SIDEBAR_WIDTH_*` in [`shared/types.ts`](../../../shared/types.ts)); double-click resets to 380 px. Default closed so the home canvas is full width until the user opens the panel or **Add to chat** opens it.
+- [x] Library chats opened as canvas tabs are unchanged; only **Add to chat** and sidebar **+** / history target this pane.
+
+## Tab Strip and History
+
+- [x] Tabs show the chat icon and `chatTabLabel` (drafts read **New chat** until the first send). Close control on each tab; closing a draft before the first send drops it from memory like a canvas draft. Only the tab row scrolls horizontally.
+- [x] **+** and **History** (clock) sit in a fixed strip on the right of the header (like [cursor_sidebar.png](./cursor_sidebar.png)); they do not scroll with tabs. **+** calls `openNewAiSidebarChat`; **History** lists saved chats from the library, newest first (`isSidebarChat`, `matchesProjectFilter`, and `compareChatsNewestFirst`, same data as the Chat module). The menu is portaled to `document.body` so it is not clipped by the tab chrome `overflow-hidden`. Picking a row focuses an open tab or appends the chat file id.
+- [x] Closing the last tab while the panel is open immediately starts another draft chat tab, so the panel never shows an empty placeholder.
+
+## Composer Placement
+
+- [x] `placement="sidebar"` and an empty thread: composer at the top of the panel, `popoverDirection` **down** (sources overlay hangs under the bar, same as centered canvas home).
+- [x] After the first message: thread scrolls in the middle, composer pinned at the bottom with `popoverDirection` **up** and in-flow sources panel behavior from [AI Chat Implementation](../007-ai-chat/tech.md#chat-modes).
+- [x] Canvas `placement="canvas"` keeps **Where should we start?** and the centered home composer. The chat top bar (**Add to chat**, favorites) is hidden in the sidebar so attachments come from canvas chrome only.
+
+## Add to Chat
+
+- [x] `injectIntoSourceChat` no longer calls split-pane helpers (`openChatBesideLayout`, `placeSourceLeftAndChatRight`, `sideChatId`). It opens the sidebar, attaches to the active chat tab when one exists, or creates a draft tab when the strip is empty. Payload still flows through `chatInjection` into `AIChatScreen`.
+- [x] **Add to chat** on a chat’s top bar passes `newChat: true` so the source chat opens in a new sidebar tab with a chat card attached. Other surfaces reuse the active tab when present.
+- [x] `retargetOpenFile` and `closeTabs` update `aiSidebarPane` when a chat is renamed, deleted, or promoted from draft so sidebar tabs stay aligned with file ids.
+
+## Hotkeys
+
+- [x] While focus is inside `data-ai-sidebar`, ⌘T opens a new sidebar chat tab, ⌘W closes the active tab, ⌘R closes the active tab and opens a new one. The canvas keeps ⌘T / ⌘W for editor tabs when focus is outside the sidebar.
+- [x] A `pointerdown` listener (capture) arms shortcuts when the target is inside `data-ai-sidebar` or the portaled `data-ai-sidebar-history` menu; a click elsewhere disarms. That calls `setAiSidebarShortcuts`, which sets `aiSidebarShortcutWanted` in [`electron/main.ts`](../../../electron/main.ts) and runs `syncAiSidebarMenu()` so macOS does not steal ⌘T, ⌘W, or ⌘R from the File and View menus while the AI sidebar is armed. `before-input-event` then `preventDefault`s and sends `IPC.aiSidebarShortcut`; the renderer handles that message (the page never sees the key). The capture `keydown` listener in `App` is the fallback when not in Electron.
+
+## Session
+
+- [x] `WorkstationState` carries `aiSidebarOpen`, `aiSidebarWidth`, and optional `aiSidebar` (`WorkstationPaneState`, workspace-relative chat paths only; drafts omitted via `tabToken`). Parsed in `parseWorkstationState`; written in `captureWorkstation` with the rest of the workstation snapshot ([App Shell](../001-app-shell/tech.md#session-continuity)).
+- [x] Restore uses `aiSidebarPaneFromSession`, which resolves paths and filters non-chat tabs.
+
+## Verification
+
+- `npm --prefix app run build` compiles main, preload, renderer, and shared types.
+- `npm --prefix app run electron:dev`: toggle and resize persist across restart; **Add to chat** from a note opens the sidebar without splitting the canvas; empty vs threaded composer placement; ⌘T / ⌘W / ⌘R only while the sidebar is focused; canvas ⌘T / ⌘W still work when the editor is focused.

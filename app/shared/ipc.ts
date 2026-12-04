@@ -48,4 +48,6 @@ export const IPC = {
   editClipboardWrite: 'edit:clipboardWrite',
   modeShortcutSet: 'command:modeShortcutSet',
   modeShortcut: 'command:modeShortcut',
+  aiSidebarShortcutSet: 'command:aiSidebarShortcutSet',
+  aiSidebarShortcut: 'command:aiSidebarShortcut',
 } as const

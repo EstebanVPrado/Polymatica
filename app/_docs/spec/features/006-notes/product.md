@@ -65,7 +65,7 @@ Notes header bar:
 - [x] The right side of the header has, in this order:
   - [x] "Edited …" text
   - [x] The favorite star button, immediately left of **Add to chat**. Hovering it says “Add to favorites” or “Remove from favorites”. It sits on the note page ([Design System](../../design-system.md#surfaces)).
-  - [x] "Add to chat" button. It is a control with the chat icon and label, the primary action of the header ([Design System](../../design-system.md#surfaces)), and it uses the accent on hover ([Design System](../../design-system.md#accent-and-interactive-states)). It opens a side chat with this note attached ([AI Chat UI](../007-ai-chat/product.md#ui)). ⌘⇧L does the same while the note is focused.
+  - [x] "Add to chat" button. It is a control with the chat icon and label, the primary action of the header ([Design System](../../design-system.md#surfaces)), and it uses the accent on hover ([Design System](../../design-system.md#accent-and-interactive-states)). It attaches this note to the [AI sidebar](../013-ai-sidebar/product.md) chat ([AI Chat UI](../007-ai-chat/product.md#ui)). ⌘⇧L does the same while the note is focused.
 
 Note Title:
 

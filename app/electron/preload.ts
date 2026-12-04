@@ -132,6 +132,18 @@ const api = {
     ipcRenderer.on(IPC.commandCloseTab, handler)
     return () => ipcRenderer.removeListener(IPC.commandCloseTab, handler)
   },
+  setAiSidebarShortcuts: (enabled: boolean) => {
+    ipcRenderer.send(IPC.aiSidebarShortcutSet, enabled)
+  },
+  onAiSidebarShortcut: (cb: (key: 't' | 'w' | 'r') => void) => {
+    const handler = (_: Electron.IpcRendererEvent, key: unknown) => {
+      if (key === 't' || key === 'w' || key === 'r') cb(key)
+    }
+    ipcRenderer.on(IPC.aiSidebarShortcut, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.aiSidebarShortcut, handler)
+    }
+  },
   toggleMaximize: (): Promise<void> => ipcRenderer.invoke(IPC.windowToggleMaximize),
   readClipboard: (): Promise<string> => ipcRenderer.invoke(IPC.editClipboardRead),
   writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke(IPC.editClipboardWrite, text),

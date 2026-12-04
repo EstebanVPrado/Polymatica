@@ -781,6 +781,9 @@ export const WORKSTATION_LAUNCHER = '__launcher__';
 export const SIDEBAR_WIDTH_DEFAULT = 240;
 export const SIDEBAR_WIDTH_MIN = 200;
 export const SIDEBAR_WIDTH_MAX = 440;
+export const AI_SIDEBAR_WIDTH_DEFAULT = 380;
+export const AI_SIDEBAR_WIDTH_MIN = 300;
+export const AI_SIDEBAR_WIDTH_MAX = 520;
 export const SPLIT_RATIO_DEFAULT = 0.52;
 export const SPLIT_RATIO_MIN = 0.28;
 export const SPLIT_RATIO_MAX = 0.72;
@@ -809,6 +812,11 @@ export interface WorkstationState {
   modulesCollapsed?: Partial<Record<SidebarModuleId, boolean>>;
   /** Sidebar folder paths left expanded, such as `files/papers`. */
   expandedFolders?: string[];
+  /** Right-hand AI chat panel beside the canvas. Absent means closed. */
+  aiSidebarOpen?: boolean;
+  aiSidebarWidth?: number;
+  /** Chat tabs open in the AI sidebar. Omitted when empty. */
+  aiSidebar?: WorkstationPaneState;
 }
 
 /** Schema ids written by the current app. Readers also accept the legacy `daedalus.*` ids. */
@@ -1052,6 +1060,9 @@ export function parseWorkstationState(value: unknown): WorkstationState | null {
     const unique = paths.filter((item, index) => paths.indexOf(item) === index);
     if (unique.length > 0) expandedFolders = unique;
   }
+  const aiSidebarPane = record.aiSidebar == null ? null : readWorkstationPane(record.aiSidebar);
+  const aiSidebar =
+    aiSidebarPane && aiSidebarPane.tabs.length > 0 ? aiSidebarPane : null;
   return {
     sidebarOpen: record.sidebarOpen !== false,
     sidebarWidth: clampNumber(
@@ -1071,6 +1082,14 @@ export function parseWorkstationState(value: unknown): WorkstationState | null {
     split,
     modulesCollapsed,
     expandedFolders,
+    aiSidebarOpen: record.aiSidebarOpen === true,
+    aiSidebarWidth: clampNumber(
+      record.aiSidebarWidth,
+      AI_SIDEBAR_WIDTH_MIN,
+      AI_SIDEBAR_WIDTH_MAX,
+      AI_SIDEBAR_WIDTH_DEFAULT
+    ),
+    aiSidebar: aiSidebar ?? undefined,
   };
 }
 

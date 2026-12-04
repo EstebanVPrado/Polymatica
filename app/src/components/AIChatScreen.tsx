@@ -125,6 +125,8 @@ interface AIChatScreenProps {
   /** Whether this stored chat is a favorite (§3.0). */
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  /** Canvas keeps the centered home screen; the AI sidebar pins the composer at the top until the first send. */
+  placement?: 'canvas' | 'sidebar';
 }
 
 export const AIChatScreen: React.FC<AIChatScreenProps> = ({
@@ -159,6 +161,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   onAddChatToChat,
   isFavorite = false,
   onToggleFavorite,
+  placement = 'canvas',
 }) => {
   const [input, setInput] = useState('');
   const [keyWarning, setKeyWarning] = useState<string | null>(null);
@@ -936,7 +939,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
           </div>
         </div>
       )}
-      {!isNewChat && onAddChatToChat ? (
+      {!isNewChat && onAddChatToChat && placement !== 'sidebar' ? (
         <div className="liquid-glass-chrome flex shrink-0 items-center justify-between gap-3 px-4 py-1.5">
           <div className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-700">
             <MessageSquare className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
@@ -952,7 +955,11 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
           />
         </div>
       ) : null}
-      {isNewChat ? (
+      {isNewChat && placement === 'sidebar' ? (
+        <div className="flex flex-1 flex-col px-3 pt-3">
+          {renderComposer('down')}
+        </div>
+      ) : isNewChat ? (
         /* Centered New Chat Screen: Title + Vertically & Horizontally Centered User Input */
         <div className="flex flex-1 flex-col items-center justify-center px-6">
           <div className="w-full max-w-xl flex flex-col items-center">

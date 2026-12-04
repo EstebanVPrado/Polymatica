@@ -10,6 +10,7 @@ import {
   MessageSquarePlus,
   SquarePen,
   FileText,
+  Folder,
 } from 'lucide-react';
 import {
   attachmentDetail,
@@ -98,6 +99,7 @@ import { fileViewTabKey, retainFileViewPositions } from './fileViewScroll';
 import { NewTabLauncher } from './components/NewTabLauncher';
 import { SettingsPage, WorkspaceSettings, type SettingsSection } from './components/SettingsPage';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { PdfPageIcon } from './components/PdfPageIcon';
 
 const HOME_CHAT_ID = '__home__';
 const NEW_TAB_PREFIX = '__new__:';
@@ -4035,9 +4037,9 @@ export function App() {
                     : ''
               } ${
                 active && isFocused
-                  ? 'bg-white/80 text-zinc-900 font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(24,24,27,0.08)]'
+                  ? 'liquid-glass-control font-medium text-zinc-900'
                   : active
-                    ? 'bg-white/60 text-zinc-700 font-medium'
+                    ? 'font-medium text-zinc-700 hover:bg-white/50 hover:text-zinc-900'
                     : 'text-zinc-600 hover:bg-white/50 hover:text-zinc-900'
               }`}
             >
@@ -4048,8 +4050,10 @@ export function App() {
                   projectTab.emoji ? (
                     <span className="shrink-0 text-sm leading-none">{projectTab.emoji}</span>
                   ) : (
-                    <FileText className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                   )
+                ) : tabFile && isWorkspacePdf(tabFile) ? (
+                  <PdfPageIcon className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                 ) : tabFile?.icon ? (
                   <span className="shrink-0 text-sm leading-none">{tabFile.icon}</span>
                 ) : isChat ? (

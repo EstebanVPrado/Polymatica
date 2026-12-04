@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Check, ChevronDown, Folder, GripVertical, Plus } from 'lucide-react';
 import type { UserProject } from '@shared/types';
+import { AnchoredEmojiPicker } from './EmojiPicker';
+import { MENU_ITEM_CLASS, MENU_PANEL_CLASS, PRIMARY_BUTTON_CLASS, QUIET_BUTTON_CLASS } from './solidChrome';
 
 export const ProjectSwitcher: React.FC<{
   projects: UserProject[];
@@ -15,9 +17,11 @@ export const ProjectSwitcher: React.FC<{
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftEmoji, setDraftEmoji] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const emojiAnchorRef = useRef<HTMLButtonElement | null>(null);
 
   const byFolder = new Map(projects.map((project) => [project.folder, project]));
   const ordered = order
@@ -40,6 +44,7 @@ export const ProjectSwitcher: React.FC<{
     setCreating(false);
     setDraftName('');
     setDraftEmoji('');
+    setEmojiOpen(false);
   };
 
   const submitCreate = async (event?: React.FormEvent) => {
@@ -90,14 +95,14 @@ export const ProjectSwitcher: React.FC<{
       </button>
 
       {open && (
-        <div className="absolute left-2.5 right-2.5 top-full z-40 mt-1 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg text-[11px]">
+        <div className={`absolute left-2.5 right-2.5 top-full z-40 mt-1 ${MENU_PANEL_CLASS}`}>
           <button
             type="button"
             onClick={() => {
               onSelect(null);
               close();
             }}
-            className="w-full flex cursor-pointer items-center gap-2 px-2 py-1.5 rounded-md hover:bg-zinc-100 text-left"
+            className={MENU_ITEM_CLASS}
           >
             <AllMark />
             <span className="flex-1 truncate">All</span>
@@ -142,7 +147,7 @@ export const ProjectSwitcher: React.FC<{
                     onOpenHome(project.folder);
                     close();
                   }}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 py-1.5 rounded-md hover:bg-zinc-100 text-left"
+                  className={`${MENU_ITEM_CLASS} min-w-0 flex-1`}
                 >
                   <ProjectMark emoji={project.emoji} />
                   <span className="flex-1 truncate">{project.name}</span>
@@ -154,15 +159,17 @@ export const ProjectSwitcher: React.FC<{
           <div className="my-1 border-t border-zinc-100" />
           {creating ? (
             <form onSubmit={(event) => void submitCreate(event)} className="space-y-1.5 p-1">
-              <CreateFormRow className="flex items-center gap-2">
-                <input
-                  value={draftEmoji}
-                  onChange={(event) => setDraftEmoji(event.target.value)}
-                  placeholder="📁"
-                  maxLength={4}
-                  className="w-10 rounded-md border border-zinc-200 px-1 py-1 text-center text-[13px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              <div className="flex items-center gap-2">
+                <button
+                  ref={emojiAnchorRef}
+                  type="button"
                   aria-label="Emoji"
-                />
+                  aria-expanded={emojiOpen}
+                  onClick={() => setEmojiOpen((open) => !open)}
+                  className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-zinc-200 text-[15px] leading-none"
+                >
+                  {draftEmoji.trim() || <Folder className="h-3.5 w-3.5 text-zinc-400" />}
+                </button>
                 <input
                   autoFocus
                   value={draftName}
@@ -170,18 +177,37 @@ export const ProjectSwitcher: React.FC<{
                   placeholder="Project name"
                   className="min-w-0 flex-1 rounded-md border border-zinc-200 px-2 py-1 text-[11px] focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
-              </CreateFormRow>
+              </div>
+              {emojiOpen && (
+                <AnchoredEmojiPicker
+                  anchor={emojiAnchorRef.current}
+                  current={draftEmoji || undefined}
+                  onClose={() => setEmojiOpen(false)}
+                  onSelect={(emoji, keepOpen) => {
+                    setDraftEmoji(emoji);
+                    if (!keepOpen) setEmojiOpen(false);
+                  }}
+                  onRemove={
+                    draftEmoji
+                      ? () => {
+                          setDraftEmoji('');
+                          setEmojiOpen(false);
+                        }
+                      : undefined
+                  }
+                />
+              )}
               <div className="flex gap-1">
-                <button
-                  type="submit"
-                  className="flex-1 rounded-md bg-zinc-900 px-2 py-1 text-[10px] font-medium text-white cursor-pointer"
-                >
+                <button type="submit" className={`${PRIMARY_BUTTON_CLASS} flex-1`}>
                   Create
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCreating(false)}
-                  className="rounded-md px-2 py-1 text-[10px] text-zinc-500 hover:bg-zinc-100 cursor-pointer"
+                  onClick={() => {
+                    setCreating(false);
+                    setEmojiOpen(false);
+                  }}
+                  className={QUIET_BUTTON_CLASS}
                 >
                   Cancel
                 </button>
@@ -191,7 +217,7 @@ export const ProjectSwitcher: React.FC<{
             <button
               type="button"
               onClick={() => setCreating(true)}
-              className="w-full flex cursor-pointer items-center gap-2 px-2 py-1.5 rounded-md hover:bg-zinc-100 text-left text-zinc-700"
+              className={MENU_ITEM_CLASS}
             >
               <Plus className="w-3 h-3 text-zinc-500" />
               <span>New project</span>
@@ -210,10 +236,6 @@ export const ProjectSwitcher: React.FC<{
     </div>
   );
 };
-
-function CreateFormRow({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={className}>{children}</div>;
-}
 
 /** ∞ on the switcher button and on the All row. */
 function AllMark() {

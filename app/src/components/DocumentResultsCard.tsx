@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Download, ExternalLink, FileText, Loader2, TriangleAlert } from 'lucide-react';
+import { Check, Download, ExternalLink, Loader2, TriangleAlert } from 'lucide-react';
+import { PdfPageIcon } from './PdfPageIcon';
 import { documentSubtitle, type FoundDocument } from '@shared/documents';
 import { FILES_FOLDER, type WorkspaceFile } from '@shared/types';
 import { FolderPickerDialog } from './FolderPickerDialog';
@@ -201,7 +202,7 @@ export const DocumentResultsCard: React.FC<{
                   className="flex min-w-0 flex-1 items-start gap-3 rounded no-underline focus-visible:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/70 bg-white/80">
-                    <FileText className="h-4 w-4 text-indigo-600" />
+                    <PdfPageIcon className="h-4 w-4 text-rose-600" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-zinc-900 decoration-zinc-400 underline-offset-2 group-hover/row:underline group-focus-within/row:underline">

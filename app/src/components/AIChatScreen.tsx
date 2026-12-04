@@ -1,12 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  FileText,
   Check,
+  Copy,
+  FileText,
   Loader2,
+  MessageSquare,
   Pencil,
   RefreshCw,
-  Copy,
-  MessageSquare,
 } from 'lucide-react';
 import {
   attachmentDetail,
@@ -14,20 +14,16 @@ import {
   documentSourcesFrom,
   effectiveDocumentSources,
   expandQuoteTokens,
-  insertQuoteToken,
   nextChatMode,
+  type ChatAttachment,
+  type ChatMessage,
+  type ChatMode,
+  type ChatQuote,
+  type ChatSelectionRef,
+  type DocumentSources,
+  type SourceChip,
   quoteToken,
-  ChatAttachment,
-  ChatMessage,
-  ChatMode,
-  ChatQuote,
-  ChatSelectionRef,
-  CHAT_DROP_MIME,
-  CHAT_DROP_TEXT_PREFIX,
-  DocumentSources,
-  parseChatDropPayload,
-  SourceChip,
-  WorkspaceFile,
+  type WorkspaceFile,
 } from '@shared/types';
 import { modelById, type ModelOption } from '@shared/models';
 import type { FoundDocument } from '@shared/documents';
@@ -43,12 +39,6 @@ import {
   subscribeShowDocumentSources,
   writeShowDocumentSources,
 } from '@shared/documentSourcesPanel';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
-import 'katex/dist/katex.min.css';
-import { remarkInlineMathBoundaries, remarkStandaloneDisplayMath } from './markdownMath';
 import { DocumentResultsCard } from './DocumentResultsCard';
 import {
   AttachmentRow,
@@ -58,252 +48,27 @@ import {
   matchesComposerSource,
   QuoteList,
 } from './ChatComposer';
-import { modShortcut, rangeAnchor, SelectionToolbar } from './SelectionToolbar';
+import { modShortcut, SelectionToolbar } from './SelectionToolbar';
 import { AddToChatButton } from './AddToChatButton';
 import { FavoriteButton } from './FavoriteButton';
+import { PRIMARY_BUTTON_CLASS } from './solidChrome';
+import { AssistantMarkdown } from './chat/AssistantMarkdown';
+import { attachmentsFromTransfer, isAttachDrag } from './chat/chatDrop';
+import {
+  clipboardText,
+  hasPassageCard,
+  legacyModelInfo,
+  quotesFromInjection,
+  shownQuotes,
+  withMentions,
+  type ChatComposeDraft,
+  type ChatComposeInjection,
+  type ChatLaunch,
+} from './chat/chatCompose';
+import { chatTextSelection, type ChatSelectionMenu } from './chat/chatSelection';
 
-export function AssistantMarkdown({ text, source }: { text: string; source?: string }) {
-  return (
-    <div
-      data-chat-text={source ? 'true' : undefined}
-      data-quote-source={source}
-      className="max-w-full select-text cursor-text space-y-3 text-sm leading-relaxed text-zinc-800 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-1 [&_a]:text-indigo-700 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 [&_blockquote]:pl-3 [&_blockquote]:text-zinc-600 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.85em] [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-zinc-900 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-zinc-900 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-zinc-900 [&_li]:pl-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-zinc-100 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_td]:border [&_td]:border-zinc-200 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:pl-5"
-    >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath, remarkInlineMathBoundaries, remarkStandaloneDisplayMath]}
-        rehypePlugins={[rehypeKatex]}
-        components={{
-          a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noreferrer">
-              {children}
-            </a>
-          ),
-          table: ({ children }) => (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-xs">{children}</table>
-            </div>
-          ),
-        }}
-      >
-        {text}
-      </ReactMarkdown>
-    </div>
-  );
-}
-
-function formatBytes(size: number): string {
-  if (!Number.isFinite(size) || size <= 0) return '';
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
-  const mb = size / (1024 * 1024);
-  return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB`;
-}
-
-function isAttachDrag(data: DataTransfer | null): boolean {
-  if (!data) return false;
-  const types = Array.from(data.types);
-  return types.includes(CHAT_DROP_MIME) || types.includes('Files');
-}
-
-function attachmentsFromTransfer(data: DataTransfer): ChatAttachment[] {
-  const custom = data.getData(CHAT_DROP_MIME);
-  const plain = data.getData('text/plain');
-  const payload =
-    (custom ? parseChatDropPayload(custom) : null) ||
-    (plain.startsWith(CHAT_DROP_TEXT_PREFIX) ? parseChatDropPayload(plain) : null);
-  if (payload) {
-    return [
-      {
-        id: `vault:${payload.id}`,
-        kind: payload.kind,
-        name: payload.name,
-        detail: attachmentDetail(payload.kind, payload.name),
-        fileId: payload.id,
-        icon: payload.icon,
-      },
-    ];
-  }
-
-  const files: File[] = [];
-  const items = Array.from(data.items ?? []);
-  if (items.length > 0) {
-    for (const item of items) {
-      if (item.kind !== 'file') continue;
-      const entry = item.webkitGetAsEntry?.();
-      if (entry?.isDirectory) continue;
-      const file = item.getAsFile();
-      if (file) files.push(file);
-    }
-  } else {
-    files.push(...Array.from(data.files));
-  }
-
-  return files.map((file) => {
-    const base = attachmentDetail('file', file.name || 'File');
-    const size = formatBytes(file.size);
-    return {
-      id: `os:${file.name}:${file.size}:${file.lastModified}`,
-      kind: 'file' as const,
-      name: file.name || 'File',
-      detail: size ? `${base} · ${size}` : base,
-      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
-    };
-  });
-}
-
-export interface ChatComposeDraft {
-  text: string;
-  modelId: string;
-  noteIds: string[];
-  attachments: ChatAttachment[];
-  quotes?: ChatQuote[];
-  /** The mode the composer was in, carried to the chat this draft creates. */
-  chatMode?: ChatMode;
-  documentSources?: DocumentSources;
-}
-
-/** A home-screen prompt that should start as soon as its chat file is on screen. */
-export interface ChatLaunch {
-  chatId: string;
-  text: string;
-  modelId: string;
-  noteIds: string[];
-  attachments: ChatAttachment[];
-  quotes?: ChatQuote[];
-}
-
-/** A PDF or note placed in the composer from Add to Chat. */
-export interface ChatComposeInjection {
-  token: number;
-  chatId: string;
-  attachment: ChatAttachment;
-  /** Whole file or page. Shown as the file card, and sent with the message. */
-  fileText?: string;
-  /** Highlight. Shown as an @ pill, and sent with the file. */
-  selection?: ChatSelectionRef;
-}
-
-function quotesFromInjection(injection: ChatComposeInjection): ChatQuote[] {
-  const quotes: ChatQuote[] = [];
-  const fileText = injection.fileText?.trim() ?? '';
-  if (fileText) {
-    quotes.push({
-      id: injection.attachment.id,
-      text: fileText,
-      sourceName: injection.attachment.name,
-      fileId: injection.attachment.fileId,
-      fileContext: true,
-    });
-  }
-  const selection = injection.selection;
-  const text = selection?.text.trim() ?? '';
-  if (text) {
-    quotes.push({
-      id: `quote-${injection.token}`,
-      text,
-      sourceName: injection.attachment.name,
-      fileId: injection.attachment.fileId,
-      mention: true,
-      startLine: selection?.startLine,
-      endLine: selection?.endLine,
-      page: selection?.page,
-      endPage: selection?.endPage,
-    });
-  }
-  return quotes;
-}
-
-function shownQuotes(quotes?: ChatQuote[]): ChatQuote[] {
-  return (quotes ?? []).filter((quote) => !quote.fileContext);
-}
-
-function hasPassageCard(quotes?: ChatQuote[]): boolean {
-  return shownQuotes(quotes).some((quote) => !quote.mention);
-}
-
-type ChatSelectionMenu = {
-  left: number;
-  top: number;
-  bottom: number;
-  text: string;
-  sourceName: string;
-};
-
-function cleanChatSelection(raw: string): string {
-  return raw
-    .replace(/\u00a0/g, ' ')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-}
-
-function chatTextSelection(root: HTMLElement): ChatSelectionMenu | null {
-  const selection = window.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
-  const anchor = selection.anchorNode;
-  const focus = selection.focusNode;
-  if (!anchor || !focus || !root.contains(anchor) || !root.contains(focus)) return null;
-  const anchorHost = anchor instanceof Element ? anchor : anchor.parentElement;
-  const focusHost = focus instanceof Element ? focus : focus.parentElement;
-  if (!anchorHost || !focusHost) return null;
-  if (anchorHost.closest('input, textarea, button, [data-selection-toolbar]')) return null;
-  if (focusHost.closest('input, textarea, button, [data-selection-toolbar]')) return null;
-  const block = anchorHost.closest('[data-chat-text]');
-  const focusBlock = focusHost.closest('[data-chat-text]');
-  if (!block || !focusBlock) return null;
-  const text = cleanChatSelection(selection.toString());
-  if (!text) return null;
-  const box = rangeAnchor(selection.getRangeAt(0));
-  if (!box) return null;
-  const bounds = root.getBoundingClientRect();
-  const visible =
-    box.bottom > bounds.top + 2 &&
-    box.top < bounds.bottom - 2 &&
-    box.left < bounds.right &&
-    box.left > bounds.left - 8;
-  if (!visible) return null;
-  return {
-    ...box,
-    text,
-    sourceName: block.getAttribute('data-quote-source') || 'Chat',
-  };
-}
-
-function clipboardText(content: string, quotes?: ChatQuote[]): string {
-  const passage = (quotes ?? []).filter((quote) => !quote.mention).map((quote) => quote.text.trim()).filter(Boolean);
-  const body = expandQuoteTokens(content, quotes).trim();
-  return [...passage, body].filter(Boolean).join('\n\n');
-}
-
-function withMentions(
-  base: string,
-  quotes: ChatQuote[],
-  caret: number
-): { value: string; caret: number } {
-  let value = base;
-  let at = Math.max(0, Math.min(caret, base.length));
-  for (const quote of quotes) {
-    if (!quote.mention) continue;
-    const next = insertQuoteToken(value, quote.id, at);
-    value = next.value;
-    at = next.caret;
-  }
-  return { value, caret: at };
-}
-
-/** Chats saved before the six-model catalog still show a readable menu label. */
-function legacyModelInfo(
-  modelId: string
-): { name: string; providerId: string; providerLabel: string } | null {
-  if (modelId === 'anthropic/claude-sonnet-4-6') {
-    return { name: 'Claude Sonnet 4.6', providerId: 'anthropic', providerLabel: 'Anthropic' };
-  }
-  if (modelId === 'deepseek-chat') {
-    return { name: 'DeepSeek Chat', providerId: 'deepseek', providerLabel: 'DeepSeek' };
-  }
-  return null;
-}
+export type { ChatComposeDraft, ChatComposeInjection, ChatLaunch } from './chat/chatCompose';
+export { AssistantMarkdown } from './chat/AssistantMarkdown';
 
 interface AIChatScreenProps {
   file: WorkspaceFile;
@@ -1181,7 +946,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {onToggleFavorite ? (
-              <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />
+              <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} surface="glass" />
             ) : null}
             <AddToChatButton onClick={onAddChatToChat} />
           </div>
@@ -1292,7 +1057,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                             <button
                               type="submit"
                               disabled={!editDraft.trim() && !(msg.quotes && msg.quotes.length > 0)}
-                              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                              className={`${PRIMARY_BUTTON_CLASS} disabled:pointer-events-none`}
                             >
                               Save
                             </button>
@@ -1416,10 +1181,8 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                                   }}
                                   title="Open note in the workstation"
                                   aria-pressed={isOpen}
-                                  className={`liquid-glass-control flex w-full max-w-sm cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
-                                    isOpen
-                                      ? 'border-indigo-300 bg-indigo-50 hover:bg-indigo-100/80'
-                                      : 'hover:bg-white/90'
+                                  className={`liquid-glass-control flex w-full max-w-sm cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-white/90 ${
+                                    isOpen ? 'ring-2 ring-indigo-400' : ''
                                   }`}
                                 >
                                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/70 bg-white/80">
@@ -1552,3 +1315,4 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
     </div>
   );
 };
+

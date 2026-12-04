@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronLeft, File, FileText, MessageSquare } from 'lucide-react';
 import type { WorkspaceFile } from '@shared/types';
+import { PdfPageIcon } from './PdfPageIcon';
 
 type CardId = 'note' | 'chat' | 'pdf';
 
@@ -69,7 +70,7 @@ export function NewTabLauncher({
                   onClick={() => run(() => onOpenPdf(pdf))}
                   className="liquid-glass-control flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-left text-[13px] text-zinc-800 transition enabled:hover:bg-white/90 disabled:cursor-default disabled:opacity-60"
                 >
-                  <File className="h-4 w-4 shrink-0 text-zinc-500" />
+                  <PdfPageIcon className="h-4 w-4 shrink-0 text-rose-600" />
                   <span className="truncate">{pdf.name}</span>
                 </button>
               ))}

@@ -1,62 +1,36 @@
-import React, { useEffect, useRef, useState, type FormEvent } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Folder,
-  FolderInput,
-  FolderMinus,
-  FolderOpen,
-  Plus,
-  Search,
-  ChevronRight,
-  ChevronDown,
-  Settings,
-  Mail,
-  LogOut,
-  Check,
+  Copy,
   FilePlus,
   FolderPlus,
-  FileText,
-  MoreVertical,
-  Pencil,
-  Copy,
-  Trash2,
-  MessageSquare,
-  SquarePen,
-  Smile,
-  Star,
   Link2,
+  Mail,
   PanelRight,
+  Pencil,
+  Search,
+  Settings,
+  Trash2,
 } from 'lucide-react';
 import { openFeedback } from '../feedback';
 import { NotesTree } from './NotesTree';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import {
   buildNoteForest,
-  companionDirRel,
   noteDisplayTitle,
   noteRelPath,
   type NoteTreeNode,
 } from '@shared/notePages';
 import {
-  AccountWorkspace,
-  CHAT_DROP_MIME,
-  CHAT_DROP_TEXT_PREFIX,
   CHATS_FOLDER,
-  ChatAttachmentKind,
   POLYMATICA_FOLDER,
   FILES_FOLDER,
   NOTES_FOLDER,
   REFS_FOLDER,
-  canTagToProject,
   compareChatsNewestFirst,
-  containingProject,
-  defaultFolderFor,
   isDraftFileId,
   isSidebarNote,
-  normalizeSidebarConfig,
   parseWorkspaceMetadata,
-  ProjectSummary,
-  serializeChatDrop,
   sidebarConfigOf,
   isSidebarChat,
   isSidebarModuleId,
@@ -67,303 +41,34 @@ import {
   WorkspaceFile,
   WorkspaceMetadata,
   type SidebarConfig,
-  type SidebarModuleId,
-  type UserProject,
 } from '@shared/types';
-import { AnchoredEmojiPicker } from './EmojiPicker';
+import { MENU_ITEM_CLASS, MENU_PANEL_CLASS } from './solidChrome';
+import {
+  LibraryAddActions,
+  ProjectAddActions,
+  ProjectTagActions,
+} from './sidebar/sidebarActions';
+import { FloatingRowMenu } from './sidebar/sidebarMenus';
+import { sidebarRows } from './sidebar/sidebarRows';
+import {
+  defaultCollapsedModules,
+  dropEdgeForPointer,
+  readLegacyCollapsedModules,
+  readLegacySidebarModuleOrder,
+  reorderVisibleModules,
+  useRecordState,
+  type ModuleDropEdge,
+  type SidebarModule,
+} from './sidebar/sidebarState';
+import { UserNameDropdown } from './sidebar/UserNameDropdown';
 
-export type SidebarModule = SidebarModuleId;
-
-const MODULE_META: Record<
-  SidebarModule,
-  { label: string; icon: React.FC<{ className?: string }> }
-> = {
-  favorites: { label: 'Favorites', icon: Star },
-  files: { label: 'Files', icon: Folder },
-  notes: { label: 'Notes', icon: FileText },
-  chat: { label: 'Chat', icon: MessageSquare },
-};
-
-const MODULE_ORDER_KEY = 'notchai.sidebar.moduleOrder';
-const MODULE_COLLAPSED_KEY = 'notchai.sidebar.moduleCollapsed';
-
-/** Previous installs kept module order in localStorage. Used once, then workspace.json wins. */
-export function readLegacySidebarModuleOrder(): SidebarModule[] {
-  try {
-    const raw = localStorage.getItem(MODULE_ORDER_KEY);
-    if (!raw) return normalizeSidebarConfig(undefined).moduleOrder;
-    return normalizeSidebarConfig({ moduleOrder: JSON.parse(raw) }).moduleOrder;
-  } catch {
-    return normalizeSidebarConfig(undefined).moduleOrder;
-  }
-}
-
-export function defaultCollapsedModules(): Record<SidebarModule, boolean> {
-  return { favorites: false, files: false, notes: false, chat: false };
-}
-
-/** Previous installs kept section collapse in localStorage. Used until the workspace stores its own. */
-export function readLegacyCollapsedModules(): Record<SidebarModule, boolean> {
-  const fallback = defaultCollapsedModules();
-  try {
-    const raw = localStorage.getItem(MODULE_COLLAPSED_KEY);
-    if (!raw) return fallback;
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return fallback;
-    const record = parsed as Partial<Record<SidebarModule, boolean>>;
-    return {
-      favorites: Boolean(record.favorites),
-      files: Boolean(record.files),
-      notes: Boolean(record.notes),
-      chat: Boolean(record.chat),
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-function useRecordState<T>(
-  controlled: T | undefined,
-  onChange: ((next: T) => void) | undefined,
-  fallback: T
-): [T, (updater: T | ((prev: T) => T)) => void] {
-  const [internal, setInternal] = useState(fallback);
-  const value = controlled ?? internal;
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-  const setValue = (updater: T | ((prev: T) => T)) => {
-    const prev = valueRef.current;
-    const next = typeof updater === 'function' ? (updater as (prev: T) => T)(prev) : updater;
-    valueRef.current = next;
-    if (onChangeRef.current) onChangeRef.current(next);
-    else setInternal(next);
-  };
-  return [value, setValue];
-}
-
-function dragKindForFile(file: WorkspaceFile): ChatAttachmentKind {
-  if (file.type === 'note') return 'note';
-  if (file.type === 'chat') return 'chat';
-  return 'file';
-}
-
-function isPdfFile(file: { name: string; extension?: string }): boolean {
-  return file.extension?.toLowerCase() === '.pdf' || file.name.toLowerCase().endsWith('.pdf');
-}
-
-/** Filled page icon for a PDF, which opens in the viewer. */
-function PdfFileIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-      <title>Opens in the PDF viewer</title>
-      <path
-        fill="currentColor"
-        d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
-      />
-      <path fill="#fff" fillOpacity="0.45" d="M14 2.4V8h5.6" />
-      <path fill="#fff" d="M7 13.6h10v1.5H7zm0 3h6.5v1.5H7z" />
-    </svg>
-  );
-}
-
-function dragNameForFile(file: WorkspaceFile): string {
-  if (file.type === 'note') return noteDisplayTitle(file);
-  if (file.type === 'chat') return sidebarChatLabel(file);
-  return file.name;
-}
-
-/** Notes and chats are renamed without their extension in the field. */
-function moduleFileName(raw: string, ext: '.md' | '.json'): string | null {
-  const stripped = raw.replace(/[\\/]/g, '').replace(/\.(md|json)$/i, '').trim();
-  if (!stripped || stripped === '.' || stripped === '..') return null;
-  return `${stripped}${ext}`;
-}
-
-function InlineRenameInput({
-  initial,
-  ariaLabel,
-  onCommit,
-  onCancel,
-}: {
-  initial: string;
-  ariaLabel: string;
-  onCommit: (value: string) => void;
-  onCancel: () => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const doneRef = useRef(false);
-  const [value, setValue] = useState(initial);
-
-  React.useLayoutEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.focus();
-    input.select();
-    const frame = window.requestAnimationFrame(() => {
-      if (document.activeElement !== input) {
-        input.focus();
-        input.select();
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
-  const finish = (next: string | null) => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    if (next == null) onCancel();
-    else onCommit(inputRef.current?.value ?? next);
-  };
-
-  return (
-    <input
-      ref={inputRef}
-      aria-label={ariaLabel}
-      value={value}
-      draggable={false}
-      onChange={(event) => setValue(event.target.value)}
-      onClick={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          finish(value);
-        } else if (event.key === 'Escape') {
-          event.preventDefault();
-          finish(null);
-        }
-      }}
-      onBlur={() => finish(value)}
-      className="min-w-0 flex-1 select-text rounded bg-white px-1 py-0 text-[13px] font-normal text-zinc-900 outline outline-1 outline-indigo-400"
-    />
-  );
-}
-
-function FloatingRowMenu({
-  anchor,
-  onClose,
-  children,
-}: {
-  anchor: HTMLElement | null;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-
-  React.useLayoutEffect(() => {
-    if (!anchor) return;
-    const place = () => {
-      const rect = anchor.getBoundingClientRect();
-      const menu = menuRef.current;
-      const menuWidth = menu?.offsetWidth || 144;
-      const menuHeight = menu?.offsetHeight || 0;
-      let left = rect.right - menuWidth;
-      if (left < 8) left = 8;
-      if (left + menuWidth > window.innerWidth - 8) {
-        left = Math.max(8, window.innerWidth - menuWidth - 8);
-      }
-      let top = rect.bottom + 4;
-      if (menuHeight > 0 && top + menuHeight > window.innerHeight - 8) {
-        const above = rect.top - menuHeight - 4;
-        if (above >= 8) top = above;
-      }
-      setPos((prev) => {
-        if (prev && Math.abs(prev.top - top) < 0.5 && Math.abs(prev.left - left) < 0.5) {
-          return prev;
-        }
-        return { top, left };
-      });
-    };
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-    };
-  }, [anchor]);
-
-  React.useEffect(() => {
-    const onPointer = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (menuRef.current?.contains(target)) return;
-      if (anchor?.contains(target)) return;
-      onClose();
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('mousedown', onPointer);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onPointer);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [anchor, onClose]);
-
-  return createPortal(
-    <div
-      ref={menuRef}
-      data-row-menu
-      onMouseDown={(event) => event.stopPropagation()}
-      style={{
-        position: 'fixed',
-        top: pos?.top ?? -9999,
-        left: pos?.left ?? 0,
-        zIndex: 80,
-        visibility: pos ? 'visible' : 'hidden',
-      }}
-      className="w-52 rounded-lg bg-white border border-zinc-200 shadow-lg p-1 text-[11px] font-normal"
-    >
-      {children}
-    </div>,
-    document.body
-  );
-}
-
-type ModuleDropEdge = 'before' | 'after';
-
-function reorderModules(
-  order: SidebarModule[],
-  from: SidebarModule,
-  to: SidebarModule,
-  place: ModuleDropEdge = 'before'
-): SidebarModule[] {
-  if (from === to) return order;
-  if (order.indexOf(from) < 0 || order.indexOf(to) < 0) return order;
-  const next = order.filter((id) => id !== from);
-  let insertAt = next.indexOf(to);
-  if (insertAt < 0) return order;
-  if (place === 'after') insertAt += 1;
-  next.splice(insertAt, 0, from);
-  return next;
-}
-
-/** Reorder visible modules and leave a hidden File System module in its saved slot. */
-function reorderVisibleModules(
-  order: SidebarModule[],
-  showFileSystem: boolean,
-  from: SidebarModule,
-  to: SidebarModule,
-  place: ModuleDropEdge = 'before'
-): SidebarModule[] {
-  if (showFileSystem) return reorderModules(order, from, to, place);
-  const hidden = new Set<SidebarModule>(['files']);
-  if (hidden.has(from) || hidden.has(to)) return order;
-  const visible = order.filter((id) => !hidden.has(id));
-  const reordered = reorderModules(visible, from, to, place);
-  let index = 0;
-  return order.map((id) => (hidden.has(id) ? id : reordered[index++]));
-}
-
-/** Top half of a module inserts above it; bottom half inserts below it. */
-function dropEdgeForPointer(clientY: number, rect: DOMRect): ModuleDropEdge {
-  return clientY >= rect.top + rect.height / 2 ? 'after' : 'before';
-}
+export type { SidebarModule } from './sidebar/sidebarState';
+export {
+  defaultCollapsedModules,
+  readLegacyCollapsedModules,
+  readLegacySidebarModuleOrder,
+} from './sidebar/sidebarState';
+export { UserNameDropdown } from './sidebar/UserNameDropdown';
 
 interface FileSidebarProps {
   isSettingsOpen?: boolean;
@@ -421,829 +126,6 @@ interface FileSidebarProps {
   expandedFolders?: Record<string, boolean>;
   onExpandedFoldersChange?: (next: Record<string, boolean>) => void;
 }
-
-function ProjectTagActions({
-  file,
-  projects,
-  projectFolders,
-  onTag,
-}: {
-  file: WorkspaceFile;
-  projects: UserProject[];
-  projectFolders: ReadonlySet<string>;
-  onTag?: (fileId: string, destFolder: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  if (!onTag || !canTagToProject(file)) return null;
-  const current =
-    file.type === 'note' ? file.project ?? null : file.project ?? containingProject(file, projectFolders);
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-      >
-        <FolderInput className="w-3 h-3 text-zinc-400 shrink-0" />
-        <span className="flex-1">Add to project</span>
-        <ChevronRight
-          className={`w-3 h-3 text-zinc-400 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
-        />
-      </button>
-      {open && (
-        <div className="max-h-36 overflow-y-auto">
-          {projects.length === 0 && (
-            <div className="px-2 py-1 text-zinc-400 italic">No projects yet</div>
-          )}
-          {projects.map((project) => {
-            const selected = project.folder === current;
-            return (
-              <button
-                key={project.id}
-                type="button"
-                disabled={selected}
-                onClick={() => onTag(file.id, project.folder)}
-                className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer disabled:cursor-default disabled:text-zinc-400 disabled:hover:bg-transparent"
-              >
-                <Folder className="w-3 h-3 text-indigo-500 shrink-0" />
-                <span className="truncate">{project.name}</span>
-                {selected && <Check className="ml-auto w-3 h-3 text-zinc-500 shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {current && (
-        <button
-          type="button"
-          onClick={() => onTag(file.id, defaultFolderFor(file))}
-          className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-        >
-          <FolderMinus className="w-3 h-3 text-zinc-400 shrink-0" />
-          <span>Remove from project</span>
-        </button>
-      )}
-    </>
-  );
-}
-
-const MENU_ITEM_CLASS =
-  'w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer';
-
-function rowIconButtonClass(active: boolean): string {
-  return `w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-    active
-      ? 'opacity-100 bg-white/85 text-zinc-900'
-      : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-  }`;
-}
-
-function nextNewFileName(files: WorkspaceFile[], parent: string): string {
-  const used = new Set(files.filter((file) => file.folder === parent).map((file) => file.name));
-  let index = 1;
-  let name = 'New file.txt';
-  while (used.has(name)) {
-    index += 1;
-    name = `New file ${index}.txt`;
-  }
-  return name;
-}
-
-function nextNewFolderName(files: WorkspaceFile[], parent: string): string {
-  const used = new Set(files.filter((file) => file.folder === parent).map((file) => file.name));
-  let index = 1;
-  let name = `New Folder ${index}`;
-  while (used.has(name)) {
-    index += 1;
-    name = `New Folder ${index}`;
-  }
-  return name;
-}
-
-function LibraryAddActions({
-  onFile,
-  onFolder,
-  onImportFile,
-  onImportFolder,
-}: {
-  onFile: () => void;
-  onFolder: () => void;
-  onImportFile: () => void;
-  onImportFolder: () => void;
-}) {
-  return (
-    <>
-      <button type="button" onClick={onFile} className={MENU_ITEM_CLASS}>
-        <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
-        <span>New file</span>
-      </button>
-      <button type="button" onClick={onFolder} className={MENU_ITEM_CLASS}>
-        <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
-        <span>New folder</span>
-      </button>
-      <div className="my-1 border-t border-zinc-100" />
-      <button type="button" onClick={onImportFile} className={MENU_ITEM_CLASS}>
-        <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
-        <span>Add file</span>
-      </button>
-      <button type="button" onClick={onImportFolder} className={MENU_ITEM_CLASS}>
-        <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
-        <span>Add folder</span>
-      </button>
-    </>
-  );
-}
-
-function ProjectAddActions({
-  onNote,
-  onChat,
-  onFolder,
-  onImportFile,
-  onImportFolder,
-}: {
-  onNote: () => void;
-  onChat: () => void;
-  onFolder: () => void;
-  onImportFile: () => void;
-  onImportFolder: () => void;
-}) {
-  return (
-    <>
-      <button type="button" onClick={onNote} className={MENU_ITEM_CLASS}>
-        <SquarePen className="w-3 h-3 text-zinc-400 shrink-0" />
-        <span>New note</span>
-      </button>
-      <button type="button" onClick={onChat} className={MENU_ITEM_CLASS}>
-        <MessageSquare className="w-3 h-3 text-indigo-500 shrink-0" />
-        <span>New chat</span>
-      </button>
-      <button type="button" onClick={onFolder} className={MENU_ITEM_CLASS}>
-        <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
-        <span>New folder</span>
-      </button>
-      <div className="my-1 border-t border-zinc-100" />
-      <button type="button" onClick={onImportFile} className={MENU_ITEM_CLASS}>
-        <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
-        <span>Add file from system…</span>
-      </button>
-      <button type="button" onClick={onImportFolder} className={MENU_ITEM_CLASS}>
-        <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
-        <span>Add folder from system…</span>
-      </button>
-    </>
-  );
-}
-
-function projectAsWorkspace(project: ProjectSummary): AccountWorkspace {
-  return {
-    id: project.id,
-    name: project.name,
-    emoji: project.emoji,
-    initial: project.name.trim().charAt(0).toUpperCase() || 'W',
-    guest: project.guest,
-  };
-}
-
-function WorkspaceMark({
-  workspace,
-  size,
-}: {
-  workspace: AccountWorkspace;
-  size: 'sm' | 'lg';
-}) {
-  if (workspace.emoji) {
-    return (
-      <span
-        className={
-          size === 'lg'
-            ? 'flex h-8 w-8 items-center justify-center text-[26px] leading-none shrink-0'
-            : 'flex h-5 w-5 items-center justify-center text-[15px] leading-none shrink-0'
-        }
-        aria-hidden
-      >
-        {workspace.emoji}
-      </span>
-    );
-  }
-
-  const markClass = workspace.markClass ?? 'bg-zinc-200 text-zinc-700';
-  return (
-    <span
-      className={`flex items-center justify-center font-semibold shrink-0 ${markClass} ${
-        size === 'lg'
-          ? 'h-8 w-8 rounded-md text-[13px]'
-          : 'h-5 w-5 rounded-[4px] text-[10px]'
-      }`}
-      aria-hidden
-    >
-      {workspace.initial ?? workspace.name.charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
-type WorkspaceAddMode = 'choose' | 'open' | 'create';
-
-export const UserNameDropdown: React.FC<{
-  onLogout?: () => void;
-  metadataJson?: string;
-  onUpdateMetadata?: (json: string) => void;
-  onCommitMetadata?: (metadata: WorkspaceMetadata) => void;
-}> = ({ onLogout, metadataJson }) => {
-  const [open, setOpen] = useState(false);
-  const [addMode, setAddMode] = useState<WorkspaceAddMode | null>(null);
-  const [draftName, setDraftName] = useState('');
-  const [draftEmoji, setDraftEmoji] = useState('');
-  const [draftDirectory, setDraftDirectory] = useState('');
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  const [knownProjects, setKnownProjects] = useState<ProjectSummary[]>([]);
-  const [activeRoot, setActiveRoot] = useState('');
-  const [projectsLoading, setProjectsLoading] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
-  const [addPending, setAddPending] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const emojiAnchorRef = useRef<HTMLButtonElement | null>(null);
-  const metadata = parseWorkspaceMetadata(metadataJson);
-  const active =
-    metadata.workspaces.find((workspace) => workspace.id === metadata.activeId) ??
-    metadata.workspaces[0];
-  const activeProject =
-    knownProjects.find((project) => project.root === activeRoot) ?? null;
-  const buttonWorkspace = activeProject ? projectAsWorkspace(activeProject) : active;
-
-  React.useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKey);
-    return () => {
-      window.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKey);
-    };
-  }, [open]);
-
-  React.useEffect(() => {
-    if (!window.polymatica) return;
-    let cancelled = false;
-    void window.polymatica.projectState().then((state) => {
-      if (cancelled) return;
-      setKnownProjects(state.projects);
-      setActiveRoot(state.active?.root ?? '');
-    }).catch(() => {});
-    const unsubscribe = window.polymatica.onProjectChanged((state) => {
-      setKnownProjects(state.projects);
-      setActiveRoot(state.active?.root ?? '');
-    });
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, []);
-
-  const chooseProject = (root: string) => {
-    setOpen(false);
-    if (!window.polymatica || !root || root === activeRoot) return;
-    void window.polymatica.openProject(root).catch(() => {});
-  };
-
-  const closeAdd = () => {
-    setEmojiOpen(false);
-    setAddError(null);
-    setAddPending(false);
-    setDraftDirectory('');
-    setAddMode(null);
-  };
-
-  const beginAdd = () => {
-    setDraftName('');
-    setDraftEmoji('');
-    setDraftDirectory('');
-    setEmojiOpen(false);
-    setAddError(null);
-    setAddPending(false);
-    setAddMode('choose');
-    setOpen(false);
-  };
-
-  React.useEffect(() => {
-    if (!addMode) return;
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || emojiOpen) return;
-      if (addMode === 'choose') closeAdd();
-      else {
-        setAddError(null);
-        setAddMode('choose');
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [addMode, emojiOpen]);
-
-  React.useEffect(() => {
-    if (addMode !== 'open' && addMode !== 'create') return;
-    let cancelled = false;
-    if (addMode === 'open') {
-      setProjectsLoading(true);
-      setAddError(null);
-    }
-    void (async () => {
-      if (!window.polymatica) {
-        if (!cancelled) {
-          setKnownProjects([]);
-          setActiveRoot('');
-          if (addMode === 'open') {
-            setAddError('Open the Polymatica window to choose a folder.');
-          }
-          setProjectsLoading(false);
-        }
-        return;
-      }
-      try {
-        const state = await window.polymatica.projectState();
-        if (cancelled) return;
-        setKnownProjects(state.projects);
-        setActiveRoot(state.active?.root ?? '');
-        setDraftDirectory((current) => current || state.defaultDirectory);
-      } catch (error) {
-        if (!cancelled && addMode === 'open') {
-          setAddError(error instanceof Error ? error.message : 'Could not load workspaces');
-        }
-      } finally {
-        if (!cancelled) setProjectsLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [addMode]);
-
-  const openExisting = async (root: string) => {
-    if (!window.polymatica) {
-      setAddError('Open the Polymatica window to choose a folder.');
-      return;
-    }
-    if (root === activeRoot) {
-      closeAdd();
-      return;
-    }
-    setAddError(null);
-    setAddPending(true);
-    try {
-      await window.polymatica.openProject(root);
-      closeAdd();
-    } catch (error) {
-      setAddError(error instanceof Error ? error.message : 'Could not open that workspace');
-      setAddPending(false);
-    }
-  };
-
-  const pickExisting = async () => {
-    if (!window.polymatica) {
-      setAddError('Open the Polymatica window to choose a folder.');
-      return;
-    }
-    setAddError(null);
-    setAddPending(true);
-    try {
-      const opened = await window.polymatica.pickProject();
-      if (opened) closeAdd();
-      else setAddPending(false);
-    } catch (error) {
-      setAddError(error instanceof Error ? error.message : 'Could not open that workspace');
-      setAddPending(false);
-    }
-  };
-
-  const chooseCreateDirectory = async () => {
-    if (!window.polymatica) {
-      setAddError('Open the Polymatica window to choose a folder.');
-      return;
-    }
-    setAddError(null);
-    try {
-      const next = await window.polymatica.chooseDirectory();
-      if (next) setDraftDirectory(next);
-    } catch (error) {
-      setAddError(error instanceof Error ? error.message : 'Could not choose a folder');
-    }
-  };
-
-  const submitCreate = async (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = draftName.trim();
-    if (!trimmed) return;
-    if (!window.polymatica) {
-      setAddError('Open the Polymatica window to choose a folder.');
-      return;
-    }
-    if (!draftDirectory) {
-      setAddError('Choose a folder for the workspace');
-      return;
-    }
-    setAddError(null);
-    setAddPending(true);
-    try {
-      await window.polymatica.createProject(
-        trimmed,
-        draftDirectory,
-        draftEmoji || undefined
-      );
-      closeAdd();
-    } catch (error) {
-      setAddError(error instanceof Error ? error.message : 'Could not create that workspace');
-      setAddPending(false);
-    }
-  };
-
-  const orderedProjects = [...knownProjects].sort((a, b) => {
-    if (a.root === activeRoot) return -1;
-    if (b.root === activeRoot) return 1;
-    return a.name.localeCompare(b.name);
-  });
-  const menuProjects: ProjectSummary[] =
-    knownProjects.length > 0
-      ? knownProjects
-      : [
-          {
-            id: active.id,
-            name: active.name,
-            root: activeRoot,
-            emoji: active.emoji,
-            displayPath: '',
-            guest: active.guest,
-          },
-        ];
-  const dialogCardClass =
-    'pointer-events-auto w-full max-w-md rounded-xl bg-white p-5 shadow-[0_24px_80px_rgba(0,0,0,0.32),0_0_0_1px_rgba(0,0,0,0.08)]';
-
-  return (
-    <div ref={containerRef} className="relative min-w-0 flex-1">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        title={buttonWorkspace.name}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        className={`w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg transition cursor-pointer ${
-          open
-            ? 'bg-white/75 text-zinc-900'
-            : 'hover:bg-white/60 text-zinc-700'
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <WorkspaceMark workspace={buttonWorkspace} size="sm" />
-          <div className="min-w-0 text-left">
-            <div className="text-[11px] font-medium text-zinc-800 truncate leading-tight">
-              {buttonWorkspace.name}
-            </div>
-          </div>
-        </div>
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          className="absolute bottom-full left-0 mb-1.5 w-[280px] rounded-xl bg-white border border-zinc-200 shadow-xl z-50 overflow-hidden text-[13px]"
-        >
-          <div className="p-1">
-            <div className="max-h-64 overflow-y-auto">
-            {menuProjects.map((project) => {
-              const selected = Boolean(activeRoot) && project.root === activeRoot;
-              return (
-                <button
-                  key={project.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={selected}
-                  onClick={() => chooseProject(project.root)}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-zinc-900 hover:bg-zinc-100"
-                >
-                  <WorkspaceMark workspace={projectAsWorkspace(project)} size="sm" />
-                  <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                  {project.guest && (
-                    <span className="shrink-0 rounded bg-[#f3e4c4] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[#8a6424]">
-                      Guest
-                    </span>
-                  )}
-                  {selected && (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-zinc-700" />
-                  )}
-                </button>
-              );
-            })}
-            </div>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={beginAdd}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-blue-600 hover:bg-zinc-100 text-left cursor-pointer"
-            >
-              <span className="flex h-5 w-5 items-center justify-center shrink-0">
-                <Plus className="w-3.5 h-3.5" />
-              </span>
-              <span>New workspace</span>
-            </button>
-          </div>
-
-          {onLogout && (
-            <>
-              <div className="border-t border-zinc-200" />
-              <div className="p-1">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(false);
-                    onLogout();
-                  }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
-                >
-                  <span className="flex h-5 w-5 items-center justify-center shrink-0">
-                    <LogOut className="w-3 h-3 text-rose-500" />
-                  </span>
-                  <span>Log out</span>
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {addMode &&
-        createPortal(
-          <div className="app-no-drag fixed inset-0 z-[90]">
-            <button
-              type="button"
-              aria-label="Close workspace dialog"
-              className="absolute inset-0 cursor-default bg-black/45"
-              onClick={closeAdd}
-            />
-            <div className="pointer-events-none relative flex h-full items-center justify-center p-6">
-              {addMode === 'choose' && (
-                <div
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="New workspace"
-                  className={dialogCardClass}
-                >
-                  <h2 className="text-base font-semibold text-zinc-900">New workspace</h2>
-                  <p className="mt-1 text-sm text-zinc-500">
-                    Open a workspace folder on this Mac, or create a new one.
-                  </p>
-                  <div className="mt-4 flex flex-col gap-2">
-                    <button
-                      type="button"
-                      autoFocus
-                      onClick={() => {
-                        setAddError(null);
-                        setProjectsLoading(true);
-                        setAddMode('open');
-                      }}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2.5 text-left text-sm font-medium text-zinc-900 hover:bg-zinc-50"
-                    >
-                      <FolderOpen className="h-4 w-4 shrink-0 text-zinc-500" />
-                      Open an existing workspace
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAddError(null);
-                        setDraftName('');
-                        setDraftEmoji('');
-                        setEmojiOpen(false);
-                        setAddMode('create');
-                      }}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2.5 text-left text-sm font-medium text-zinc-900 hover:bg-zinc-50"
-                    >
-                      <Plus className="h-4 w-4 shrink-0 text-zinc-500" />
-                      Create a new workspace
-                    </button>
-                  </div>
-                  <div className="mt-5 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={closeAdd}
-                      className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {addMode === 'open' && (
-                <div
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="Open an existing workspace"
-                  className={dialogCardClass}
-                >
-                  <h2 className="text-base font-semibold text-zinc-900">
-                    Open an existing workspace
-                  </h2>
-                  <p className="mt-1 text-sm text-zinc-500">
-                    Choose one you have opened before, or pick a folder.
-                  </p>
-                  {addError && (
-                    <p
-                      role="alert"
-                      className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
-                    >
-                      {addError}
-                    </p>
-                  )}
-                  <div className="mt-3 max-h-64 overflow-y-auto">
-                    {projectsLoading ? (
-                      <p className="px-1 py-2 text-sm text-zinc-500">Loading workspaces…</p>
-                    ) : orderedProjects.length === 0 ? (
-                      <p className="px-1 py-2 text-sm text-zinc-500">No workspaces yet.</p>
-                    ) : (
-                      <ul>
-                        {orderedProjects.map((project) => {
-                          const selected = project.root === activeRoot;
-                          return (
-                            <li key={project.id}>
-                              <button
-                                type="button"
-                                disabled={addPending}
-                                onClick={() => void openExisting(project.root)}
-                                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-zinc-100 disabled:cursor-default disabled:opacity-50"
-                              >
-                                {project.emoji ? (
-                                  <span
-                                    className="flex h-5 w-5 shrink-0 items-center justify-center text-[15px] leading-none"
-                                    aria-hidden
-                                  >
-                                    {project.emoji}
-                                  </span>
-                                ) : (
-                                  <Folder className="h-4 w-4 shrink-0 text-zinc-400" />
-                                )}
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-sm text-zinc-900">
-                                    {project.name}
-                                  </span>
-                                  <span className="block truncate text-[11px] text-zinc-500">
-                                    {project.displayPath}
-                                  </span>
-                                </span>
-                                {selected && (
-                                  <Check className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
-                                )}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={addPending}
-                    onClick={() => void pickExisting()}
-                    className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-default disabled:opacity-40"
-                  >
-                    <FolderOpen className="h-4 w-4 shrink-0" />
-                    {addPending ? 'Opening…' : 'Choose a folder…'}
-                  </button>
-                  <div className="mt-4 flex justify-end">
-                    <button
-                      type="button"
-                      disabled={addPending}
-                      onClick={() => {
-                        setAddError(null);
-                        setAddMode('choose');
-                      }}
-                      className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:cursor-default disabled:opacity-40"
-                    >
-                      Back
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {addMode === 'create' && (
-                <form
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="Create a new workspace"
-                  onSubmit={(event) => void submitCreate(event)}
-                  className={dialogCardClass}
-                >
-                  <h2 className="text-base font-semibold text-zinc-900">Create a new workspace</h2>
-                  <p className="mt-1 text-sm text-zinc-500">
-                    A new folder is created on this Mac. You can open it again from this menu.
-                  </p>
-                  {addError && (
-                    <p
-                      role="alert"
-                      className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
-                    >
-                      {addError}
-                    </p>
-                  )}
-                  <div className="mt-4 flex items-center gap-3">
-                    <button
-                      ref={emojiAnchorRef}
-                      type="button"
-                      aria-label="Choose workspace icon"
-                      aria-expanded={emojiOpen}
-                      disabled={addPending}
-                      onClick={() => setEmojiOpen((open) => !open)}
-                      className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 disabled:cursor-default disabled:opacity-40"
-                    >
-                      {draftEmoji ? (
-                        <span className="text-xl leading-none">{draftEmoji}</span>
-                      ) : (
-                        <Smile className="h-4 w-4 text-zinc-400" />
-                      )}
-                    </button>
-                    <input
-                      autoFocus
-                      aria-label="Workspace name"
-                      value={draftName}
-                      onChange={(event) => setDraftName(event.target.value)}
-                      placeholder="Workspace name"
-                      spellCheck={false}
-                      autoComplete="off"
-                      disabled={addPending}
-                      className="h-10 min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none disabled:opacity-50"
-                    />
-                  </div>
-                  <div className="mt-3">
-                    <span className="text-xs font-medium text-zinc-500">Location</span>
-                    <div className="mt-1 flex items-center gap-2">
-                      <p className="min-w-0 flex-1 truncate rounded-md border border-zinc-200 px-2.5 py-2 text-xs text-zinc-600">
-                        {draftDirectory || 'Choose a folder'}
-                      </p>
-                      <button
-                        type="button"
-                        disabled={addPending}
-                        onClick={() => void chooseCreateDirectory()}
-                        className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-default disabled:opacity-40"
-                      >
-                        Choose
-                      </button>
-                    </div>
-                  </div>
-                  <div className="mt-5 flex justify-end gap-2">
-                    <button
-                      type="button"
-                      disabled={addPending}
-                      onClick={() => {
-                        setEmojiOpen(false);
-                        setAddError(null);
-                        setAddMode('choose');
-                      }}
-                      className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:cursor-default disabled:opacity-40"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={addPending || !draftName.trim() || !draftDirectory}
-                      className="cursor-pointer rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-default disabled:opacity-40"
-                    >
-                      {addPending ? 'Creating…' : 'Create'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-            {addMode === 'create' && emojiOpen && (
-              <AnchoredEmojiPicker
-                anchor={emojiAnchorRef.current}
-                current={draftEmoji || undefined}
-                onClose={() => setEmojiOpen(false)}
-                onSelect={(emoji, keepOpen) => {
-                  setDraftEmoji(emoji);
-                  if (!keepOpen) setEmojiOpen(false);
-                }}
-                onRemove={
-                  draftEmoji
-                    ? () => {
-                        setDraftEmoji('');
-                        setEmojiOpen(false);
-                      }
-                    : undefined
-                }
-              />
-            )}
-          </div>,
-          document.body
-        )}
-    </div>
-  );
-};
 
 export const FileSidebar: React.FC<FileSidebarProps> = ({
   isSettingsOpen = false,
@@ -1648,720 +530,73 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
   const isFavorited = (file: WorkspaceFile) => favorites.includes(projectPathOf(file));
 
-  const renderFavoriteMenuItem = (file: WorkspaceFile, close: () => void) => {
-    if (!onToggleFavorite) return null;
-    if (file.type !== 'note' && file.type !== 'chat' && file.type !== 'file' && file.type !== 'folder') {
-      return null;
-    }
-    const rel = projectPathOf(file);
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          onToggleFavorite(rel);
-          close();
-        }}
-        className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-      >
-        <Star className="w-3 h-3 text-amber-500" />
-        <span>{isFavorited(file) ? 'Remove from favorites' : 'Add to favorites'}</span>
-      </button>
-    );
-  };
-
-  const handleAddFolder = (parent = FILES_FOLDER) => {
-    if (!onCreateFolder) return;
-    const name = nextNewFolderName(files, parent);
-    ensureFolderExpanded(parent);
-    setShowRootAddMenu(false);
-    closeRowMenu();
-    void Promise.resolve(onCreateFolder(name, parent)).then((id) => {
-      if (typeof id === 'string') beginRename(`entry:${id}`, name);
-    });
-  };
-
-  const handleAddPlainFile = (parent = FILES_FOLDER) => {
-    if (!onCreatePlainFile) return;
-    const name = nextNewFileName(files, parent);
-    ensureFolderExpanded(parent);
-    setShowRootAddMenu(false);
-    closeRowMenu();
-    void Promise.resolve(onCreatePlainFile(name, parent)).then((created) => {
-      if (created && typeof created === 'object' && 'id' in created) {
-        beginRename(`entry:${created.id}`, created.name);
-      }
-    });
-  };
-
-  const closeRowMenu = () => {
-    setOpenMenuId(null);
-    setMenuAnchor(null);
-  };
-
-  const beginRename = (key: string, initial: string) => {
-    setRenameKey(key);
-    setRenameInitial(initial);
-    closeRowMenu();
-  };
-
-  const tagFile = (fileId: string, destFolder: string) => {
-    if (
-      destFolder &&
-      destFolder !== NOTES_FOLDER &&
-      destFolder !== CHATS_FOLDER &&
-      destFolder !== REFS_FOLDER
-    ) {
-      ensureFolderExpanded(destFolder);
-    }
-    onTagFile?.(fileId, destFolder);
-    closeRowMenu();
-  };
-
-  const revealProjectFolder = (parent: string) => {
-    ensureFolderExpanded(parent);
-  };
-
-  const createFolderInside = (parent: string) => {
-    if (!onCreateFolder) return;
-    const name = nextNewFolderName(files, parent);
-    revealProjectFolder(parent);
-    closeRowMenu();
-    void Promise.resolve(onCreateFolder(name, parent)).then((id) => {
-      if (typeof id === 'string') beginRename(`pfolder:${id}`, name);
-    });
-  };
-
-  const addActionsFor = (parent: string) => ({
-    onNote: () => {
-      revealProjectFolder(parent);
-      onCreateFile('note', parent);
-      closeRowMenu();
-    },
-    onChat: () => {
-      revealProjectFolder(parent);
-      onCreateFile('chat', parent);
-      closeRowMenu();
-    },
-    onFolder: () => createFolderInside(parent),
-    onImportFile: () => {
-      revealProjectFolder(parent);
-      closeRowMenu();
-      onImport?.('file', parent);
-    },
-    onImportFolder: () => {
-      revealProjectFolder(parent);
-      closeRowMenu();
-      onImport?.('folder', parent);
-    },
+  const {
+    renderFavoriteMenuItem,
+    renderInlineRename,
+    renderProjectEntry,
+    itemDragProps,
+    renderModuleItemRow,
+    renderFavoriteRow,
+    renderModuleHeader,
+    closeRowMenu,
+    beginRename,
+    tagFile,
+    addActionsFor,
+    handleAddPlainFile,
+    handleAddFolder,
+  } = sidebarRows({
+    onToggleFavorite,
+    isFavorited,
+    renameKey,
+    renameInitial,
+    setRenameKey,
+    setRenameInitial,
+    projectPathOf,
+    openMenuId,
+    expandedFolders,
+    searchQuery,
+    entryMatchesSearch,
+    entriesIn,
+    draggingItemId,
+    setDraggingItemId,
+    toggleFolder,
+    onOpenFile,
+    activeProject,
+    files,
+    projectList,
+    projectFolders,
+    onCopyNotePath,
+    onDeleteFile,
+    setOpenMenuId,
+    setMenuAnchor,
+    onRenameFile,
+    activeFileId,
+    noteChildrenByRel,
+    noteMatchesFavoriteQuery,
+    favoriteQuery,
+    expandedNotePaths,
+    favoriteLabel,
+    favoriteProjectName,
+    expandModule,
+    ensureFolderExpanded,
+    onToggleNoteExpanded,
+    collapsedModules,
+    showRootAddMenu,
+    suppressHeaderClickRef,
+    toggleModuleCollapsed,
+    draggingIdRef,
+    setDraggingId,
+    setDragOver,
+    setShowRootAddMenu,
+    moveModuleBy,
+    filesAddRef,
+    toggleFilesAddMenu,
+    onCreateFile,
+    onCreateFolder,
+    onCreatePlainFile,
+    onImport,
+    onTagFile,
   });
-
-  const openRowMenu = (event: React.MouseEvent<HTMLElement>, id: string) => {
-    event.stopPropagation();
-    if (openMenuId === id) {
-      closeRowMenu();
-      return;
-    }
-    setMenuAnchor(event.currentTarget);
-    setOpenMenuId(id);
-  };
-
-  const renderInlineRename = (
-    key: string,
-    label: string,
-    ariaLabel: string,
-    commit: (value: string) => void
-  ) => {
-    if (renameKey !== key) return <span className="truncate">{label}</span>;
-    return (
-      <InlineRenameInput
-        key={key}
-        initial={renameInitial}
-        ariaLabel={ariaLabel}
-        onCancel={() => setRenameKey(null)}
-        onCommit={(value) => {
-          setRenameKey(null);
-          commit(value);
-        }}
-      />
-    );
-  };
-
-  const renderProjectEntry = (entry: WorkspaceFile): React.ReactNode => {
-    const isFolder = entry.type === 'folder';
-    const pathKey = projectPathOf(entry);
-    const isMenuOpen = openMenuId === entry.id;
-    const isExpanded =
-      Boolean(expandedFolders[pathKey]) ||
-      (Boolean(searchQuery) && isFolder && entryMatchesSearch(entry) && !entry.name.toLowerCase().includes(searchQuery.toLowerCase()));
-    const children = isFolder ? entriesIn(pathKey) : [];
-
-    return (
-      <div key={entry.id} data-folder-path={isFolder ? pathKey : undefined}>
-        <div
-          data-chat-drag-row={isFolder ? undefined : ''}
-          role={isFolder ? undefined : 'button'}
-          aria-label={isFolder ? undefined : entry.name}
-          {...(isFolder || renameKey === `entry:${entry.id}`
-            ? {}
-            : itemDragProps({
-                id: entry.id,
-                kind: dragKindForFile(entry),
-                name: dragNameForFile(entry),
-                icon: entry.icon || undefined,
-              }))}
-          onClick={() => {
-            if (renameKey === `entry:${entry.id}`) return;
-            if (isFolder) toggleFolder(pathKey);
-            else onOpenFile(entry.id);
-          }}
-          className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition cursor-pointer ${
-            isFolder ? '' : 'active:cursor-grabbing'
-          } ${draggingItemId === entry.id ? 'opacity-40' : ''} ${
-            isMenuOpen
-              ? 'bg-white/75 text-zinc-900'
-              : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
-          }`}
-        >
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {isFolder ? (
-              <>
-                {isExpanded ? (
-                  <ChevronDown className="w-3 h-3 text-zinc-400 shrink-0" />
-                ) : (
-                  <ChevronRight className="w-3 h-3 text-zinc-400 shrink-0" />
-                )}
-                {isExpanded ? (
-                  <FolderOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                ) : (
-                  <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                )}
-              </>
-            ) : (
-              <>
-                <span className="w-3 shrink-0" />
-                {isPdfFile(entry) ? (
-                  <PdfFileIcon className="w-3 h-3 text-rose-600 shrink-0" />
-                ) : (
-                  <FileText className="w-3 h-3 text-zinc-400 shrink-0" />
-                )}
-              </>
-            )}
-            {renderInlineRename(
-              `entry:${entry.id}`,
-              entry.name,
-              isFolder ? 'Rename folder' : 'Rename file',
-              (value) => {
-                const next = value.trim();
-                if (next) onRenameFile?.(entry.id, next);
-              }
-            )}
-            {activeProject === null &&
-              entry.project &&
-              files.find((item) => projectPathOf(item) === entry.folder)?.project !==
-                entry.project && (
-              <span
-                className="shrink-0 max-w-[72px] truncate text-[10px] font-normal text-zinc-400"
-                title={projectList.find((project) => project.folder === entry.project)?.name}
-              >
-                {projectList.find((project) => project.folder === entry.project)?.name}
-              </span>
-            )}
-          </div>
-
-          {isFolder && (
-            <button
-              type="button"
-              data-row-menu
-              aria-label="New file or folder"
-              title="New file or folder"
-              onClick={(event) => openRowMenu(event, `add:${entry.id}`)}
-              className={rowIconButtonClass(openMenuId === `add:${entry.id}`)}
-            >
-              <Plus className="w-3 h-3" />
-            </button>
-          )}
-          <button
-            type="button"
-            data-row-menu
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpenMenuId(isMenuOpen ? null : entry.id);
-            }}
-            className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-              isMenuOpen
-                ? 'opacity-100 bg-white/85 text-zinc-900'
-                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-            }`}
-            title="More actions"
-          >
-            <MoreVertical className="w-3 h-3" />
-          </button>
-
-          {isMenuOpen && (
-            <div
-              data-row-menu
-              onClick={(e) => e.stopPropagation()}
-              className="absolute right-1 top-7 w-44 rounded-lg bg-white border border-zinc-200 shadow-lg p-1 z-30 text-[11px]"
-            >
-              {onRenameFile && (
-                <button
-                  type="button"
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                  }}
-                  onClick={() => beginRename(`entry:${entry.id}`, entry.name)}
-                  className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-                >
-                  <Pencil className="w-3 h-3 text-zinc-400" />
-                  <span>Rename</span>
-                </button>
-              )}
-              {renderFavoriteMenuItem(entry, () => setOpenMenuId(null))}
-              <ProjectTagActions
-                file={entry}
-                projects={projectList}
-                projectFolders={projectFolders}
-                onTag={tagFile}
-              />
-              {onCopyNotePath && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onCopyNotePath(projectPathOf(entry));
-                    setOpenMenuId(null);
-                  }}
-                  className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-                >
-                  <Link2 className="w-3 h-3 text-zinc-400" />
-                  <span>Copy path</span>
-                </button>
-              )}
-              {onDeleteFile && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteFile(entry.id);
-                    setOpenMenuId(null);
-                  }}
-                  className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-rose-600 hover:bg-rose-50 text-left cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3 text-rose-500" />
-                  <span>Delete</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {isFolder && isExpanded && (
-          <div className="mt-0.5 space-y-0.5 pl-2 ml-3 border-l border-zinc-300/60">
-            {children.length > 0 ? (
-              children.map((child) => renderProjectEntry(child))
-            ) : (
-              <div className="py-0.5 text-[10px] text-zinc-400 italic">Empty folder</div>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const beginItemDrag = (
-    event: React.DragEvent<HTMLElement>,
-    item: { id: string; kind: ChatAttachmentKind; name: string; icon?: string }
-  ) => {
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('[data-row-menu]')) {
-      event.preventDefault();
-      return;
-    }
-    event.stopPropagation();
-    const payload = serializeChatDrop(item);
-    event.dataTransfer.effectAllowed = 'copy';
-    event.dataTransfer.setData(CHAT_DROP_MIME, payload);
-    event.dataTransfer.setData('text/plain', `${CHAT_DROP_TEXT_PREFIX}${payload}`);
-    const row = event.currentTarget.closest('[data-chat-drag-row]') ?? event.currentTarget;
-    event.dataTransfer.setDragImage(row, 12, 14);
-    setDraggingItemId(item.id);
-  };
-
-  const itemDragProps = (item: {
-    id: string;
-    kind: ChatAttachmentKind;
-    name: string;
-    icon?: string;
-  }) => ({
-    draggable: true as const,
-    title: 'Drag into a note or chat',
-    onDragStart: (event: React.DragEvent<HTMLElement>) => beginItemDrag(event, item),
-    onDragEnd: () => setDraggingItemId((current) => (current === item.id ? null : current)),
-  });
-
-  // Module-specific row for Notes and AI Chat modules
-  const renderModuleItemRow = (file: WorkspaceFile) => {
-    const menuId = `module:${file.id}`;
-    const isActive = file.id === activeFileId;
-    const isMenuOpen = openMenuId === menuId;
-    const isChat = file.type === 'chat';
-    const label = isChat ? sidebarChatLabel(file) : noteDisplayTitle(file);
-    const renaming = renameKey === menuId;
-    const taggedName =
-      activeProject === null && file.project
-        ? projectList.find((project) => project.folder === file.project)?.name
-        : undefined;
-
-    const glyph = isChat ? (
-      <MessageSquare className="w-3 h-3 text-indigo-600 shrink-0" />
-    ) : file.icon ? (
-      <span className="shrink-0 w-4 text-center text-[15px] leading-none">{file.icon}</span>
-    ) : (
-      <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-    );
-    // Same width as the note/file chevron so chat icons line up. Not interactive.
-    const indentChevron = isChat ? (
-      <ChevronRight className="w-3 h-3 shrink-0 invisible" aria-hidden />
-    ) : null;
-
-    return (
-      <div
-        key={file.id}
-        data-chat-row={file.id}
-        data-chat-drag-row
-        className={`group relative flex items-center justify-between h-7 pl-2 pr-1 rounded-md text-[13px] transition ${
-          draggingItemId === file.id ? 'opacity-40' : ''
-        } ${
-          isActive || isMenuOpen
-            ? 'bg-white/75 text-zinc-900 font-medium'
-            : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
-        }`}
-      >
-        {renaming ? (
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {indentChevron}
-            {glyph}
-            {renderInlineRename(menuId, label, isChat ? 'Rename chat' : 'Rename note', (value) => {
-              const ext = isChat ? '.json' : '.md';
-              const next = moduleFileName(value, ext);
-              if (next && next !== file.name) onRenameFile?.(file.id, next);
-            })}
-          </div>
-        ) : (
-          <button
-            {...itemDragProps({
-              id: file.id,
-              kind: isChat ? 'chat' : 'note',
-              name: label,
-              icon: file.icon || undefined,
-            })}
-            onClick={() => onOpenFile(file.id)}
-            className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing"
-          >
-            {indentChevron}
-            {glyph}
-            <span className="truncate">{label}</span>
-            {taggedName && (
-              <span
-                className="shrink-0 max-w-[72px] truncate text-[10px] font-normal text-zinc-400"
-                title={taggedName}
-              >
-                {taggedName}
-              </span>
-            )}
-          </button>
-        )}
-
-        <button
-          type="button"
-          data-row-menu
-          onClick={(e) => {
-            e.stopPropagation();
-            if (isMenuOpen) {
-              closeRowMenu();
-              return;
-            }
-            setMenuAnchor(e.currentTarget);
-            setOpenMenuId(menuId);
-          }}
-          className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-            isMenuOpen
-              ? 'opacity-100 bg-white/85 text-zinc-900'
-              : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-          }`}
-          title="More actions"
-        >
-          <MoreVertical className="w-3 h-3" />
-        </button>
-      </div>
-    );
-  };
-
-  const favoriteGlyph = (file: WorkspaceFile) => {
-    if (file.type === 'chat') {
-      return <MessageSquare className="w-3 h-3 text-indigo-600 shrink-0" />;
-    }
-    if (file.type === 'folder') {
-      return <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />;
-    }
-    if (file.icon) {
-      return (
-        <span className="shrink-0 w-4 text-center text-[15px] leading-none">{file.icon}</span>
-      );
-    }
-    if (file.type !== 'note' && isPdfFile(file)) {
-      return <PdfFileIcon className="w-3 h-3 text-rose-600 shrink-0" />;
-    }
-    return (
-      <FileText
-        className={`${file.type === 'note' ? 'w-3.5 h-3.5' : 'w-3 h-3'} text-zinc-400 shrink-0`}
-      />
-    );
-  };
-
-  const renderFavoriteRow = (
-    file: WorkspaceFile,
-    depth = 0,
-    keyPath = 'favorites'
-  ): React.ReactNode => {
-    const menuId = `module:${file.id}`;
-    const isActive = file.id === activeFileId;
-    const isMenuOpen = openMenuId === menuId;
-    const isFolder = file.type === 'folder';
-    const folderRel = isFolder ? projectPathOf(file) : '';
-    const noteRel = file.type === 'note' ? noteRelPath(file) : '';
-    const noteChildren =
-      file.type === 'note'
-        ? (noteChildrenByRel.get(noteRel) ?? []).filter(noteMatchesFavoriteQuery)
-        : [];
-    const folderChildren = isFolder ? entriesIn(folderRel) : [];
-    const children = isFolder ? folderChildren : noteChildren;
-    // Folders expand like in the Files module; a note expands only when it has subpages.
-    const expandable = isFolder || noteChildren.length > 0;
-    const expanded = !expandable
-      ? false
-      : isFolder
-        ? Boolean(expandedFolders[folderRel])
-        : Boolean(favoriteQuery) ||
-          expandedNotePaths.has(noteRel) ||
-          expandedNotePaths.has(companionDirRel(noteRel));
-    const rowKey = `${keyPath}/${file.id}`;
-    const label = favoriteLabel(file);
-    const taggedName = favoriteProjectName(file);
-    const drag = isFolder
-      ? {}
-      : itemDragProps({
-          id: file.id,
-          kind: dragKindForFile(file),
-          name: label,
-          icon: file.icon || undefined,
-        });
-
-    const toggleExpanded = () => {
-      if (isFolder) toggleFolder(folderRel);
-      else if (file.type === 'note') onToggleNoteExpanded?.(noteRel);
-    };
-
-    return (
-      <div key={rowKey}>
-        <div
-          data-favorite-row={file.id}
-          data-chat-drag-row={isFolder ? undefined : ''}
-          style={{ paddingLeft: `${8 + depth * 14}px` }}
-          className={`group relative flex items-center justify-between h-7 pr-1 rounded-md text-[13px] transition ${
-            draggingItemId === file.id ? 'opacity-40' : ''
-          } ${
-            isActive || isMenuOpen
-              ? 'bg-white/75 text-zinc-900 font-medium'
-              : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
-          }`}
-        >
-          <div className="flex items-center min-w-0 flex-1">
-            {expandable ? (
-              <button
-                type="button"
-                data-favorite-ignore-open
-                aria-expanded={expanded}
-                aria-label={expanded ? 'Collapse' : 'Expand'}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleExpanded();
-                }}
-                className="w-4 h-4 shrink-0 flex items-center justify-center text-zinc-400 hover:text-zinc-700 cursor-pointer"
-              >
-                {expanded ? (
-                  <ChevronDown className="w-3 h-3" />
-                ) : (
-                  <ChevronRight className="w-3 h-3" />
-                )}
-              </button>
-            ) : (
-              <span
-                className="w-4 h-4 shrink-0 flex items-center justify-center"
-                aria-hidden
-              >
-                <ChevronRight className="w-3 h-3 invisible" />
-              </span>
-            )}
-            <button
-              type="button"
-              {...drag}
-              onClick={() => {
-                if (isFolder) {
-                  const rel = projectPathOf(file);
-                  expandModule('files');
-                  ensureFolderExpanded(rel);
-                  window.setTimeout(() => {
-                    document
-                      .querySelector(`[data-folder-path="${CSS.escape(rel)}"]`)
-                      ?.scrollIntoView({ block: 'nearest' });
-                  }, 50);
-                  return;
-                }
-                onOpenFile(file.id);
-              }}
-              className={`flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer ${
-                isFolder ? '' : 'active:cursor-grabbing'
-              }`}
-            >
-              {favoriteGlyph(file)}
-              <span className="truncate">{label}</span>
-              {taggedName && (
-                <span
-                  className="shrink-0 max-w-[72px] truncate text-[10px] font-normal text-zinc-400"
-                  title={taggedName}
-                >
-                  {taggedName}
-                </span>
-              )}
-            </button>
-          </div>
-          <button
-            type="button"
-            data-row-menu
-            aria-label="More actions"
-            title="More actions"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (isMenuOpen) {
-                closeRowMenu();
-                return;
-              }
-              setMenuAnchor(event.currentTarget);
-              setOpenMenuId(menuId);
-            }}
-            className={`w-5 h-5 rounded-full flex items-center justify-center transition shrink-0 ml-1 cursor-pointer ${
-              isMenuOpen
-                ? 'opacity-100 bg-white/85 text-zinc-900'
-                : 'opacity-0 group-hover:opacity-100 bg-white/45 hover:bg-white/80 text-zinc-600 hover:text-zinc-900'
-            }`}
-          >
-            <MoreVertical className="w-3 h-3" />
-          </button>
-        </div>
-        {expandable && expanded && children.length > 0 && (
-          <div className="space-y-px">
-            {children.map((child) => renderFavoriteRow(child, depth + 1, rowKey))}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderModuleHeader = (moduleId: SidebarModule) => {
-    const meta = MODULE_META[moduleId];
-    const collapsed = collapsedModules[moduleId];
-    const filesMenuOpen = moduleId === 'files' && showRootAddMenu;
-    const hoverAction =
-      'min-w-0 w-0 overflow-hidden opacity-0 group-hover/section:w-5 group-hover/section:opacity-100 group-focus-within/section:w-5 group-focus-within/section:opacity-100';
-
-    return (
-      <div
-        data-module-header={moduleId}
-        className="group/section flex items-center h-7 pl-1.5 pr-1 rounded-md hover:bg-white/60"
-      >
-        <button
-          type="button"
-          draggable
-          data-module-handle={moduleId}
-          aria-expanded={!collapsed}
-          aria-label={`${meta.label}. Drag to reorder.`}
-          onClick={() => {
-            if (suppressHeaderClickRef.current) return;
-            toggleModuleCollapsed(moduleId);
-          }}
-          onDragStart={(e) => {
-            draggingIdRef.current = moduleId;
-            setDraggingId(moduleId);
-            setShowRootAddMenu(false);
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', moduleId);
-            const header = (e.currentTarget as HTMLElement).parentElement;
-            if (header) e.dataTransfer.setDragImage(header, 16, 14);
-          }}
-          onDragEnd={() => {
-            suppressHeaderClickRef.current = true;
-            window.setTimeout(() => {
-              suppressHeaderClickRef.current = false;
-            }, 0);
-            draggingIdRef.current = null;
-            setDraggingId(null);
-            setDragOver(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-            e.preventDefault();
-            moveModuleBy(moduleId, e.key === 'ArrowUp' ? -1 : 1);
-          }}
-          className="flex items-center min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing"
-        >
-          <span className="truncate text-[13px] font-medium text-zinc-500">
-            {meta.label}
-          </span>
-          <span className="inline-flex items-center min-w-0 w-0 overflow-hidden opacity-0 cursor-pointer group-hover/section:w-4 group-hover/section:ml-0.5 group-hover/section:opacity-100 group-focus-within/section:w-4 group-focus-within/section:ml-0.5 group-focus-within/section:opacity-100 transition-all">
-            {collapsed ? (
-              <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-            )}
-          </span>
-        </button>
-
-        {moduleId === 'files' ? (
-          <button
-            ref={filesAddRef}
-            type="button"
-            title="New file or folder"
-            onClick={toggleFilesAddMenu}
-            className={`${
-              filesMenuOpen ? 'w-5 opacity-100 bg-black/[0.06]' : hoverAction
-            } h-5 rounded flex items-center justify-center text-zinc-500 hover:bg-black/[0.06] transition-all cursor-pointer shrink-0`}
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        ) : moduleId === 'notes' || moduleId === 'chat' ? (
-          <span className="relative shrink-0 group/tip">
-            <button
-              type="button"
-              aria-label={moduleId === 'notes' ? 'New note (⌘N)' : 'New chat (⌘⇧N)'}
-              onClick={() => {
-                expandModule(moduleId);
-                onCreateFile(
-                  moduleId === 'notes' ? 'note' : 'chat',
-                  moduleId === 'notes' ? NOTES_FOLDER : CHATS_FOLDER
-                );
-              }}
-              className={`${hoverAction} h-5 rounded flex items-center justify-center text-zinc-500 hover:bg-black/[0.06] transition-all cursor-pointer shrink-0`}
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-            <span className="pointer-events-none absolute right-0 top-full z-50 mt-1 whitespace-nowrap rounded-md bg-zinc-900 px-1.5 py-1 text-[10px] font-medium leading-none text-white opacity-0 shadow-md group-hover/tip:opacity-100">
-              {moduleId === 'notes' ? 'New note (⌘N)' : 'New chat (⌘⇧N)'}
-            </span>
-          </span>
-        ) : null}
-      </div>
-    );
-  };
 
   const moduleMenuFileId = openMenuId?.startsWith('module:')
     ? openMenuId.slice('module:'.length)
@@ -2686,7 +921,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                       : moduleMenuFile.name
                 )
               }
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <Pencil className="w-3 h-3 text-zinc-400" />
               <span>Rename</span>
@@ -2700,7 +935,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 onDuplicateFile(moduleMenuFile.id);
                 closeRowMenu();
               }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <Copy className="w-3 h-3 text-zinc-400" />
               <span>Duplicate</span>
@@ -2717,7 +952,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 onCopyNotePath(noteRelPath(moduleMenuFile));
                 closeRowMenu();
               }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <Link2 className="w-3 h-3 text-zinc-400" />
               <span>Copy path</span>
@@ -2730,7 +965,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 onOpenNoteInSplit(moduleMenuFile.id);
                 closeRowMenu();
               }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <PanelRight className="w-3 h-3 text-zinc-400" />
               <span>Open in new split pane</span>
@@ -2770,7 +1005,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 event.stopPropagation();
               }}
               onClick={() => beginRename(`project:${projectMenu.id}`, projectMenu.name)}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <Pencil className="w-3 h-3 text-zinc-400" />
               <span>Rename</span>
@@ -2859,12 +1094,12 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               left: filesMenuPos.left,
               zIndex: 80,
             }}
-            className="w-48 rounded-lg bg-white border border-zinc-200 shadow-lg p-1 text-[11px] font-sans normal-case tracking-normal font-normal"
+            className={`w-48 font-sans normal-case tracking-normal ${MENU_PANEL_CLASS}`}
           >
             <button
               type="button"
               onClick={() => handleAddPlainFile()}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 font-medium text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
               <span>New file</span>
@@ -2872,7 +1107,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             <button
               type="button"
               onClick={() => handleAddFolder()}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 font-medium text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
               <span>New folder</span>
@@ -2884,7 +1119,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 setShowRootAddMenu(false);
                 onImport?.('file', FILES_FOLDER);
               }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 font-medium text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <FilePlus className="w-3 h-3 text-emerald-600 shrink-0" />
               <span>Add file</span>
@@ -2895,7 +1130,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 setShowRootAddMenu(false);
                 onImport?.('folder', FILES_FOLDER);
               }}
-              className="w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 font-medium text-left cursor-pointer"
+              className={MENU_ITEM_CLASS}
             >
               <FolderPlus className="w-3 h-3 text-indigo-600 shrink-0" />
               <span>Add folder</span>
@@ -2945,3 +1180,4 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     </aside>
   );
 };
+

@@ -3,12 +3,12 @@ import { Folder, FolderOpen, FolderPlus, Plus, RefreshCw, Search, X } from 'luci
 import daedalusFresco from '../assets/daedalus-roman-fresco.jpg';
 import { openFeedback } from '../feedback';
 import type { ProjectSummary } from '@shared/types';
+import { ERROR_BANNER_CLASS, PRIMARY_BUTTON_CLASS } from './solidChrome';
 
 const fieldClassName =
   'liquid-glass-control h-9 w-full min-w-0 rounded-lg px-3 text-sm text-zinc-800 outline-none transition placeholder:text-zinc-400 focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/15 disabled:opacity-50';
 
-const primaryActionClassName =
-  'flex min-h-10 w-full min-w-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-indigo-600 px-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 disabled:cursor-default disabled:opacity-50';
+const primaryActionClassName = `${PRIMARY_BUTTON_CLASS} flex min-h-10 w-full min-w-0 items-center justify-center gap-2`;
 
 const secondaryActionClassName =
   'liquid-glass-control flex min-h-10 w-full min-w-0 cursor-pointer items-center justify-center gap-2 rounded-lg px-2.5 text-sm font-medium text-zinc-800 transition-colors hover:bg-white/90 disabled:cursor-default disabled:opacity-50';
@@ -142,7 +142,7 @@ export function WelcomeScreen({
                 {message ? (
                   <p
                     role="alert"
-                    className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
+                    className={`mb-4 ${ERROR_BANNER_CLASS}`}
                   >
                     {message}
                   </p>

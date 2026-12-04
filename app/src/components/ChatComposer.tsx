@@ -1,899 +1,33 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  File,
-  FileText,
-  ListChecks,
-  MessageSquare,
-  Plus,
-  ArrowUp,
-  Search,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
-import {
-  composerIsBlank,
-  composerParts,
-  quoteChipLabel,
-  quoteMentionParts,
-  quoteToken,
-  removeQuoteToken,
-  type ChatAttachment,
-  type ChatMode,
-  type ChatQuote,
-  type DocumentSources,
-  type WorkspaceFile,
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowUp, Check, ChevronDown, ChevronRight, FileText, ListChecks, Plus } from 'lucide-react';
+import type {
+  ChatAttachment,
+  ChatMode,
+  ChatQuote,
+  DocumentSources,
+  WorkspaceFile,
 } from '@shared/types';
 import { groupModelsByProvider, type ModelOption } from '@shared/models';
-import { noteDisplayTitle } from '@shared/notePages';
+import { PdfPageIcon } from './PdfPageIcon';
+import { MENU_ITEM_CLASS, MENU_PANEL_CLASS } from './solidChrome';
+import { CHAT_MODE_OPTIONS, composerPlaceholder, modeOption } from './chat/chatModes';
+import { AttachmentRow, QuoteList } from './chat/composerQuotes';
+import { ComposerInput } from './chat/composerInput';
+import { DocumentSourcesPanel, SourceMenu } from './chat/documentSources';
 
-/**
- * The two modes the chip switches between. Agent is the default; Document Search
- * runs one search over the checked sources before the model answers (§3.4).
- */
-const CHAT_MODE_OPTIONS: {
-  id: ChatMode;
-  label: string;
-  detail: string;
-  icon: LucideIcon;
-  textClass: string;
-  chipClass: string;
-}[] = [
-  {
-    id: 'agent',
-    label: 'Agent',
-    detail: 'Ask the model, with its tools',
-    icon: MessageSquare,
-    textClass: 'text-emerald-900',
-    chipClass: 'bg-emerald-200 text-emerald-900 hover:bg-emerald-300',
-  },
-  {
-    id: 'document-search',
-    label: 'Document Search',
-    detail: 'Search sources, then answer',
-    icon: Search,
-    textClass: 'text-indigo-900',
-    chipClass: 'bg-indigo-200 text-indigo-900 hover:bg-indigo-300',
-  },
-];
-
-function modeOption(mode: ChatMode) {
-  return CHAT_MODE_OPTIONS.find((option) => option.id === mode) ?? CHAT_MODE_OPTIONS[0];
-}
-
-function composerPlaceholder(mode: ChatMode): string {
-  return mode === 'document-search' ? 'Search for documents…' : 'How can I help you today?';
-}
-
-/** A PDF card, not a single-page chip. This card sends the whole file. */
-function isPdfCard(attachment: ChatAttachment): boolean {
-  return (
-    attachment.kind === 'file' &&
-    Boolean(attachment.fileId) &&
-    attachment.name.toLowerCase().endsWith('.pdf') &&
-    !attachment.id.includes(':page:')
-  );
-}
-
-function PdfCardIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
-      />
-      <path fill="#fff" fillOpacity="0.45" d="M14 2.4V8h5.6" />
-      <path fill="#fff" d="M7 13.6h10v1.5H7zm0 3h6.5v1.5H7z" />
-    </svg>
-  );
-}
-
-function AttachmentGlyph({ attachment }: { attachment: ChatAttachment }) {
-  if (attachment.previewUrl) {
-    return (
-      <img
-        src={attachment.previewUrl}
-        alt=""
-        className="h-9 w-9 shrink-0 rounded-lg border border-white/70 object-cover"
-      />
-    );
-  }
-  const Icon =
-    attachment.kind === 'chat' ? MessageSquare : attachment.kind === 'note' ? FileText : File;
-  return (
-    <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/70 bg-white/60 text-zinc-600 shrink-0">
-      {attachment.icon ? (
-        <span className="text-base leading-none">{attachment.icon}</span>
-      ) : isPdfCard(attachment) ? (
-        <PdfCardIcon className="h-4 w-4 text-rose-600" />
-      ) : (
-        <Icon className="w-4 h-4" />
-      )}
-    </span>
-  );
-}
-
-function AttachmentChip({
-  attachment,
-  onRemove,
-  highlighted,
-}: {
-  attachment: ChatAttachment;
-  onRemove?: () => void;
-  highlighted?: boolean;
-}) {
-  return (
-    <div
-      className={`relative flex items-center gap-2 max-w-[220px] rounded-xl border border-white/70 bg-white/70 px-1.5 py-1.5 ${
-        highlighted ? 'attach-flash' : ''
-      }`}
-    >
-      <AttachmentGlyph attachment={attachment} />
-      <span className="min-w-0 pr-0.5">
-        <span className="block truncate text-xs font-medium text-zinc-800">{attachment.name}</span>
-        <span className="block truncate text-[10px] text-zinc-400">{attachment.detail}</span>
-      </span>
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-700 text-white shadow-sm cursor-pointer"
-          title="Remove"
-          aria-label={`Remove ${attachment.name}`}
-        >
-          <X className="w-2.5 h-2.5" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-function mentionTitle(quote: ChatQuote): string {
-  const { location } = quoteMentionParts(quote);
-  const where = location ? location.replace(/^p(\d+)/, 'page $1').replace('-p', '–page ') : '';
-  const preview = quote.text.replace(/\s+/g, ' ').trim();
-  const clipped = preview.length > 180 ? `${preview.slice(0, 180)}…` : preview;
-  return [where, clipped].filter(Boolean).join('\n');
-}
-
-const CHIP_CLASS =
-  'mx-0.5 inline-flex max-w-[16rem] translate-y-[-1px] items-center gap-1 align-middle rounded-md bg-blue-100 px-1.5 text-[13px] font-medium leading-5 text-blue-800';
-
-function QuoteChip({ quote }: { quote: ChatQuote }) {
-  const Icon = quote.sourceName.toLowerCase().endsWith('.pdf') ? File : FileText;
-  return (
-    <span
-      contentEditable={false}
-      data-quote-id={quote.id}
-      title={mentionTitle(quote)}
-      className={CHIP_CLASS}
-    >
-      <Icon className="h-3 w-3 shrink-0" strokeWidth={2.25} />
-      <span className="truncate">{quoteChipLabel(quote)}</span>
-    </span>
-  );
-}
-
-export function InlineQuoteText({
-  content,
-  quotes,
-}: {
-  content: string;
-  quotes?: ChatQuote[];
-}) {
-  const byId = new Map((quotes ?? []).map((quote) => [quote.id, quote]));
-  let value = content;
-  for (const quote of quotes ?? []) {
-    if (!quote.mention) continue;
-    const token = quoteToken(quote.id);
-    if (!value.includes(token)) value = value ? `${token} ${value}` : `${token} `;
-  }
-  const parts = composerParts(value).filter((part) => part.type === 'text' || byId.has(part.id));
-  if (parts.length === 0 || (parts.length === 1 && parts[0].type === 'text' && parts[0].text === '')) {
-    return null;
-  }
-  return (
-    <span className="whitespace-pre-wrap break-words">
-      {parts.map((part, index) =>
-        part.type === 'text' ? (
-          <span key={index}>{part.text}</span>
-        ) : (
-          <QuoteChip key={part.id} quote={byId.get(part.id)!} />
-        )
-      )}
-    </span>
-  );
-}
-
-function QuoteCard({
-  quote,
-  onRemove,
-}: {
-  quote: ChatQuote;
-  onRemove?: () => void;
-}) {
-  const textRef = useRef<HTMLParagraphElement>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  const interactive = overflows || expanded;
-
-  useLayoutEffect(() => {
-    const el = textRef.current;
-    if (!el || expanded) return;
-    setOverflows(el.scrollHeight > el.clientHeight + 1);
-  }, [quote.text, expanded]);
-
-  return (
-    <div className="flex w-full min-w-0 max-w-full items-stretch gap-2.5 rounded-xl border border-white/70 bg-white/70 py-2 pl-2.5 pr-1.5">
-      <span aria-hidden className="w-0.5 shrink-0 rounded-full bg-zinc-300" />
-      <div
-        role={interactive ? 'button' : undefined}
-        tabIndex={interactive ? 0 : undefined}
-        aria-expanded={interactive ? expanded : undefined}
-        onClick={() => {
-          if (interactive) setExpanded((open) => !open);
-        }}
-        onKeyDown={(event) => {
-          if (!interactive) return;
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          setExpanded((open) => !open);
-        }}
-        className={`min-w-0 flex-1 text-left ${interactive ? 'cursor-pointer' : ''}`}
-        title={interactive ? (expanded ? 'Show less' : 'Show full quote') : undefined}
-      >
-        <span className="block truncate text-[10px] font-medium text-zinc-400">{quote.sourceName}</span>
-        <p
-          ref={textRef}
-          className={`mt-0.5 break-words text-[13px] leading-5 text-zinc-800 ${
-            expanded ? 'whitespace-pre-wrap' : 'line-clamp-2'
-          }`}
-        >
-          {quote.text}
-        </p>
-      </div>
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-white shadow-sm cursor-pointer"
-          title="Remove quote"
-          aria-label={`Remove quote from ${quote.sourceName}`}
-        >
-          <X className="w-2.5 h-2.5" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-export function QuoteList({
-  quotes,
-  onRemove,
-}: {
-  quotes: ChatQuote[];
-  onRemove?: (id: string) => void;
-}) {
-  const cards = quotes.filter((quote) => !quote.mention);
-  if (cards.length === 0) return null;
-  return (
-    <div className="flex w-full min-w-0 flex-col gap-2">
-      {cards.map((quote) => (
-        <QuoteCard
-          key={quote.id}
-          quote={quote}
-          onRemove={onRemove ? () => onRemove(quote.id) : undefined}
-        />
-      ))}
-    </div>
-  );
-}
-
-const SOURCE_FILTER_MIN = 8;
-
-/** A note or whole PDF chosen from Add. A PDF page chip from the viewer is separate. */
-export function matchesComposerSource(
-  attachment: ChatAttachment,
-  fileId: string,
-  kind: 'note' | 'file'
-): boolean {
-  if (attachment.fileId !== fileId || attachment.kind !== kind) return false;
-  if (kind === 'file' && attachment.id.includes(':page:')) return false;
-  return true;
-}
-
-function sourceLabel(file: WorkspaceFile, kind: 'note' | 'file'): string {
-  if (kind === 'note') return noteDisplayTitle(file);
-  return file.name;
-}
-
-function SourceMenu({
-  kind,
-  files,
-  attachments,
-  query,
-  onQueryChange,
-  onToggle,
-  filterRef,
-}: {
-  kind: 'note' | 'file';
-  files: WorkspaceFile[];
-  attachments: ChatAttachment[];
-  query: string;
-  onQueryChange: (value: string) => void;
-  onToggle: (file: WorkspaceFile) => void;
-  filterRef: React.Ref<HTMLInputElement>;
-}) {
-  const heading = kind === 'note' ? 'Notes' : 'PDFs';
-  const empty =
-    kind === 'note' ? 'No notes in this workspace' : 'No PDFs in this workspace';
-  const needle = query.trim().toLowerCase();
-  const sorted = [...files].sort((a, b) =>
-    sourceLabel(a, kind).localeCompare(sourceLabel(b, kind), undefined, {
-      numeric: true,
-      sensitivity: 'base',
-    })
-  );
-  const visible = needle
-    ? sorted.filter((file) => sourceLabel(file, kind).toLowerCase().includes(needle))
-    : sorted;
-  const Icon = kind === 'note' ? FileText : null;
-
-  return (
-    <>
-      <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-        {heading}
-      </div>
-      {files.length > SOURCE_FILTER_MIN && (
-        <div className="px-1.5 pb-1">
-          <input
-            ref={filterRef}
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.preventDefault();
-            }}
-            placeholder={kind === 'note' ? 'Filter notes' : 'Filter PDFs'}
-            autoComplete="off"
-            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-300"
-          />
-        </div>
-      )}
-      <div className="max-h-64 overflow-y-auto">
-        {files.length === 0 ? (
-          <div className="px-2.5 py-2 text-xs text-zinc-400">{empty}</div>
-        ) : visible.length === 0 ? (
-          <div className="px-2.5 py-2 text-xs text-zinc-400">No matches</div>
-        ) : (
-          visible.map((file) => {
-            const active = attachments.some((item) =>
-              matchesComposerSource(item, file.id, kind)
-            );
-            const name = sourceLabel(file, kind);
-            return (
-              <button
-                key={file.id}
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={active}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onToggle(file)}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs text-zinc-700 hover:bg-zinc-100 text-left cursor-pointer"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  {file.icon ? (
-                    <span className="w-4 shrink-0 text-center text-sm leading-none">{file.icon}</span>
-                  ) : Icon ? (
-                    <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                  ) : (
-                    <PdfCardIcon className="h-3.5 w-3.5 shrink-0 text-rose-600" />
-                  )}
-                  <span className="truncate">{name}</span>
-                </span>
-                {active && <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
-              </button>
-            );
-          })
-        )}
-      </div>
-    </>
-  );
-}
-
-export function AttachmentRow({
-  attachments,
-  onRemove,
-  highlightedId,
-  highlightNonce,
-}: {
-  attachments: ChatAttachment[];
-  onRemove?: (id: string) => void;
-  highlightedId?: string | null;
-  highlightNonce?: number;
-}) {
-  if (attachments.length === 0) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {attachments.map((attachment) => {
-        const highlighted = highlightedId === attachment.id;
-        return (
-          <AttachmentChip
-            key={highlighted ? `${attachment.id}:${highlightNonce ?? 0}` : attachment.id}
-            attachment={attachment}
-            highlighted={highlighted}
-            onRemove={onRemove ? () => onRemove(attachment.id) : undefined}
-          />
-        );
-      })}
-    </div>
-  );
-}
-
-/**
- * A text node that ends with a newline gives its last line no line box, so the
- * caret after Shift+Enter sits on a line that is not painted. This break holds
- * that empty line open. It is not part of the value: the serializer, the caret
- * offset, and the caret placement all skip it.
- */
-const COMPOSER_FILLER_ATTR = 'data-composer-filler';
-
-function composerFiller(): HTMLElement {
-  const br = document.createElement('br');
-  br.setAttribute(COMPOSER_FILLER_ATTR, 'true');
-  return br;
-}
-
-function isComposerFiller(node: Node | null): boolean {
-  return (
-    node instanceof HTMLElement &&
-    node.nodeName === 'BR' &&
-    node.hasAttribute(COMPOSER_FILLER_ATTR)
-  );
-}
-
-/** Keep the filler break in step with a value that ends on a new line. */
-function syncComposerFiller(root: HTMLElement, value: string) {
-  const filler = Array.from(root.childNodes).find(isComposerFiller) ?? null;
-  if (value.endsWith('\n')) {
-    if (!filler) root.append(composerFiller());
-  } else if (filler) {
-    filler.remove();
-  }
-}
-
-function nodeSpan(node: Node): number {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent?.length ?? 0;
-  if (node instanceof HTMLElement && node.dataset.quoteId) return quoteToken(node.dataset.quoteId).length;
-  if (node.nodeName === 'BR') return isComposerFiller(node) ? 0 : 1;
-  let length = 0;
-  node.childNodes.forEach((child) => {
-    length += nodeSpan(child);
-  });
-  return length;
-}
-
-export function serializeComposer(root: HTMLElement): string {
-  let out = '';
-  const walk = (node: Node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      out += node.textContent ?? '';
-      return;
-    }
-    if (node instanceof HTMLElement && node.dataset.quoteId) {
-      out += quoteToken(node.dataset.quoteId);
-      return;
-    }
-    if (node.nodeName === 'BR') {
-      if (!isComposerFiller(node)) out += '\n';
-      return;
-    }
-    const block = node !== root && (node.nodeName === 'DIV' || node.nodeName === 'P');
-    if (block && out.length > 0 && !out.endsWith('\n')) out += '\n';
-    node.childNodes.forEach(walk);
-  };
-  root.childNodes.forEach(walk);
-  return out.replace(/\u00a0/g, ' ');
-}
-
-export function composerCaretOffset(root: HTMLElement): number {
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0) return serializeComposer(root).length;
-  const range = selection.getRangeAt(0);
-  if (!root.contains(range.endContainer)) return serializeComposer(root).length;
-  return offsetWithin(root, range.endContainer, range.endOffset);
-}
-
-function offsetWithin(root: Node, target: Node, targetOffset: number): number {
-  let seen = 0;
-  const walk = (node: Node): boolean => {
-    if (node === target) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        seen += targetOffset;
-        return true;
-      }
-      for (let index = 0; index < targetOffset && index < node.childNodes.length; index += 1) {
-        seen += nodeSpan(node.childNodes[index]);
-      }
-      return true;
-    }
-    if (node.nodeType === Node.TEXT_NODE || node.nodeName === 'BR' || (node instanceof HTMLElement && node.dataset.quoteId)) {
-      seen += nodeSpan(node);
-      return false;
-    }
-    for (const child of node.childNodes) {
-      if (walk(child)) return true;
-    }
-    return false;
-  };
-  walk(root);
-  return seen;
-}
-
-export function placeComposerCaret(root: HTMLElement, offset: number) {
-  const selection = window.getSelection();
-  if (!selection) return;
-  let left = Math.max(0, offset);
-  const walk = (node: Node): { node: Node; offset: number } | null => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const length = node.textContent?.length ?? 0;
-      if (left <= length) return { node, offset: left };
-      left -= length;
-      return null;
-    }
-    if (node instanceof HTMLElement && node.dataset.quoteId) {
-      const length = quoteToken(node.dataset.quoteId).length;
-      if (left <= 0) {
-        const parent = node.parentNode;
-        if (!parent) return null;
-        return { node: parent, offset: [...parent.childNodes].indexOf(node) };
-      }
-      if (left <= length) {
-        const parent = node.parentNode;
-        if (!parent) return null;
-        return { node: parent, offset: [...parent.childNodes].indexOf(node) + 1 };
-      }
-      left -= length;
-      return null;
-    }
-    if (node.nodeName === 'BR') {
-      const parent = node.parentNode;
-      if (!parent) return null;
-      const index = [...parent.childNodes].indexOf(node as ChildNode);
-      if (isComposerFiller(node)) return left <= 0 ? { node: parent, offset: index } : null;
-      if (left <= 0) return { node: parent, offset: index };
-      left -= 1;
-      if (left === 0) return { node: parent, offset: index + 1 };
-      return null;
-    }
-    for (const child of node.childNodes) {
-      const hit = walk(child);
-      if (hit) return hit;
-    }
-    return null;
-  };
-  const hit = walk(root) ?? { node: root, offset: root.childNodes.length };
-  const range = document.createRange();
-  range.setStart(hit.node, Math.min(hit.offset, hit.node.childNodes.length || (hit.node.textContent?.length ?? 0)));
-  range.collapse(true);
-  selection.removeAllRanges();
-  selection.addRange(range);
-}
-
-const FILE_ICON =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>';
-
-function chipElement(quote: ChatQuote | undefined, id: string): HTMLElement {
-  const span = document.createElement('span');
-  span.contentEditable = 'false';
-  span.dataset.quoteId = id;
-  span.className = CHIP_CLASS;
-  const label = quote ? quoteChipLabel(quote) : 'File';
-  span.title = quote ? mentionTitle(quote) : label;
-  const icon = document.createElement('span');
-  icon.className = 'inline-flex shrink-0';
-  icon.innerHTML = FILE_ICON;
-  const text = document.createElement('span');
-  text.className = 'truncate';
-  text.textContent = label;
-  span.append(icon, text);
-  return span;
-}
-
-function appendComposerText(root: HTMLElement, text: string) {
-  text.split('\n').forEach((line, index) => {
-    if (index > 0) root.append(document.createElement('br'));
-    if (line) root.append(document.createTextNode(line));
-  });
-}
-
-function renderComposerDom(root: HTMLElement, value: string, quotes: ChatQuote[]) {
-  const byId = new Map(quotes.map((quote) => [quote.id, quote]));
-  root.replaceChildren();
-  const parts = composerParts(value);
-  for (const part of parts) {
-    if (part.type === 'text') appendComposerText(root, part.text);
-    else root.append(chipElement(byId.get(part.id), part.id));
-  }
-  syncComposerFiller(root, value);
-}
-
-function chipBesideCaret(root: HTMLElement, direction: 'back' | 'forward'): string | null {
-  const selection = window.getSelection();
-  if (!selection || !selection.isCollapsed || !selection.anchorNode || !root.contains(selection.anchorNode)) {
-    return null;
-  }
-  const node = selection.anchorNode;
-  const offset = selection.anchorOffset;
-  const sibling = (current: Node | null) =>
-    current instanceof HTMLElement && current.dataset.quoteId ? current.dataset.quoteId : null;
-  if (direction === 'back') {
-    if (node.nodeType === Node.TEXT_NODE && offset === 0) return sibling(node.previousSibling);
-    if (node === root && offset > 0) return sibling(root.childNodes[offset - 1]);
-    return null;
-  }
-  if (node.nodeType === Node.TEXT_NODE && offset === (node.textContent?.length ?? 0)) {
-    return sibling(node.nextSibling);
-  }
-  if (node === root) return sibling(root.childNodes[offset]);
-  return null;
-}
-
-export function ComposerInput({
-  value,
-  quotes,
-  onChange,
-  onRemoveQuote,
-  onCaret,
-  onSubmit,
-  placeholder,
-  inputRef,
-  cursor,
-  autoFocus = false,
-  newlineOnEnter = false,
-  onCommandEnter,
-}: {
-  value: string;
-  quotes: ChatQuote[];
-  onChange: (value: string) => void;
-  onRemoveQuote?: (id: string) => void;
-  onCaret?: (offset: number) => void;
-  onSubmit?: () => void;
-  placeholder?: string;
-  inputRef: React.MutableRefObject<HTMLDivElement | null>;
-  cursor?: { nonce: number; offset: number } | null;
-  autoFocus?: boolean;
-  newlineOnEnter?: boolean;
-  onCommandEnter?: () => void;
-}) {
-  const appliedCursor = useRef(0);
-  const pendingCaret = useRef<number | null>(null);
-  const caretRef = useRef(0);
-  const didAutoFocus = useRef(false);
-  const quotesRef = useRef(quotes);
-  quotesRef.current = quotes;
-
-  const publishCaret = () => {
-    const el = inputRef.current;
-    if (!el) return;
-    onCaret?.(composerCaretOffset(el));
-  };
-
-  useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    const dom = serializeComposer(el);
-    const place = cursor && cursor.nonce !== appliedCursor.current ? cursor : null;
-    const pending = pendingCaret.current;
-    pendingCaret.current = null;
-    const focusOnMount = autoFocus && !didAutoFocus.current;
-    if (dom === value && !place && !focusOnMount) {
-      syncComposerFiller(el, value);
-      return;
-    }
-    const caret = place?.offset ?? pending ?? caretRef.current;
-    if (dom !== value) {
-      renderComposerDom(el, value, quotesRef.current);
-      placeComposerCaret(el, caret);
-      caretRef.current = caret;
-    } else {
-      syncComposerFiller(el, value);
-    }
-    if (place || focusOnMount) {
-      if (place) appliedCursor.current = place.nonce;
-      if (focusOnMount) didAutoFocus.current = true;
-      el.focus({ preventScroll: true });
-      placeComposerCaret(el, caret);
-      caretRef.current = caret;
-      onCaret?.(caret);
-    }
-  }, [value, quotes, cursor, autoFocus, inputRef, onCaret]);
-
-  return (
-    <div
-      ref={(node) => {
-        inputRef.current = node;
-      }}
-      role="textbox"
-      aria-multiline="true"
-      contentEditable
-      suppressContentEditableWarning
-      data-placeholder={placeholder}
-      data-empty={composerIsBlank(value) ? 'true' : undefined}
-      onInput={() => {
-        const el = inputRef.current;
-        if (!el) return;
-        const next = serializeComposer(el);
-        syncComposerFiller(el, next);
-        const offset = composerCaretOffset(el);
-        caretRef.current = offset;
-        onCaret?.(offset);
-        if (next !== value) onChange(next);
-      }}
-      onKeyUp={publishCaret}
-      onMouseUp={publishCaret}
-      onPaste={(event) => {
-        event.preventDefault();
-        const el = inputRef.current;
-        if (!el) return;
-        const text = event.clipboardData.getData('text/plain');
-        const caret = composerCaretOffset(el);
-        pendingCaret.current = caret + text.length;
-        caretRef.current = caret + text.length;
-        onChange(value.slice(0, caret) + text + value.slice(caret));
-        onCaret?.(caret + text.length);
-      }}
-      onKeyDown={(event) => {
-        const el = inputRef.current;
-        if (!el) return;
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === 'Backspace' || event.key === 'Delete') {
-          const id = chipBesideCaret(el, event.key === 'Backspace' ? 'back' : 'forward');
-          if (id) {
-            event.preventDefault();
-            const token = quoteToken(id);
-            const at = value.indexOf(token);
-            const nextCaret = at >= 0 && event.key === 'Backspace' ? at : composerCaretOffset(el);
-            pendingCaret.current = nextCaret;
-            caretRef.current = nextCaret;
-            onRemoveQuote?.(id);
-            onChange(removeQuoteToken(value, id));
-            onCaret?.(nextCaret);
-            return;
-          }
-        }
-        if (event.key !== 'Enter') return;
-        if ((event.metaKey || event.ctrlKey) && onCommandEnter) {
-          event.preventDefault();
-          onCommandEnter();
-          return;
-        }
-        if (newlineOnEnter || event.shiftKey) {
-          event.preventDefault();
-          const caret = composerCaretOffset(el);
-          pendingCaret.current = caret + 1;
-          caretRef.current = caret + 1;
-          onChange(value.slice(0, caret) + '\n' + value.slice(caret));
-          onCaret?.(caret + 1);
-          return;
-        }
-        event.preventDefault();
-        onSubmit?.();
-      }}
-      className="composer-input w-full max-h-44 min-h-9 overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 pt-3.5 pb-2 text-sm leading-5 text-zinc-900 focus:outline-none"
-    />
-  );
-}
-
-/**
- * One check row in the Document Search source panel. The whole row is the click
- * target, the same as the model rows in Settings → Models.
- */
-function SourceRow({
-  label,
-  detail,
-  checked,
-  disabled = false,
-  onToggle,
-}: {
-  label: string;
-  detail: string;
-  checked: boolean;
-  disabled?: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-disabled={disabled || undefined}
-      disabled={disabled}
-      onClick={onToggle}
-      className={`flex w-full items-center justify-between gap-3 rounded-lg px-1.5 py-1 text-left transition ${
-        disabled ? 'cursor-default opacity-60' : 'cursor-pointer hover:bg-white'
-      }`}
-    >
-      <span className="min-w-0">
-        <span className="block text-xs font-medium text-zinc-800">{label}</span>
-        <span className="block text-[10px] text-zinc-400">{detail}</span>
-      </span>
-      <span
-        aria-hidden
-        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-          checked ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-zinc-300 bg-white'
-        }`}
-      >
-        {checked && <Check className="h-3 w-3" strokeWidth={3} />}
-      </span>
-    </button>
-  );
-}
-
-/**
- * The sources Document Search may search. It belongs to the composer and only
- * shows in Document Search mode (§3.4.1). Internet Search needs a Brave or Tavily
- * key, so without one its row cannot be checked and the panel says where to add
- * one. Scientific Papers needs no key: OpenAlex answers without one, and a key
- * only raises its daily budget. The panel never resizes the composer: the caller
- * places it (§3.4.1).
- */
-export function DocumentSourcesPanel({
-  sources,
-  internetSearchAvailable,
-  onChange,
-  onOpenSearchSettings,
-  className = '',
-}: {
-  sources: DocumentSources;
-  internetSearchAvailable: boolean;
-  onChange: (sources: DocumentSources) => void;
-  onOpenSearchSettings: () => void;
-  /** Placement and spacing, set by the composer for its view. */
-  className?: string;
-}) {
-  return (
-    <div className={`rounded-xl border border-zinc-200 bg-zinc-50/70 px-2.5 py-2 ${className}`}>
-      <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-        Sources
-      </div>
-      <div className="mt-1 space-y-0.5">
-        <SourceRow
-          label="Internet Archive"
-          detail="Public-domain PDFs."
-          checked={sources.internetArchive}
-          onToggle={() => onChange({ ...sources, internetArchive: !sources.internetArchive })}
-        />
-        <SourceRow
-          label="Internet Search"
-          detail="PDFs across the web, by Brave or Tavily."
-          checked={sources.internetSearch && internetSearchAvailable}
-          disabled={!internetSearchAvailable}
-          onToggle={() => onChange({ ...sources, internetSearch: !sources.internetSearch })}
-        />
-        <SourceRow
-          label="Scientific Papers"
-          detail="Open-access papers, by OpenAlex."
-          checked={sources.scientificPapers}
-          onToggle={() => onChange({ ...sources, scientificPapers: !sources.scientificPapers })}
-        />
-      </div>
-      {!internetSearchAvailable && (
-        <p className="mt-1.5 px-1.5 text-[11px] leading-4 text-zinc-500">
-          Add a Brave or Tavily API key to use Internet Search.{' '}
-          <button
-            type="button"
-            onClick={onOpenSearchSettings}
-            className="font-medium text-indigo-700 underline-offset-2 hover:underline cursor-pointer"
-          >
-            Open Settings → Search
-          </button>
-        </p>
-      )}
-    </div>
-  );
-}
+export {
+  AttachmentRow,
+  InlineQuoteText,
+  matchesComposerSource,
+  QuoteList,
+} from './chat/composerQuotes';
+export {
+  ComposerInput,
+  composerCaretOffset,
+  placeComposerCaret,
+  serializeComposer,
+} from './chat/composerInput';
+export { DocumentSourcesPanel } from './chat/documentSources';
 
 export interface ChatComposerProps {
   fileId: string;
@@ -1150,10 +284,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 setShowModelDropdown(false);
                 setShowModeDropdown(false);
               }}
-              className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
+              className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition ${
                 addMenuOpen
-                  ? 'bg-zinc-200/80 text-zinc-900'
-                  : 'text-zinc-600 hover:bg-zinc-200/80 hover:text-zinc-900'
+                  ? 'bg-white/80 text-zinc-900'
+                  : 'text-zinc-600 hover:bg-white/70 hover:text-zinc-900'
               }`}
             >
               <Plus className="w-4 h-4" />
@@ -1164,7 +298,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 ref={addPanelRef}
                 role="menu"
                 aria-label="Add"
-                className={`absolute ${popoverPositionClass} left-0 w-52 rounded-2xl bg-white border border-zinc-200 shadow-xl p-1.5 z-30`}
+                className={`absolute ${popoverPositionClass} left-0 z-30 w-52 ${MENU_PANEL_CLASS}`}
               >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                   Add
@@ -1182,15 +316,15 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                     aria-expanded={addPanel === row.id}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => openAddPanel(row.id)}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs text-zinc-800 cursor-pointer ${
-                      addPanel === row.id ? 'bg-zinc-100' : 'hover:bg-zinc-100'
+                    className={`${MENU_ITEM_CLASS} justify-between ${
+                      addPanel === row.id ? 'bg-zinc-100' : ''
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       {row.Icon ? (
                         <row.Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                       ) : (
-                        <PdfCardIcon className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+                        <PdfPageIcon className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                       )}
                       <span>{row.label}</span>
                     </span>
@@ -1203,7 +337,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                     aria-label={addPanel === 'note' ? 'Notes' : 'PDFs'}
                     className={`absolute ${
                       submenuSide === 'left' ? 'right-full mr-1' : 'left-full ml-1'
-                    } ${popoverDirection === 'down' ? 'top-0' : 'bottom-0'} w-64 rounded-2xl bg-white border border-zinc-200 shadow-xl p-1.5 z-30`}
+                    } ${popoverDirection === 'down' ? 'top-0' : 'bottom-0'} z-30 w-64 ${MENU_PANEL_CLASS}`}
                   >
                     <SourceMenu
                       kind={addPanel === 'note' ? 'note' : 'file'}
@@ -1246,7 +380,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               <div
                 role="listbox"
                 aria-label="Chat mode"
-                className={`absolute ${popoverPositionClass} left-0 w-64 rounded-2xl bg-white border border-zinc-200 shadow-xl p-1.5 z-30`}
+                className={`absolute ${popoverPositionClass} left-0 z-30 w-64 ${MENU_PANEL_CLASS}`}
               >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                   Chat mode
@@ -1265,7 +399,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                         onChangeChatMode(option.id);
                         setShowModeDropdown(false);
                       }}
-                      className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl text-left hover:bg-zinc-100 cursor-pointer"
+                      className={`${MENU_ITEM_CLASS} justify-between`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <OptionIcon className={`h-3.5 w-3.5 shrink-0 ${option.textClass}`} strokeWidth={2} />
@@ -1294,10 +428,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               title={showDocumentSources ? 'Hide sources' : 'Show sources'}
               onMouseDown={(event) => event.preventDefault()}
               onClick={onToggleDocumentSources}
-              className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-zinc-200 px-2 text-[13px] font-medium leading-none transition cursor-pointer ${
+              className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-white/70 px-2 text-[13px] font-medium leading-none transition ${
                 showDocumentSources
-                  ? 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
-                  : 'bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
+                  ? 'bg-white/80 text-zinc-900 hover:bg-white'
+                  : 'text-zinc-600 hover:bg-white/70 hover:text-zinc-900'
               }`}
             >
               <ListChecks className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
@@ -1322,7 +456,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 closeAddMenu();
                 setShowModeDropdown(false);
               }}
-              className="inline-flex w-full min-w-0 items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-200/60 transition cursor-pointer"
+              className="inline-flex w-full min-w-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-zinc-700 transition hover:bg-white/70"
               title="Models"
             >
               <span className="truncate max-w-[140px]">{activeModelLabel || 'No models'}</span>
@@ -1333,7 +467,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               <div
                 role="listbox"
                 aria-label="Models"
-                className={`absolute ${popoverPositionClass} right-0 w-72 rounded-2xl bg-white border border-zinc-200 shadow-xl p-1.5 z-30`}
+                className={`absolute ${popoverPositionClass} right-0 z-30 w-72 ${MENU_PANEL_CLASS}`}
               >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                   Models
@@ -1354,7 +488,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                             role="option"
                             aria-selected
                             onClick={() => setShowModelDropdown(false)}
-                            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs bg-indigo-50/70 text-left cursor-pointer"
+                            className={`${MENU_ITEM_CLASS} justify-between bg-indigo-50/70`}
                           >
                             <span className="min-w-0 truncate font-medium text-zinc-800">
                               {activeModelLabel}
@@ -1383,7 +517,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                                 onChangeModel(model.id);
                                 setShowModelDropdown(false);
                               }}
-                              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs hover:bg-zinc-100 text-left cursor-pointer"
+                              className={`${MENU_ITEM_CLASS} justify-between`}
                             >
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
@@ -1424,7 +558,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                       setShowModelDropdown(false);
                       onChooseModels();
                     }}
-                    className="w-full rounded-xl px-2.5 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                    className={MENU_ITEM_CLASS}
                   >
                     Choose models…
                   </button>
@@ -1436,10 +570,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           <button
             type="submit"
             disabled={!canSend}
-            className={`w-8 h-8 rounded-full flex items-center justify-center transition shrink-0 ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
               canSend
-                ? 'bg-zinc-200/80 text-zinc-500 hover:bg-zinc-300 hover:text-zinc-800 cursor-pointer'
-                : 'bg-zinc-200/80 text-zinc-400 cursor-default'
+                ? 'cursor-pointer text-zinc-600 hover:bg-white/70 hover:text-zinc-900'
+                : 'cursor-default text-zinc-400'
             }`}
             title="Send"
           >
@@ -1455,3 +589,4 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     </div>
   );
 };
+

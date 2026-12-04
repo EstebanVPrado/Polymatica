@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import type { UserProject, WorkspaceFile } from '@shared/types';
 import { noteDisplayTitle } from '@shared/notePages';
+import { AnchoredEmojiPicker } from './EmojiPicker';
+import { isPdfName, PdfPageIcon } from './PdfPageIcon';
 import {
   FILES_FOLDER,
   compareChatsNewestFirst,
@@ -69,7 +71,9 @@ export const ProjectHome: React.FC<{
   const [nameDraft, setNameDraft] = useState(project.name);
   const [editingDescription, setEditingDescription] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState(project.description ?? '');
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const descriptionDone = useRef(false);
+  const emojiAnchorRef = useRef<HTMLButtonElement>(null);
 
   const commitName = () => {
     const next = nameDraft.trim();
@@ -96,18 +100,37 @@ export const ProjectHome: React.FC<{
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-transparent">
       <div className="mx-auto w-full max-w-2xl px-8 py-10">
-        <ProjectHomeHeader className="mb-8">
+        <header className="mb-8">
           <button
+            ref={emojiAnchorRef}
             type="button"
-            onClick={() => {
-              const next = window.prompt('Project emoji', project.emoji ?? '');
-              if (next !== null) onUpdateEmoji(next.trim());
-            }}
+            aria-label="Change emoji"
+            aria-expanded={emojiOpen}
+            onClick={() => setEmojiOpen((open) => !open)}
             className="liquid-glass-control mb-3 flex h-14 w-14 items-center justify-center rounded-2xl text-[32px] transition hover:bg-white/90"
             title="Change emoji"
           >
             {project.emoji || <Folder className="w-7 h-7 text-indigo-500" />}
           </button>
+          {emojiOpen && (
+            <AnchoredEmojiPicker
+              anchor={emojiAnchorRef.current}
+              current={project.emoji || undefined}
+              onClose={() => setEmojiOpen(false)}
+              onSelect={(emoji, keepOpen) => {
+                onUpdateEmoji(emoji);
+                if (!keepOpen) setEmojiOpen(false);
+              }}
+              onRemove={
+                project.emoji
+                  ? () => {
+                      onUpdateEmoji('');
+                      setEmojiOpen(false);
+                    }
+                  : undefined
+              }
+            />
+          )}
           {editingName ? (
             <input
               autoFocus
@@ -118,7 +141,7 @@ export const ProjectHome: React.FC<{
                 if (event.key === 'Enter') commitName();
                 if (event.key === 'Escape') setEditingName(false);
               }}
-              className="w-full text-3xl font-semibold text-zinc-900 border-b border-zinc-200 focus:outline-none focus:border-indigo-400 pb-1"
+              className="w-full border-b border-white/60 pb-1 text-3xl font-semibold text-zinc-900 focus:border-indigo-400 focus:outline-none"
             />
           ) : (
             <button
@@ -151,7 +174,7 @@ export const ProjectHome: React.FC<{
                 }
               }}
               placeholder="Add a short description…"
-              className="mt-2 w-full border-b border-zinc-200 bg-transparent pb-0.5 text-sm text-zinc-700 placeholder:text-zinc-400 focus:border-indigo-400 focus:outline-none"
+              className="mt-2 w-full border-b border-white/60 bg-transparent pb-0.5 text-sm text-zinc-700 placeholder:text-zinc-400 focus:border-indigo-400 focus:outline-none"
             />
           ) : (
             <button
@@ -164,7 +187,7 @@ export const ProjectHome: React.FC<{
               {project.description?.trim() || 'Add a short description…'}
             </button>
           )}
-        </ProjectHomeHeader>
+        </header>
 
         <Section
           title="Notes"
@@ -238,6 +261,8 @@ export const ProjectHome: React.FC<{
                 icon={
                   file.type === 'folder' ? (
                     <Folder className="w-4 h-4 text-indigo-500" />
+                  ) : isPdfName(file.name, file.extension) ? (
+                    <PdfPageIcon className="h-4 w-4 text-rose-600" />
                   ) : (
                     <FileText className="w-4 h-4 text-zinc-400" />
                   )
@@ -328,14 +353,4 @@ function GhostButton({
 
 function EmptyRow({ children }: { children: React.ReactNode }) {
   return <p className="px-3 py-3 text-sm italic text-zinc-400">{children}</p>;
-}
-
-function ProjectHomeHeader({
-  className,
-  children,
-}: {
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return <header className={className}>{children}</header>;
 }

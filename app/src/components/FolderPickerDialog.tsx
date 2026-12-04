@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus } from 'lucide-react';
 import { FILES_FOLDER, relativePathOf, type WorkspaceFile } from '@shared/types';
+import { PRIMARY_BUTTON_CLASS, QUIET_BUTTON_CLASS, SolidDialog } from './solidChrome';
 
 interface FolderNode {
   rel: string;
@@ -160,23 +160,13 @@ export const FolderPickerDialog: React.FC<{
     );
   };
 
-  return createPortal(
-    <div className="app-no-drag fixed inset-0 z-[95]">
-      <button
-        type="button"
-        aria-label="Close the folder picker"
-        className="absolute inset-0 cursor-default bg-black/45"
-        onClick={onCancel}
-      />
-      <div className="pointer-events-none relative flex h-full items-center justify-center p-6">
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="folder-picker-title"
-          tabIndex={-1}
-          autoFocus
-          className="pointer-events-auto w-full max-w-md rounded-xl bg-white p-5 shadow-[0_24px_80px_rgba(0,0,0,0.32),0_0_0_1px_rgba(0,0,0,0.08)] focus:outline-none"
-        >
+  return (
+    <SolidDialog
+      onClose={onCancel}
+      closeLabel="Close the folder picker"
+      labelledBy="folder-picker-title"
+      zClass="z-[95]"
+    >
           <h2 id="folder-picker-title" className="text-base font-semibold text-zinc-900">
             {title}
           </h2>
@@ -248,7 +238,7 @@ export const FolderPickerDialog: React.FC<{
                 type="button"
                 disabled={creatingBusy}
                 onClick={() => void createFolder()}
-                className="h-9 shrink-0 cursor-pointer rounded-md bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-default disabled:opacity-40"
+                className={`${PRIMARY_BUTTON_CLASS} h-9 shrink-0`}
               >
                 {creatingBusy ? 'Creating…' : 'Create'}
               </button>
@@ -256,7 +246,7 @@ export const FolderPickerDialog: React.FC<{
                 type="button"
                 disabled={creatingBusy}
                 onClick={() => setCreating(false)}
-                className="h-9 shrink-0 cursor-pointer rounded-md px-2 text-sm text-zinc-600 hover:bg-zinc-100 disabled:cursor-default disabled:opacity-40"
+                className={`${QUIET_BUTTON_CLASS} h-9 shrink-0`}
               >
                 Cancel
               </button>
@@ -273,7 +263,7 @@ export const FolderPickerDialog: React.FC<{
             <button
               type="button"
               onClick={onCancel}
-              className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100"
+              className={QUIET_BUTTON_CLASS}
             >
               Cancel
             </button>
@@ -281,15 +271,12 @@ export const FolderPickerDialog: React.FC<{
               type="button"
               disabled={creating}
               onClick={() => onChoose(selected)}
-              className="cursor-pointer rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-default disabled:opacity-40"
+              className={PRIMARY_BUTTON_CLASS}
             >
               {confirmLabel}
             </button>
           </div>
-        </div>
-      </div>
-    </div>,
-    document.body
+    </SolidDialog>
   );
 };
 

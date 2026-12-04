@@ -70,7 +70,7 @@ export const ProjectFilePreview: React.FC<{
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
-      <div className="liquid-glass-chrome flex items-center justify-between gap-3 px-6 py-3">
+      <div className="liquid-glass-chrome flex items-center justify-between gap-3 px-4 py-1.5">
         <div className="min-w-0">
           <div className="truncate text-sm font-medium text-zinc-900">{file.name}</div>
           <div className="truncate text-[11px] text-zinc-400" title={file.localPath}>
@@ -79,7 +79,7 @@ export const ProjectFilePreview: React.FC<{
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {onToggleFavorite ? (
-            <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />
+            <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} surface="glass" />
           ) : null}
           {onAddToChat ? <AddToChatButton onClick={onAddToChat} /> : null}
         </div>
@@ -94,7 +94,7 @@ export const ProjectFilePreview: React.FC<{
             src={preview.dataUrl}
             alt={file.name}
             onLoad={applyRestore}
-            className="max-w-full rounded-lg border border-zinc-200"
+            className="max-w-full rounded-lg border border-white/70"
           />
         )}
         {preview?.kind === 'text' && (

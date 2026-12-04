@@ -15,7 +15,7 @@ import {
 import { runAgentCompletion } from './chat'
 import { readPdfFile } from './pdfText'
 import { downloadPdfToTemp } from './documentDownload'
-import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentSources, WorkspaceFile, WorkstationState } from '../shared/types'
+import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentSources, NoteBlock, WorkspaceFile, WorkstationState } from '../shared/types'
 import {
   POLYMATICA_FOLDER,
   FILES_FOLDER,
@@ -23,6 +23,7 @@ import {
   WORKSPACE_SCHEMA,
   chatModeFrom,
   documentSourcesFrom,
+  isDraftFileId,
   parseWorkstationState,
 } from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
@@ -703,6 +704,7 @@ function registerIpc() {
         newNotePosition?: NewNotePosition
         chatMode?: ChatMode
         documentSources?: DocumentSources
+        suggestableNotes?: unknown
       }
     ) => {
       const newNotePosition: NewNotePosition =
@@ -743,11 +745,19 @@ function registerIpc() {
           const note = projectStore.createNoteDocument(title, markdown, project, newNotePosition)
           return { id: note.id, name: note.name.replace(/\.md$/i, '') }
         },
+        suggestableNotes: payload.suggestableNotes,
+        suggestNote: ({ id, blocks }: { id: string; blocks: NoteBlock[] }) => {
+          if (!isDraftFileId(id)) projectStore.writeNoteBlocks(id, blocks)
+        },
         push: ({ chatId, chunk, done, error, status }) => {
           mainWindow?.webContents.send(IPC.chatStream, { chatId, chunk, done, error, status })
         },
       })
-      return { files: projectStore.listFiles(), noteId: completion.noteId }
+      return {
+        files: projectStore.listFiles(),
+        noteId: completion.noteId,
+        suggestedNotes: completion.suggestedNotes,
+      }
     }
   )
 }

@@ -1,7 +1,14 @@
 import fs from 'node:fs'
-import { jsonSchema, streamText, tool, type CoreMessage, type FilePart, type TextPart } from 'ai'
+import { jsonSchema, streamText, tool, type CoreMessage, type FilePart, type TextPart, type ToolSet } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
-import { promptTextForModel, type ChatMessage, type ChatQuote, type ChatMode, type DocumentSources } from '../shared/types'
+import {
+  promptTextForModel,
+  type ChatMessage,
+  type ChatMode,
+  type ChatQuote,
+  type DocumentSources,
+  type NoteBlock,
+} from '../shared/types'
 import {
   assistantTextForCreatedNote,
   blocksIncludeTable,
@@ -14,6 +21,14 @@ import {
 import { pdfPromptCharBudget, STATIC_MODELS } from '../shared/models'
 import { usageBillingFields } from '../shared/conversationCost'
 import { foundDocumentsReply, mergeFoundDocuments, type FoundDocument } from '../shared/documents'
+import {
+  applySuggestionEdits,
+  resolveSuggestableNote,
+  suggestableNotesFromPayload,
+  suggestionNotesPrompt,
+  userAllowsNoteSuggestions,
+  type SuggestableNote,
+} from '../shared/suggestionEdits'
 import { anthropicModel } from './anthropic'
 import { documentContextForChat, type WorkspacePdf } from './chatSources'
 import { searchOnlineDocuments, cleanQuery, type DocumentSearchOutcome } from './documentSearch'
@@ -26,6 +41,20 @@ When the user asks you to create, make, write, or save a note, page, or table, c
 Write the note in markdown. For a table, use a GitHub-flavored markdown table: a header row, a separator row, then one row per item. Do not wrap the table in a code fence. Keep Unicode text, including Sanskrit, as it appears in the source.
 
 Document text below, and any passage already in the user message, is the source. Copy wording that is already there. If the user asks for a language the document does not contain, translate from the source into that language. Include every item they named, such as each verse in a numbered range. If the document has no selectable text for what they asked, say that in the message and do not invent the missing source text. Do not call create_note for an ordinary question that does not ask for a note. This tool creates a new note. It does not edit an existing one.`
+
+const SUGGEST_NOTE_INSTRUCTIONS = `You can suggest edits to a note the user attached or has open, with the suggest_note_edits tool.
+
+Call it only when the user asks you to edit, revise, rewrite, improve, fix, or suggest changes, or when the user explicitly allows you to change that note. Do not call it for an ordinary question. Do not call create_note to replace a note that already exists.
+
+Each edit's find is an exact passage copied from the note text in the prompt, long enough to appear once. replace is the suggested wording. Use an empty replace to suggest removing the passage. A blank line in find or replace is a paragraph break. The note shows removed words in red and new words in green. The user accepts or rejects each suggestion in the editor. Nothing is changed until then.
+
+Put a short confirmation in message, such as "Suggestions are in the note. Accept or reject them there." Do not paste the rewritten note into the chat.`
+
+type SuggestEditsArgs = {
+  note: string
+  message: string
+  edits: { find: string; replace: string }[]
+}
 
 type CreateNoteArgs = {
   title: string
@@ -63,7 +92,12 @@ export type StreamPush = (payload: {
 
 export type CreatedNote = { id: string; name: string }
 
-export type AgentCompletionResult = { noteId?: string }
+export type SuggestedNoteResult = { id: string; title: string; blocks: NoteBlock[] }
+
+export type AgentCompletionResult = {
+  noteId?: string
+  suggestedNotes?: SuggestedNoteResult[]
+}
 
 export function saveChat(abs: string, body: Record<string, unknown>) {
   fs.writeFileSync(abs, JSON.stringify(body, null, 2) + '\n')
@@ -120,6 +154,9 @@ export async function runAgentCompletion(opts: {
   /** Bytes of a workspace PDF. A PDF card sends this file to Claude. */
   readPdfBytes?: (fileId: string) => Promise<Buffer>
   createNote?: (input: { title: string; markdown: string; project?: string }) => CreatedNote
+  /** Notes attached to the chat, or open on the canvas. Edits land as suggestions. */
+  suggestableNotes?: unknown
+  suggestNote?: (input: { id: string; blocks: NoteBlock[] }) => void
   push: StreamPush
 }): Promise<AgentCompletionResult> {
   const env = readEnvFile(opts.envPath)
@@ -195,11 +232,17 @@ export async function runAgentCompletion(opts: {
       ? '\n\nA PDF card on a user message is the complete PDF file, attached to that message. Read that file. It is not an excerpt, and it was not cut off.'
       : ''
   const promptSearch = opts.chatMode === 'document-search' ? await searchForPrompt(opts, env) : null
+  const suggestable = suggestableNotesFromPayload(opts.suggestableNotes)
+  const noteBodies = new Map<string, NoteBlock[]>(
+    suggestable.map((note) => [note.id, note.blocks])
+  )
   const instructions = promptSearch
     ? `${CREATE_NOTE_INSTRUCTIONS}\n\n${DOCUMENT_SEARCH_INSTRUCTIONS}`
     : `${CREATE_NOTE_INSTRUCTIONS}\n\n${FIND_DOCUMENTS_INSTRUCTIONS}`
+  const suggestInstructions = suggestable.length ? `\n\n${SUGGEST_NOTE_INSTRUCTIONS}` : ''
   const foundSection = promptSearch ? searchResultsSection(promptSearch) : ''
-  const system = `${base}\n\n${instructions}${pdfNote}${source}${foundSection}`
+  const noteSection = suggestionNotesPrompt(suggestable)
+  const system = `${base}\n\n${instructions}${suggestInstructions}${pdfNote}${source}${foundSection}${noteSection}`
 
   const createdNote: { current: CreatedNote | null } = { current: null }
   /** One entry per search, merged once the reply is done. */
@@ -207,9 +250,12 @@ export async function runAgentCompletion(opts: {
   if (promptSearch) foundBatches.push(promptSearch.documents)
   let searchesRunning = 0
   let toolMessage = ''
+  let suggestMessage = ''
+  const suggestedNotes: SuggestedNoteResult[] = []
   const createNote = tool({
-    description:
-      'Create a new markdown note in the workspace and show it as a card in the chat. Use this when the user asks for a note, page, or table to be created or saved. Do not use it to edit a note that already exists.',
+    description: suggestable.length
+      ? 'Create a new markdown note in the workspace and show it as a card in the chat. Use this when the user asks for a note, page, or table to be created or saved. Do not use it to edit a note that already exists. Use suggest_note_edits for that.'
+      : 'Create a new markdown note in the workspace and show it as a card in the chat. Use this when the user asks for a note, page, or table to be created or saved. Do not use it to edit a note that already exists.',
     parameters: jsonSchema<CreateNoteArgs>({
       type: 'object',
       additionalProperties: false,
@@ -254,6 +300,82 @@ export async function runAgentCompletion(opts: {
         return { created: true, title: note.name }
       } catch (error) {
         return { created: false, error: errorMessage(error) }
+      }
+    },
+  })
+
+  const suggestNoteEdits = tool({
+    description:
+      'Suggest edits in a note the user attached or has open. Removed words stay struck through in red and new words are green, until the user accepts or rejects them. Use this only when the user asked for edits or allowed them. Do not use it to create a new note.',
+    parameters: jsonSchema<SuggestEditsArgs>({
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        note: {
+          type: 'string',
+          description: 'The note id from the prompt, or its title when only one note is open or attached.',
+        },
+        message: {
+          type: 'string',
+          description:
+            'Short confirmation. Say that the suggestions are in the note for the user to accept or reject. Do not include the rewritten passage.',
+        },
+        edits: {
+          type: 'array',
+          description: 'Passages to suggest, in order. Each find must appear once in the note text.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              find: {
+                type: 'string',
+                description: 'Exact passage copied from the note text, long enough to appear once.',
+              },
+              replace: {
+                type: 'string',
+                description: 'Suggested wording. Empty to suggest removing the passage.',
+              },
+            },
+            required: ['find', 'replace'],
+          },
+        },
+      },
+      required: ['note', 'message', 'edits'],
+    }),
+    execute: async (args) => {
+      if (!userAllowsNoteSuggestions(opts.userText)) {
+        return {
+          suggested: false,
+          error: 'The user has not asked for edits. Ask before suggesting changes to a note.',
+        }
+      }
+      const requested = typeof args?.note === 'string' ? args.note : ''
+      const resolved = resolveSuggestableNote(suggestable, requested)
+      if ('error' in resolved) return { suggested: false, error: resolved.error }
+      const note = resolved as SuggestableNote
+      const message = typeof args?.message === 'string' ? args.message.trim() : ''
+      const edits = Array.isArray(args?.edits) ? args.edits : []
+      const blocks = noteBodies.get(note.id) ?? note.blocks
+      opts.push({
+        chatId: opts.chatId,
+        chunk: '',
+        status: `Suggesting edits in “${note.title}”…`,
+      })
+      try {
+        const applied = applySuggestionEdits(blocks, edits)
+        if (!applied.ok) return { suggested: false, error: applied.error }
+        opts.suggestNote?.({ id: note.id, blocks: applied.blocks })
+        noteBodies.set(note.id, applied.blocks)
+        const existing = suggestedNotes.findIndex((item) => item.id === note.id)
+        const saved = { id: note.id, title: note.title, blocks: applied.blocks }
+        if (existing >= 0) suggestedNotes[existing] = saved
+        else suggestedNotes.push(saved)
+        suggestMessage = message
+        return { suggested: true, title: note.title, edits: applied.applied }
+      } catch (error) {
+        return { suggested: false, error: errorMessage(error) }
+      } finally {
+        opts.push({ chatId: opts.chatId, chunk: '', status: '' })
       }
     },
   })
@@ -330,12 +452,13 @@ export async function runAgentCompletion(opts: {
     })
   }
 
+  const tools: ToolSet = { create_note: createNote }
+  if (!promptSearch) tools.find_documents = findDocuments
+  if (suggestable.length > 0) tools.suggest_note_edits = suggestNoteEdits
   const result = streamText({
     model,
     system,
-    tools: promptSearch
-      ? { create_note: createNote }
-      : { create_note: createNote, find_documents: findDocuments },
+    tools,
     maxSteps: 4,
     messages: modelMessages,
   })
@@ -353,7 +476,14 @@ export async function runAgentCompletion(opts: {
     failed = errorMessage(error)
   }
 
-  if (!createdNote.current && opts.createNote && userAskedForNote(opts.userText)) {
+  const askedForEdits = suggestable.length > 0 && userAllowsNoteSuggestions(opts.userText)
+  if (
+    !createdNote.current &&
+    suggestedNotes.length === 0 &&
+    !askedForEdits &&
+    opts.createNote &&
+    userAskedForNote(opts.userText)
+  ) {
     const blocks = noteBlocksFromMarkdown(full)
     const wantedTable = userAskedForTable(opts.userText)
     const usable = wantedTable ? blocksIncludeTable(blocks) : blocks.length > 0 && full.trim().length > 40
@@ -376,12 +506,18 @@ export async function runAgentCompletion(opts: {
     (all, batch) => mergeFoundDocuments(all, batch),
     []
   )
+  const suggested = suggestedNotes[suggestedNotes.length - 1]
   const content = created
     ? assistantTextForCreatedNote(full, toolMessage)
-    : full.trim() ||
-      (found.length > 0 ? foundDocumentsReply(found) : '') ||
-      failed ||
-      'The model returned an empty reply.'
+    : suggested
+      ? assistantTextForCreatedNote(
+          full,
+          suggestMessage || `Suggestions are in ${suggested.title}. Accept or reject them in the note.`
+        )
+      : full.trim() ||
+        (found.length > 0 ? foundDocumentsReply(found) : '') ||
+        failed ||
+        'The model returned an empty reply.'
 
   let billing: Pick<ChatMessage, 'usage' | 'tokens' | 'cost'> | null = null
   try {
@@ -416,9 +552,12 @@ export async function runAgentCompletion(opts: {
     chatId: opts.chatId,
     chunk: '',
     done: true,
-    error: created ? undefined : failed ?? undefined,
+    error: created || suggestedNotes.length > 0 ? undefined : failed ?? undefined,
   })
-  return { noteId: created?.id }
+  return {
+    noteId: created?.id,
+    suggestedNotes: suggestedNotes.length > 0 ? suggestedNotes : undefined,
+  }
 }
 
 /** The user's words, plus the PDF files named by cards on that message. */

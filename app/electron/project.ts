@@ -1392,6 +1392,18 @@ export class ProjectStore {
     return this.fileEntry(rel, abs, Date.now())
   }
 
+  /** Write suggestion marks into a note the chat is allowed to edit. */
+  writeNoteBlocks(fileId: string, blocks: NoteBlock[]) {
+    if (!this.projectRoot) throw new Error('No project open')
+    const abs = this.resolve(fileId)
+    const rel = relativeFromProject(this.projectRoot, abs)
+    const entry = this.fileEntry(rel, abs, Date.now())
+    if (entry.type !== 'note') throw new Error('That file is not a note.')
+    const next: WorkspaceFile = { ...entry, blocks, updatedAt: 'Just now' }
+    this.expectOwnWrite(abs)
+    fs.writeFileSync(abs, serializeBlocksToMarkdown(next))
+  }
+
   deleteFile(fileId: string) {
     const abs = this.resolve(fileId)
     const rel = relativeFromProject(this.projectRoot!, abs)

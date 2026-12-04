@@ -73,6 +73,7 @@ import {
 } from '@shared/models';
 import type { FoundDocument } from '@shared/documents';
 import { noteBlocksMatch, noteChatDocument, noteHasUserContent, serializeBlocksToMarkdown } from '@shared/markdown';
+import { suggestableNotesForChat } from '@shared/suggestionEdits';
 import {
   companionFolderForParent,
   isGeneratedNoteTitle,
@@ -3672,6 +3673,22 @@ export function App() {
       .filter(Boolean)
       .join('\n\n');
     const attachmentSummary = attachments.map((a) => `${a.kind}: ${a.name}`).join(', ');
+    const layoutNow = layoutRef.current;
+    const focusedPane =
+      layoutNow.focused === 'split' && layoutNow.split ? layoutNow.split : layoutNow.main;
+    let history = chatFile?.messages ?? [];
+    if (rewindBeforeMessageId) {
+      const index = history.findIndex((message) => message.id === rewindBeforeMessageId);
+      if (index >= 0) history = history.slice(0, index);
+    }
+    const suggestableNotes = suggestableNotesForChat({
+      files: liveFiles,
+      messages: history,
+      contextNoteIds,
+      attachments,
+      quotes,
+      activeFileId: focusedPane.activeTabId,
+    });
     const result = (await window.polymatica.chatSend({
       chatId: chatFileId,
       userText,
@@ -3684,8 +3701,35 @@ export function App() {
       rewindBeforeMessageId,
       chatMode: sendChatMode,
       documentSources: sendSources,
-    })) as { files?: WorkspaceFile[]; noteId?: string };
+      suggestableNotes,
+    })) as {
+      files?: WorkspaceFile[];
+      noteId?: string;
+      suggestedNotes?: { id: string; blocks: NoteBlock[] }[];
+    };
     if (result.files) adoptDiskFilesRef.current(result.files);
+    const suggested = result.suggestedNotes ?? [];
+    for (const note of suggested) {
+      commitFiles((prev) =>
+        prev.map((file) =>
+          file.id === note.id ? { ...file, blocks: note.blocks, updatedAt: 'Just now' } : file
+        )
+      );
+    }
+    let suggestedOpenId: string | null = null;
+    for (const note of suggested) {
+      let id = note.id;
+      if (isDraftFileId(id)) {
+        const current = filesRef.current.find((file) => file.id === id);
+        if (current) await persistNote(id, current);
+        id = draftRealId.current.get(note.id) ?? id;
+      }
+      suggestedOpenId = id;
+    }
+    if (suggestedOpenId) {
+      const openId = suggestedOpenId;
+      setLayout((prev) => openFileInLayout(prev, openId));
+    }
     if (result.noteId) {
       setLayout((prev) => openNoteBesideLayout(prev, chatFileId, result.noteId!));
     }

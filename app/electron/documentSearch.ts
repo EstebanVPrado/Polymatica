@@ -13,6 +13,13 @@ const DEFAULT_LIMIT = 8
 /** Longest query sent to a provider. */
 const MAX_QUERY_CHARS = 160
 
+/** A short, catalog-style query for an index that matches words strictly. */
+const SHORT_QUERY_CHARS = 64
+const SHORT_QUERY_TERMS = 6
+
+/** Most per-concept queries one search may fan out into. */
+const MAX_SEARCH_QUERIES = 3
+
 export type DocumentSearchOutcome = {
   documents: FoundDocument[]
   /** Repositories that answered, e.g. ["brave", "internetarchive"]. */
@@ -50,6 +57,7 @@ export async function searchOnlineDocuments(input: {
   if (!query) {
     return { documents: [], providers: [], note: 'The search query was empty.' }
   }
+  const queries = searchQueries(input.query)
   const limit = Math.max(1, Math.min(input.limit ?? DEFAULT_LIMIT, MAX_FOUND_DOCUMENTS))
   const fetchJson = jsonFetcher(input.fetchImpl ?? fetch)
 
@@ -67,14 +75,14 @@ export async function searchOnlineDocuments(input: {
   if (input.sources?.internetArchive !== false) {
     jobs.push({
       provider: 'internetarchive',
-      run: () => archiveSearch({ query, limit, fetchJson }),
+      run: () => archiveSearch({ queries, limit, fetchJson }),
     })
   }
   if (input.sources?.scientificPapers !== false) {
     jobs.push({
       provider: 'openalex',
       run: () =>
-        openAlexSearch({ query, limit, apiKey: openAlexKey, fetchJson }).catch((error) => {
+        openAlexSearch({ queries, limit, apiKey: openAlexKey, fetchJson }).catch((error) => {
           throw new Error(openAlexFailure(error))
         }),
     })
@@ -165,17 +173,70 @@ export function cleanQuery(raw: string): string {
   const words = withoutPdf
     .split(' ')
     .map((word) => word.replace(/[^\p{L}\p{N}'-]+/gu, ''))
+    .map((word) => word.replace(/['’]s$/i, '').replace(/['’]+$/g, ''))
     .filter(Boolean)
     .filter((word) => !FILLER_WORDS.has(word.toLowerCase()))
-  const kept = words.join(' ').trim() || withoutPdf.trim() || flattened
-  if (/^pdfs?$/i.test(kept)) return ''
+  const seen = new Set<string>()
+  const kept = words
+    .filter((word) => {
+      const key = word.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .join(' ')
+    .trim()
+  if (!kept || /^pdfs?$/i.test(kept)) return ''
   return kept.slice(0, MAX_QUERY_CHARS).trim()
+}
+
+/**
+ * Splits a comparison prompt into its subjects, so each concept is searched on
+ * its own. A long natural-language question sent whole makes an index that
+ * matches every word return nothing; sent as "holography chris fields" and
+ * "interfaces donald hoffman", it returns the work on each side.
+ */
+export function searchQueries(raw: string): string[] {
+  const queries: string[] = []
+  const seen = new Set<string>()
+  const add = (value: string) => {
+    const short = shortQuery(value)
+    if (!short) return
+    const key = short.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    queries.push(short)
+  }
+  const pattern = COMPARATIVE_QUERY.test(raw) ? COMPARATIVE_SPLIT : PLAIN_SPLIT
+  for (const fragment of raw.split(pattern)) add(fragment)
+  if (queries.length === 0) add(cleanQuery(raw))
+  return queries.slice(0, MAX_SEARCH_QUERIES)
+}
+
+const COMPARATIVE_QUERY =
+  /\b(?:relate|relates|related|relating|relationship|relationships|relation|relations|compare|compares|compared|comparing|comparison|contrasts?|contrasted|contrasting|difference|differences|similarity|similarities|distinguish|distinguishes|distinguished|distinguishing|versus|vs|between)\b/i
+const COMPARATIVE_SPLIT =
+  /\b(?:and|but|while|whereas|versus|vs|between|compar(?:ison|ing|ed|es|e)|contrast(?:ing|ed|s)?)\b|[.;:!?]+/gi
+const PLAIN_SPLIT = /[.;:!?]+/
+
+/** The first few content words, which every index can match without a miss. */
+function shortQuery(value: string): string {
+  const query = cleanQuery(value)
+  if (!query) return ''
+  let text = query.split(' ').filter(Boolean).slice(0, SHORT_QUERY_TERMS).join(' ')
+  if (text.length > SHORT_QUERY_CHARS) {
+    text = text.slice(0, SHORT_QUERY_CHARS)
+    const cut = text.lastIndexOf(' ')
+    if (cut > 0) text = text.slice(0, cut)
+  }
+  return text.trim()
 }
 
 /**
  * Words a request carries that an index does not need. "Find online documents
  * of the main advaita books" searches as "advaita", which is what a catalog
- * needs to return the actual works.
+ * needs to return the actual works. Question words and the request's own
+ * scaffolding are here too: a spoken prompt is not a catalog subject.
  */
 const FILLER_WORDS = new Set([
   'a', 'an', 'and', 'about', 'all', 'ancient', 'any', 'best', 'book', 'books', 'by', 'can',
@@ -184,6 +245,28 @@ const FILLER_WORDS = new Set([
   'from', 'get', 'great', 'important', 'in', 'is', 'key', 'link', 'links', 'list', 'main',
   'major', 'me', 'of', 'on', 'online', 'or', 'pdfs', 'please', 'popular', 'read', 'search',
   'show', 'some', 'text', 'texts', 'the', 'to', 'top', 'version', 'with',
+  // Question words and auxiliaries left over from a spoken prompt.
+  'am', 'are', 'be', 'been', 'being', 'did', 'do', 'does', 'had', 'has', 'have', 'how',
+  'may', 'might', 'must', 'shall', 'should', 'was', 'were', 'what', 'when', 'where', 'which',
+  'who', 'whom', 'whose', 'why', 'will', 'would',
+  // The comparison and discourse words a request wraps around its subject.
+  'according', 'also', 'between', 'both', 'but', 'compare', 'compared', 'compares',
+  'comparing', 'comparison', 'connection', 'connections', 'contrast', 'contrasted',
+  'contrasting', 'contrasts', 'each', 'explain', 'explains', 'however', 'idea', 'ideas',
+  'if', 'into', 'its', 'less', 'meaning', 'more', 'most', 'not', 'over', 'own', 'relate',
+  'related', 'relates', 'relating', 'relationship', 'relationships', 'relation', 'relations',
+  'respective', 'respectively', 'same', 'so', 'such', 'than', 'that', 'their', 'them', 'then',
+  'there', 'these', 'they', 'this', 'those', 'though', 'through', 'thus', 'too', 'under',
+  'very', 'versus', 'vs', 'while', 'yet', 'your',
+  'difference', 'differences', 'similarity', 'similarities', 'distinguish', 'distinguishes',
+  'distinguished', 'distinguishing',
+  // Counts and vague quantifiers that describe the request, not its subject.
+  'different', 'eight', 'either', 'few', 'five', 'four', 'many', 'much', 'multiple',
+  'neither', 'nine', 'seven', 'several', 'six', 'ten', 'three', 'two', 'various',
+  // The meta-request words: they name the task, not its subject.
+  'article', 'articles', 'cite', 'cited', 'cites', 'citation', 'citations', 'collect',
+  'gather', 'paper', 'papers', 'passage', 'passages', 'reference', 'references', 'research',
+  'source', 'sources', 'studies', 'study', 'support', 'supported', 'supports', 'using',
 ])
 
 function jsonFetcher(impl: typeof fetch): FetchJson {
@@ -316,9 +399,30 @@ const OPENALEX_FIELDS = [
  * picks the copy most likely to serve the file.
  */
 async function openAlexSearch(input: {
-  query: string
+  queries: string[]
   limit: number
   /** Optional. Raises the shared keyless daily budget. */
+  apiKey: string
+  fetchJson: FetchJson
+}): Promise<FoundDocument[]> {
+  const settled = await Promise.allSettled(
+    input.queries.map((query) =>
+      openAlexQuery({ query, limit: input.limit, apiKey: input.apiKey, fetchJson: input.fetchJson })
+    )
+  )
+  const batches: FoundDocument[][] = []
+  let failure: unknown = null
+  for (const result of settled) {
+    if (result.status === 'fulfilled') batches.push(result.value)
+    else failure = result.reason
+  }
+  if (batches.length === 0) throw failure ?? new Error('request failed')
+  return mixProviderResults(batches, input.limit)
+}
+
+async function openAlexQuery(input: {
+  query: string
+  limit: number
   apiKey: string
   fetchJson: FetchJson
 }): Promise<FoundDocument[]> {
@@ -330,13 +434,21 @@ async function openAlexSearch(input: {
   if (input.apiKey) url.searchParams.set('api_key', input.apiKey)
   const data = (await input.fetchJson(url.toString())) as { results?: OpenAlexWork[] } | null
 
+  const terms = searchTerms(input.query)
+  const required = Math.min(3, terms.length)
   const documents: FoundDocument[] = []
   for (const work of data?.results ?? []) {
     const pdfUrl = openAlexPdfUrl(work)
     if (!pdfUrl) continue
     const author = openAlexAuthor(work)
+    const abstract = abstractText(work.abstract_inverted_index)
+    // OpenAlex's `search` matches any word, so "holography chris fields" also
+    // returns field-theory papers. A concept result must carry all of its own
+    // words somewhere in the title, abstract, or author line to be a card.
+    const relevance = `${work.title ?? ''} ${abstract} ${author ?? ''}`
+    if (terms.length > 0 && termScore(relevance, terms) < required) continue
     const year = typeof work.publication_year === 'number' ? String(work.publication_year) : ''
-    const description = abstractSnippet(work.abstract_inverted_index)
+    const description = snippet(abstract)
     documents.push({
       id: documentIdFor(pdfUrl),
       title:
@@ -384,8 +496,8 @@ function openAlexAuthor(work: OpenAlexWork): string | undefined {
 }
 
 /** OpenAlex sends an abstract as word → positions. Sorting the words rebuilds it. */
-function abstractSnippet(index: Record<string, number[]> | null | undefined): string | undefined {
-  if (!index || typeof index !== 'object') return undefined
+function abstractText(index: Record<string, number[]> | null | undefined): string {
+  if (!index || typeof index !== 'object') return ''
   const words: { position: number; word: string }[] = []
   for (const [word, positions] of Object.entries(index)) {
     if (!Array.isArray(positions)) continue
@@ -395,9 +507,9 @@ function abstractSnippet(index: Record<string, number[]> | null | undefined): st
       }
     }
   }
-  if (words.length === 0) return undefined
+  if (words.length === 0) return ''
   words.sort((a, b) => a.position - b.position)
-  return snippet(words.map((entry) => entry.word).join(' '))
+  return words.map((entry) => entry.word).join(' ')
 }
 
 /** A 429 is the daily budget, not a broken query; say what to do about it. */
@@ -426,67 +538,88 @@ type ArchiveMetadata = {
  * Internet Archive, no key. The advanced search lists public items that hold a
  * PDF; the metadata lists the file itself, so the card links to the download.
  * Items that are only readable in the lending library are dropped.
+ *
+ * The archive matches a query across an item's OCR text, so an unrelated book
+ * can match one common word. Each concept is searched separately with all of
+ * its words required, and an item survives only when its own title carries the
+ * search words; without that floor a query for Chris Fields' holography work
+ * surfaced a dating manual by matching the word "how".
  */
 async function archiveSearch(input: {
-  query: string
+  queries: string[]
   limit: number
   fetchJson: FetchJson
 }): Promise<FoundDocument[]> {
   const rows = Math.min(60, input.limit * 6)
-  const terms = searchTerms(input.query)
-  if (terms.length === 0) return []
-  const queries = terms.length > 1 ? [terms.join(' '), terms.join(' OR ')] : [terms.join(' ')]
-  for (const query of queries) {
-    const docs = await archiveQuery(query, rows, input.fetchJson)
+  const documents: FoundDocument[] = []
+  const seen = new Set<string>()
+  for (const query of input.queries) {
+    const terms = searchTerms(query)
+    if (terms.length === 0) continue
+    const docs = await archiveQuery(terms, rows, input.fetchJson)
     if (docs.length === 0) continue
     const items = await Promise.allSettled(
       rankArchiveDocs(docs, terms)
         .slice(0, input.limit * 2)
         .map((doc) => archiveItem(doc, input.fetchJson))
     )
-    const documents: FoundDocument[] = []
     for (const item of items) {
       if (item.status !== 'fulfilled' || !item.value) continue
+      if (seen.has(item.value.url)) continue
+      seen.add(item.value.url)
       documents.push(item.value)
-      if (documents.length >= input.limit) break
+      if (documents.length >= input.limit) return documents
     }
-    if (documents.length > 0) return documents
   }
-  return []
+  return documents
 }
 
 /**
- * The catalog answers by download count, which puts large multi-subject series
- * first. An item whose own title carries the search words is the better card,
- * so those come first; the download order stays within a score. The creator is
- * left out, because a publisher named "Advaita Ashrama" would score for every
- * book it printed.
+ * The catalog answers a full-text query by relevance, which still lets an OCR
+ * hit in an unrelated book through. An item whose own title carries the search
+ * words is the better card, so those come first and the rest are dropped. The
+ * creator is left out, because a publisher named "Advaita Ashrama" would score
+ * for every book it printed.
  */
 function rankArchiveDocs(docs: ArchiveDoc[], terms: string[]): ArchiveDoc[] {
-  const score = (doc: ArchiveDoc) => {
-    const title = (doc.title ?? '').toLowerCase().replace(/_+/g, ' ')
-    return terms.reduce((total, term) => (title.includes(term.toLowerCase()) ? total + 1 : total), 0)
-  }
+  const required = Math.min(2, terms.length)
   return docs
-    .map((doc, index) => ({ doc, index, score: score(doc) }))
+    .map((doc, index) => ({ doc, index, score: termScore(doc.title, terms) }))
+    .filter((entry) => entry.score >= required)
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map((entry) => entry.doc)
 }
 
+/** Counts query words in a text. A five-letter prefix also finds inflections. */
+function termScore(value: string | undefined, terms: string[]): number {
+  const text = (value ?? '').toLowerCase().replace(/_+/g, ' ')
+  let score = 0
+  for (const term of terms) {
+    const word = term.toLowerCase()
+    if (!word) continue
+    if (text.includes(word) || (word.length >= 5 && text.includes(word.slice(0, 5)))) {
+      score += 1
+    }
+  }
+  return score
+}
+
 async function archiveQuery(
-  query: string,
+  terms: string[],
   rows: number,
   fetchJson: FetchJson
 ): Promise<ArchiveDoc[]> {
   const url = new URL('https://archive.org/advancedsearch.php')
+  // Explicit AND: the archive's default OR walk turns one shared word into a
+  // page of best sellers, which is how a search for Chris Fields' holography
+  // once returned a dating manual.
   url.searchParams.set(
     'q',
-    `(${query}) AND mediatype:texts AND format:(PDF) AND -collection:(inlibrary)`
+    `(${terms.join(' AND ')}) AND mediatype:texts AND format:(PDF) AND -collection:(inlibrary)`
   )
   for (const field of ['identifier', 'title', 'creator', 'year']) {
     url.searchParams.append('fl[]', field)
   }
-  url.searchParams.set('sort[]', 'downloads desc')
   url.searchParams.set('rows', String(rows))
   url.searchParams.set('page', '1')
   url.searchParams.set('output', 'json')
@@ -550,10 +683,18 @@ function pickArchivePdf(files: ArchiveFile[]): ArchiveFile | null {
 }
 
 function searchTerms(query: string): string[] {
+  const seen = new Set<string>()
   return query
     .replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ')
     .split(/\s+/)
+    .map((term) => term.replace(/['’]s$/i, '').replace(/['’]+$/g, ''))
     .filter(Boolean)
+    .filter((term) => {
+      const key = term.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
     .slice(0, 8)
 }
 

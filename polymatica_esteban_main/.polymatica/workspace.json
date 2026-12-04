@@ -43,7 +43,7 @@
     "focused": "main",
     "main": {
       "tabs": [
-        "notes/When Nietsche said that God is dead, he was not prescribing or celebrating his death, he was diagnosing that the German population doesn’t take the concept of God seriously..md"
+        "chats/How does holography according to chris.json"
       ],
       "activeIndex": 0
     },
@@ -56,11 +56,11 @@
     },
     "expandedFolders": [
       "files/Physics",
-      "files/Physics/holography",
+      "files/christianity",
       "projects",
       "projects/theology"
     ],
-    "aiSidebarOpen": true,
-    "aiSidebarWidth": 377
+    "aiSidebarOpen": false,
+    "aiSidebarWidth": 384
   }
 }

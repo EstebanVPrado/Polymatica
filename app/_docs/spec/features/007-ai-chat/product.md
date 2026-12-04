@@ -100,7 +100,7 @@ One chat screen serves Home, every canvas chat tab, and the [AI sidebar](../013-
 
 ### Notes Written by the Model
 
-- [x] When the user asks for a note, page, or table, the model calls `create_note`. The note is written under `notes/` and takes the chat’s project ([Projects](../005-projects/product.md#projects)). The reply shows it as described in [Thread](#thread) and carries a short confirmation, not the note body. The chat does not edit an existing note.
+- [x] When the user asks for a note, page, or table, the model calls `create_note`. The note is written under `notes/` and takes the chat’s project ([Projects](../005-projects/product.md#projects)). The reply shows it as described in [Thread](#thread) and carries a short confirmation, not the note body. The chat does not change an existing note on its own. When the user asks or allows it, edits are suggestions in that note ([AI Sidebar](../013-ai-sidebar/product.md)).
 
 ### Documents Found Online
 

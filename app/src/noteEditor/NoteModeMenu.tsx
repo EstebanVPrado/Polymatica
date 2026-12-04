@@ -44,8 +44,7 @@ export function NoteModeMenu({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label="Mode"
-        title="Mode"
+        aria-label={current.label}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => setOpen((value) => !value)}
         className={`liquid-glass-control inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium text-zinc-700 ${
@@ -56,7 +55,6 @@ export function NoteModeMenu({
           className={`h-3.5 w-3.5 ${mode === 'suggest' ? 'text-green-800' : 'text-zinc-500'}`}
           strokeWidth={2}
         />
-        <span className="text-zinc-400">Mode</span>
         <span className={mode === 'suggest' ? 'text-green-800' : 'text-zinc-800'}>
           {current.label}
         </span>
@@ -65,7 +63,7 @@ export function NoteModeMenu({
       {open && (
         <div
           role="listbox"
-          aria-label="Mode"
+          aria-label="Editor"
           className={`absolute right-0 top-full z-30 mt-1 w-36 ${MENU_PANEL_CLASS}`}
         >
           {OPTIONS.map((option) => {

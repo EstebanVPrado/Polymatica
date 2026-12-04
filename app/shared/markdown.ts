@@ -1,3 +1,4 @@
+import { suggestionPlain } from './suggestionText'
 import type { NoteBlock, ReferenceRecord, WorkspaceFile } from './types'
 import { normalizeLegacyDepth } from './noteBlockTree'
 import {
@@ -86,12 +87,14 @@ export function serializeBlocksToMarkdown(file: WorkspaceFile): string {
 const MAX_NOTE_CHAT_CHARS = 80_000
 
 function cleanedNoteBody(blocks: NoteBlock[]): string {
-  const text = blocks
-    .map((block) => blockToMarkdown(block))
-    .join('\n\n')
-    .replace(/\u200b/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  const text = suggestionPlain(
+    blocks
+      .map((block) => blockToMarkdown(block))
+      .join('\n\n')
+      .replace(/\u200b/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  )
   return isEmptyNoteMarker(text) ? '' : text
 }
 
@@ -198,7 +201,7 @@ export function noteSelectionLineRange(
   if (blockId) {
     const blockIndex = blocks.findIndex((block) => blockContains(block, blockId))
     if (blockIndex >= 0) {
-      const piece = blockToMarkdown(blocks[blockIndex]).replace(/\u200b/g, '')
+      const piece = suggestionPlain(blockToMarkdown(blocks[blockIndex]).replace(/\u200b/g, ''))
       const local = piece.indexOf(needle)
       if (local >= 0) {
         const lead = Math.max(0, local - 40)

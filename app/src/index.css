@@ -404,6 +404,19 @@
   padding-block: 0;
 }
 
+/* Suggest mode: new text is green, removed text stays put in red with a strike. */
+.note-blocknote-canvas .note-suggestion-insert {
+  background-color: #bbf7d0;
+  border-radius: 2px;
+}
+.note-blocknote-canvas .note-suggestion-delete {
+  background-color: #fecaca;
+  border-radius: 2px;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: #b91c1c;
+}
+
 .composer-input[data-empty]::before {
   content: attr(data-placeholder);
   color: #71717a;

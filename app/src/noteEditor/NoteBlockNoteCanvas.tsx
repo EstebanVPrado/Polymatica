@@ -32,6 +32,9 @@ import {
   polymaticaBlockNoteSchema,
   setPolymaticaLegacyActions,
 } from './polymaticaBlockNoteSchema';
+import { createSuggestionModePlugin } from './suggestionModePlugin';
+import type { NoteCanvasMode } from './NoteModeMenu';
+import { useSuggestionReview } from './SuggestionCard';
 
 export type NoteBlockNoteCanvasHandle = {
   /** The caret for an undo snapshot: its block and the text offset inside it. */
@@ -69,6 +72,8 @@ export type NoteBlockNoteCanvasProps = {
   caretRequest?: number;
   /** The caret is in the body. The title can stop holding this request. */
   onCaretPlaced?: () => void;
+  /** Edit writes through. Suggest marks insertions and deletions. */
+  mode?: NoteCanvasMode;
 };
 
 type CaretEditor = {
@@ -159,10 +164,13 @@ export function NoteBlockNoteCanvas({
   caretBlockId = null,
   caretRequest = 0,
   onCaretPlaced,
+  mode = 'edit',
 }: NoteBlockNoteCanvasProps) {
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
   const syncingRef = useRef(false);
+  const suggestRef = useRef(mode === 'suggest');
+  suggestRef.current = mode === 'suggest';
   /** Signatures of the block lists this canvas handed to the app. A prop that
       matches one of them came from this editor earlier, so it is older than what
       the user has typed since and must not replace the editor document. */
@@ -208,6 +216,13 @@ export function NoteBlockNoteCanvas({
       schema: polymaticaBlockNoteSchema,
       initialContent: initialContent as never,
       trailingBlock: true,
+      _extensions: {
+        suggestionMode: {
+          plugin: createSuggestionModePlugin(
+            () => suggestRef.current && !syncingRef.current
+          ),
+        },
+      },
       resolveFileUrl: resolveAssetUrl,
       uploadFile: async (file) => {
         if (!window.polymatica?.writeAsset) return '';
@@ -543,11 +558,17 @@ export function NoteBlockNoteCanvas({
     onUpdateBlocks(fileId, next, 'BlockNote canvas');
   }, editor);
 
+  const suggestionReview = useSuggestionReview(() => editor.prosemirrorView);
+
   return (
     <div
       ref={canvasRef}
       data-polymatica-blocknote="true"
+      data-note-mode={mode}
       className="polymatica-blocknote bn-mantine bn-default-colors note-blocknote-canvas"
+      onPointerOver={suggestionReview.onPointerOver}
+      onPointerOut={suggestionReview.onPointerOut}
+      onClick={suggestionReview.onClick}
     >
       <VaultNotesProvider notes={vaultNotes ?? []}>
         <BlockNoteView
@@ -562,6 +583,7 @@ export function NoteBlockNoteCanvas({
           <FormattingToolbarController formattingToolbar={formattingToolbar} />
         </BlockNoteView>
       </VaultNotesProvider>
+      {suggestionReview.card}
     </div>
   );
 }

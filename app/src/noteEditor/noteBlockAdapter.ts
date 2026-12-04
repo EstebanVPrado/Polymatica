@@ -1,5 +1,10 @@
 import type { NoteBlock } from '@shared/types';
 import { createBlockId } from '@shared/noteBlockTree';
+import {
+  parseSuggestionRuns,
+  serializeSuggestionRuns,
+  type SuggestionKind,
+} from '@shared/suggestionText';
 
 /** Loose BlockNote block shape for schema-agnostic adapters. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,26 +27,48 @@ const NATIVE_TYPES = new Set([
   'page',
 ]);
 
+function suggestionOf(styles: unknown): SuggestionKind | undefined {
+  if (!styles || typeof styles !== 'object') return undefined;
+  const record = styles as { suggestionDelete?: boolean; suggestionInsert?: boolean };
+  if (record.suggestionDelete) return 'delete';
+  if (record.suggestionInsert) return 'insert';
+  return undefined;
+}
+
 /** ProseMirror rejects empty text nodes. An empty block is content omitted, not `{ text: "" }`. */
 function textToInline(text: string | undefined | null) {
   if (!text) return undefined;
-  return [{ type: 'text', text, styles: {} }];
+  const runs = parseSuggestionRuns(text).filter((run) => run.text.length > 0);
+  if (!runs.length) return undefined;
+  return runs.map((run) => ({
+    type: 'text',
+    text: run.text,
+    styles:
+      run.suggestion === 'insert'
+        ? { suggestionInsert: true }
+        : run.suggestion === 'delete'
+          ? { suggestionDelete: true }
+          : {},
+  }));
 }
 
 function inlineToText(content: unknown): string {
   if (!content) return '';
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
-  return content
-    .map((item) => {
-      if (typeof item === 'string') return item;
+  return serializeSuggestionRuns(
+    content.map((item) => {
+      if (typeof item === 'string') return { text: item };
       if (item && typeof item === 'object' && 'text' in item) {
-        const t = (item as { text?: string }).text;
-        return typeof t === 'string' ? t : '';
+        const text = (item as { text?: string }).text;
+        return {
+          text: typeof text === 'string' ? text : '',
+          suggestion: suggestionOf((item as { styles?: unknown }).styles),
+        };
       }
-      return '';
+      return { text: '' };
     })
-    .join('');
+  );
 }
 
 function noteBlockToPartial(block: NoteBlock): BnPartialBlock {

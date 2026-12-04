@@ -66,6 +66,7 @@ import {
   type TextSelectionMenuState,
 } from './editor/editorSelection';
 import { BreadcrumbIcon, NoteCoverBanner } from './editor/noteChrome';
+import { NoteModeMenu, type NoteCanvasMode } from '../noteEditor/NoteModeMenu';
 
 interface BlockNoteEditorProps {
   file: WorkspaceFile;
@@ -165,6 +166,13 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const [pinnedChat, setPinnedChat] = useState<PinnedChatSelection | null>(null);
   const [slashSuppressed, setSlashSuppressed] = useState(false);
   const [recentIcons, setRecentIcons] = useState<string[]>([]);
+  const noteSessionKey = editorKey ?? file.id;
+  const [modeSessionKey, setModeSessionKey] = useState(noteSessionKey);
+  const [noteMode, setNoteMode] = useState<NoteCanvasMode>('edit');
+  if (modeSessionKey !== noteSessionKey) {
+    setModeSessionKey(noteSessionKey);
+    if (noteMode !== 'edit') setNoteMode('edit');
+  }
   const [titleSourceKey, setTitleSourceKey] = useState(
     () => `${file.id}\0${file.name}\0${file.title ?? ''}`
   );
@@ -1297,11 +1305,14 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
           </nav>
           <CanvasHeaderActions
             leading={
-              file.updatedAt ? (
-                <span className="min-w-0 truncate text-[11px] text-zinc-400">
-                  Edited {file.updatedAt}
-                </span>
-              ) : null
+              <>
+                <NoteModeMenu mode={noteMode} onChange={setNoteMode} />
+                {file.updatedAt ? (
+                  <span className="min-w-0 truncate text-[11px] text-zinc-400">
+                    Edited {file.updatedAt}
+                  </span>
+                ) : null}
+              </>
             }
             favorite={
               onToggleFavorite
@@ -1430,6 +1441,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
               <NoteBlockNoteCanvas
                 fileId={file.id}
                 editorKey={editorKey}
+                mode={noteMode}
                 parentFileId={file.id}
                 blocks={blocks}
                 caretBlockId={titleEnterFocusId || titleEnterBlockRef.current}

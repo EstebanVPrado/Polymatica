@@ -1,4 +1,4 @@
-import { BlockNoteSchema, defaultBlockSpecs, type Block } from '@blocknote/core';
+import { BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs, type Block } from '@blocknote/core';
 import { createReactBlockSpec } from '@blocknote/react';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import {
@@ -8,6 +8,7 @@ import {
   useVaultNotes,
   type LegacyBlockActions,
 } from './PolymaticaLegacyBlock';
+import { suggestionDeleteStyle, suggestionInsertStyle } from './suggestionStyles';
 
 let legacyActions: LegacyBlockActions = {};
 
@@ -180,6 +181,11 @@ export const polymaticaBlockNoteSchema = BlockNoteSchema.create({
     divider: dividerSpec,
     subpage: subpageSpec,
     polymaticaLegacy: polymaticaLegacySpec,
+  },
+  styleSpecs: {
+    ...defaultStyleSpecs,
+    suggestionInsert: suggestionInsertStyle,
+    suggestionDelete: suggestionDeleteStyle,
   },
 });
 

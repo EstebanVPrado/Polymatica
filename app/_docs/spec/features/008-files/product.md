@@ -17,6 +17,7 @@ The Files module is the workspace library. It holds the files and folders under 
 - [x] An empty library shows **No files yet**. The search empty state stays **No files found** ([Search](../004-search/product.md#search)).
 - [ ] The Files module header has a hover `+` whose menu is **New folder**, a divider, **Add file**, and **Add folder**. The same menu opens on a folder row’s `+` and applies to that folder. There is no **New file**, and no note or chat command.
 - [x] The row `…` menu is **Rename**, **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/product.md#favorites)), **Add to project** or **Remove from project**, **Copy path**, and **Delete**. There is no Duplicate and no color list.
+- [x] Right-clicking a file or folder row in the side bar opens that row’s `…` menu.
 - [x] Files rows show no star. A favorite file or folder is marked in the Favorites module ([Favorites](../002-sidebar/product.md#favorites)).
 
 ### UX

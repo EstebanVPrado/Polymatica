@@ -43,7 +43,7 @@
     "focused": "main",
     "main": {
       "tabs": [
-        "chats/How does holography according to chris.json"
+        "chats/What are eigenforms according to the.json"
       ],
       "activeIndex": 0
     },
@@ -60,7 +60,7 @@
       "projects",
       "projects/theology"
     ],
-    "aiSidebarOpen": false,
-    "aiSidebarWidth": 384
+    "aiSidebarOpen": true,
+    "aiSidebarWidth": 483
   }
 }

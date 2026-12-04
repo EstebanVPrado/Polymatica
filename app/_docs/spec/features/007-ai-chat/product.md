@@ -78,6 +78,7 @@ One chat screen serves Home, every canvas chat tab, and the [AI sidebar](../013-
   - [x] When `chats/{name}.json` is already taken, the file is `{name} 2.json`, then `{name} 3.json`.
 - [x] Opening a chat shows its thread even when no API key is set. The chat reopens with the model it last used and its project.
 - [x] The row’s `…` menu holds Rename, Duplicate as `{name} copy.json`, Add to favorites or Remove from favorites ([Favorites](../002-sidebar/product.md#favorites)), Add to project or Remove from project, and Delete. Duplicate opens the copy. The chat file is renamed or removed with the row; the row and any open tab update as described in [Tabs](../003-canvas/product.md#tab-strip).
+- [x] Right-clicking a chat row in the side bar opens that row’s `…` menu.
 
 ### Sending and Replies
 

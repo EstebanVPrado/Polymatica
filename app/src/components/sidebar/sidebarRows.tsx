@@ -34,6 +34,7 @@ import {
   nextNewFolderName,
   ProjectTagActions,
   RenameMenuItem,
+  rowContextMenu,
   rowIconButtonClass,
 } from './sidebarActions';
 import { InlineRenameInput } from './sidebarMenus';
@@ -328,6 +329,7 @@ export function sidebarRows(api: SidebarRowsApi) {
             if (isFolder) toggleFolder(pathKey);
             else onOpenFile(entry.id);
           }}
+          onContextMenu={(event) => rowContextMenu(event, () => setOpenMenuId(entry.id))}
           className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition cursor-pointer ${
             isFolder ? '' : 'active:cursor-grabbing'
           } ${draggingItemId === entry.id ? 'opacity-40' : ''} ${
@@ -397,6 +399,7 @@ export function sidebarRows(api: SidebarRowsApi) {
           <button
             type="button"
             data-row-menu
+            data-row-actions
             onClick={(e) => {
               e.stopPropagation();
               setOpenMenuId(isMenuOpen ? null : entry.id);
@@ -534,6 +537,12 @@ export function sidebarRows(api: SidebarRowsApi) {
             ? 'bg-white/75 text-zinc-900 font-medium'
             : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
         }`}
+        onContextMenu={(event) =>
+          rowContextMenu(event, (anchor) => {
+            setMenuAnchor(anchor);
+            setOpenMenuId(menuId);
+          })
+        }
       >
         {renaming ? (
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -573,6 +582,7 @@ export function sidebarRows(api: SidebarRowsApi) {
         <button
           type="button"
           data-row-menu
+          data-row-actions
           onClick={(e) => {
             e.stopPropagation();
             if (isMenuOpen) {
@@ -669,6 +679,12 @@ export function sidebarRows(api: SidebarRowsApi) {
               ? 'bg-white/75 text-zinc-900 font-medium'
               : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
           }`}
+          onContextMenu={(event) =>
+            rowContextMenu(event, (anchor) => {
+              setMenuAnchor(anchor);
+              setOpenMenuId(menuId);
+            })
+          }
         >
           <div className="flex items-center min-w-0 flex-1">
             {expandable ? (
@@ -733,6 +749,7 @@ export function sidebarRows(api: SidebarRowsApi) {
           <button
             type="button"
             data-row-menu
+            data-row-actions
             aria-label="More actions"
             title="More actions"
             onClick={(event) => {

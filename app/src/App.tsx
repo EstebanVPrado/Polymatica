@@ -1553,12 +1553,15 @@ export function App() {
   }, [workstationSnapshot]);
 
   useEffect(() => {
-    const open = new Set([
-      ...layout.main.tabs,
-      ...(layout.split?.tabs ?? []),
-      ...aiSidebarPane.tabs,
-    ]);
     setFiles((prev) => {
+      // Read the sidebar ref inside the update. A new draft tab is recorded there
+      // before this render, and a stale pane would otherwise retire that draft.
+      const open = new Set([
+        ...layout.main.tabs,
+        ...(layout.split?.tabs ?? []),
+        ...aiSidebarPane.tabs,
+        ...aiSidebarPaneRef.current.tabs,
+      ]);
       const stillOpen = prev.filter((file) => !isDraftFileId(file.id) || open.has(file.id));
       const linked = draftIdsReferencedBy(stillOpen);
       const next = prev.filter(
@@ -2141,12 +2144,13 @@ export function App() {
       name,
       workspaceDefaultModelId ?? ''
     );
-    commitFiles((prev) => [...prev, draft]);
-    setAiSidebarPane((prev) => {
-      const next = paneWithChatTab(prev, draft.id);
-      aiSidebarPaneRef.current = next;
-      return next;
-    });
+    const nextPane = paneWithChatTab(
+      chatOnlyPane(aiSidebarPaneRef.current, filesRef.current),
+      draft.id
+    );
+    aiSidebarPaneRef.current = nextPane;
+    setAiSidebarPane(nextPane);
+    commitFiles((prev) => (prev.some((file) => file.id === draft.id) ? prev : [...prev, draft]));
     setAiSidebarOpen(true);
     setInitialFocusId(draft.id);
     return draft.id;
@@ -2215,7 +2219,23 @@ export function App() {
   };
 
   const handleToggleAiSidebar = () => {
-    setAiSidebarOpen((open) => !open);
+    if (aiSidebarOpenRef.current) {
+      setAiSidebarOpen(false);
+      return;
+    }
+    const resolved = chatOnlyPane(aiSidebarPaneRef.current, filesRef.current);
+    if (resolved.tabs.length === 0) {
+      openNewAiSidebarChat();
+      return;
+    }
+    if (
+      resolved.tabs.length !== aiSidebarPaneRef.current.tabs.length ||
+      resolved.activeTabId !== aiSidebarPaneRef.current.activeTabId
+    ) {
+      aiSidebarPaneRef.current = resolved;
+      setAiSidebarPane(resolved);
+    }
+    setAiSidebarOpen(true);
   };
 
   useEffect(() => {
@@ -2242,11 +2262,20 @@ export function App() {
     };
   }, [aiSidebarOpen]);
 
+  const aiSidebarHasChat = aiSidebarPane.tabs.some((id) =>
+    files.some((file) => file.id === id && file.type === 'chat')
+  );
+  const aiSidebarDraftPending = useRef(false);
+
   useEffect(() => {
-    if (gate !== 'workspace' || !aiSidebarOpen) return;
-    if (aiSidebarPane.tabs.length > 0) return;
+    if (gate !== 'workspace' || !aiSidebarOpen || aiSidebarHasChat) {
+      aiSidebarDraftPending.current = false;
+      return;
+    }
+    if (aiSidebarDraftPending.current) return;
+    aiSidebarDraftPending.current = true;
     openNewAiSidebarChat();
-  }, [gate, aiSidebarOpen, aiSidebarPane.tabs.length]);
+  }, [gate, aiSidebarOpen, aiSidebarHasChat]);
 
   useEffect(() => {
     const subscribe = window.polymatica?.onAiSidebarShortcut;
@@ -3616,6 +3645,13 @@ export function App() {
     const next = (await window.polymatica.deleteFile(fileId)) as WorkspaceFile[];
     adoptDiskFilesRef.current(next);
     const doomedSet = new Set(doomed);
+    setAiSidebarPane((prev) => {
+      if (!prev.tabs.some((id) => doomedSet.has(id))) return prev;
+      let pane = prev;
+      for (const id of doomedSet) pane = closeTabInPane(pane, id);
+      aiSidebarPaneRef.current = pane;
+      return pane;
+    });
     setLayout((prev) => {
       let layoutNext = prev;
       for (const id of doomedSet) {

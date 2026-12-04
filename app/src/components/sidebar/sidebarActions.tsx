@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import {
   Check,
   ChevronRight,
@@ -106,6 +106,20 @@ export function ProjectTagActions({
       )}
     </>
   );
+}
+
+/** Right-click opens the row's `…` menu. A rename field keeps the native text menu. */
+export function rowContextMenu(
+  event: MouseEvent<HTMLElement>,
+  open: (anchor: HTMLElement) => void
+) {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('input, textarea')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const anchor = event.currentTarget.querySelector<HTMLElement>('[data-row-actions]');
+  if (!anchor) return;
+  open(anchor);
 }
 
 export function rowIconButtonClass(active: boolean): string {

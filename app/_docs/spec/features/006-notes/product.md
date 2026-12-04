@@ -21,6 +21,7 @@ The note tree shows one row per note. A row shows a chevron, an icon, a label, a
 - [x] The icon is the note’s emoji, or a page icon when the note has none. This rule applies wherever the note’s icon appears, including the tree and inline links.
 - [x] The label is the note's name, or **New note** if it has no name. This fallback applies wherever a note's name appears: the tree, tab, breadcrumb, and inline links ([Note Title](#note-title)).
 - [x] On hover, the row shows `+` (new subpage) and `…` (menu). The open note’s row shows the active row state from the [Design System](../../design-system.md#accent-and-interactive-states), and `…` keeps it while its menu is open.
+- [x] Right-clicking a note row in the side bar opens that row’s `…` menu.
 - [x] The `…` menu is **Rename**, **Duplicate**, **Add to favorites** or **Remove from favorites**, **Copy path**, **Open in new split pane**, **Add to project**, **Remove from project**, and **Delete**. 
   - [x] The menu floats over the sidebar.
   - [x] **Rename** replaces the label with a text field: the name is preselected, shown without `.md`, with the icon beside the field.

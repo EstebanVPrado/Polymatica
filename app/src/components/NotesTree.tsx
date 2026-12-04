@@ -13,7 +13,7 @@ import {
   noteRelPath,
   type NoteTreeNode,
 } from '@shared/notePages';
-import { EMPTY_ROW_CLASS, rowIconButtonClass } from './sidebar/sidebarActions';
+import { EMPTY_ROW_CLASS, rowContextMenu, rowIconButtonClass } from './sidebar/sidebarActions';
 
 const NOTE_DRAG_MIME = 'application/x-polymatica-note-tree';
 
@@ -231,6 +231,9 @@ export function NotesTree({
             if (target.closest('[data-note-ignore-open]')) return;
             openRow(file.id);
           }}
+          onContextMenu={(event) =>
+            rowContextMenu(event, (anchor) => openRowMenu(menuId, anchor))
+          }
         >
           <div className="flex items-center min-w-0 flex-1 gap-0.5">
             {hasKids ? (
@@ -299,6 +302,7 @@ export function NotesTree({
           <button
             type="button"
             data-row-menu
+            data-row-actions
             data-note-ignore-open
             onClick={(e) => {
               e.stopPropagation();

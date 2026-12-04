@@ -3,7 +3,9 @@
 The AI sidebar is a panel on the right of the canvas that holds chat tabs. It replaces the split-pane side chat described in [AI Chat](../007-ai-chat/product.md).
 
 UI: 
-- [x] Placement: Sits right of canvas.
+- [x] Placement: 
+    - [x] Sits right of canvas.
+    - [x] The AI side bar is its own floating panel, like the normal side bar and the canvas.
 - [x] Toggle button: Button on the right side of the tab strip that opens/closes the sidebar.
 
 - [x] The sidebar looks like the Cursor sidebar (see screenshot, [cursor_sidebar.png](./cursor_sidebar.png))
@@ -15,8 +17,10 @@ UI:
     - [x] Reuses 007's composer and modes unchanged.
 
 UX:
-- [x] Opening the panel with no chat tab starts a new draft chat immediately; closing the last tab while the panel stays open does the same.
+- [x] Opening the panel with no chat tab starts a new draft chat immediately.
 - [x] In the canvas, the **Add to chat** button attaches the item (notes, chats, files, PDF) to the sidebar chat ([AI Chat UX](../007-ai-chat/product.md#ux)).
+
+- [x] Tabs: When the user closes the last tab in the ai side bar, the side bar closes.
 
 - [x] Hotkeys:
   - [x] command-w: close tab

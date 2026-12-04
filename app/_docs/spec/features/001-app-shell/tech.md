@@ -26,7 +26,7 @@ How the Electron frame is built. Behavior is in [Requirements](./product.md), th
 - [x] `App` holds `gate: 'loading' | 'projects' | 'workspace'`. It starts at `loading`; boot calls `window.polymatica.projectState()`, opens a remembered workspace when `state.active` is set, and otherwise settles on `projects`.
 - [x] `loading` renders only the wallpaper and an empty top drag strip, so the welcome screen never flashes before a remembered workspace replaces it.
 - [x] `projects` renders `WelcomeScreen`; opening or creating a workspace enters `workspace`; closing the active project returns to `projects`.
-- [x] `workspace` renders the main screen: wallpaper layer, floating header, side bar panel, and canvas panel. The shell owns only this frame; the panels delegate to `FileSidebar` and the canvas components.
+- [x] `workspace` renders the main screen: wallpaper layer, floating header, side bar panel, canvas panel, and, when open, the AI sidebar panel ([AI Sidebar](../013-ai-sidebar/tech.md#floating-panel)). The shell owns only this frame; the panels delegate to `FileSidebar`, the canvas components, and `AiSidebar`.
 
 ## Main Screen Frame
 

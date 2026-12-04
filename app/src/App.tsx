@@ -1420,6 +1420,15 @@ export function App() {
     setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
   };
 
+  const handleStartResizeAiSidebar = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingAiSidebar(true);
+  };
+
+  const handleResetAiSidebarWidth = () => {
+    setAiSidebarWidth(AI_SIDEBAR_WIDTH_DEFAULT);
+  };
+
   const handleTabBarDoubleClick = (event: React.MouseEvent<HTMLElement>) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -1457,9 +1466,11 @@ export function App() {
     if (!isResizingSplit) return;
 
     const handleMouseMove = (e: MouseEvent) => {
-      // The canvas pane starts after the gutter, the sidebar, and the gap.
+      // The canvas starts after the gutter, the library sidebar, and the gap,
+      // and ends before the AI sidebar when that panel is open.
       const mainStart = sidebarOpen ? SHELL_GUTTER + sidebarWidth + SHELL_GAP : SHELL_GUTTER;
-      const workspace = window.innerWidth - mainStart - SHELL_GUTTER;
+      const aiSpan = aiSidebarOpen ? SHELL_GAP + aiSidebarWidth : 0;
+      const workspace = window.innerWidth - mainStart - aiSpan - SHELL_GUTTER;
       const relativeX = e.clientX - mainStart;
       const ratio = Math.min(0.72, Math.max(0.28, relativeX / workspace));
       setSplitLeftRatio(ratio);
@@ -1475,7 +1486,7 @@ export function App() {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isResizingSplit, sidebarOpen, sidebarWidth]);
+  }, [isResizingSplit, sidebarOpen, sidebarWidth, aiSidebarOpen, aiSidebarWidth]);
 
   React.useEffect(() => {
     if (!isResizingAiSidebar) return;
@@ -2147,11 +2158,10 @@ export function App() {
       retiredDrafts.current.add(tabId);
       commitFiles((prev) => prev.filter((file) => file.id !== tabId));
     }
-    setAiSidebarPane((prev) => {
-      const next = closeTabInPane(prev, tabId);
-      aiSidebarPaneRef.current = next;
-      return next;
-    });
+    const next = closeTabInPane(aiSidebarPaneRef.current, tabId);
+    aiSidebarPaneRef.current = next;
+    setAiSidebarPane(next);
+    if (next.tabs.length === 0) setAiSidebarOpen(false);
   };
 
   closeAiSidebarTabRef.current = () => {
@@ -4806,39 +4816,36 @@ export function App() {
               <PanelRight className="h-4 w-4" />
             </button>
           </div>
-          <div className="flex min-h-0 flex-1 min-w-0">
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">{renderMainWorkspace()}</div>
-            {aiSidebarOpen && (
-              <>
-                <div
-                  onMouseDown={() => setIsResizingAiSidebar(true)}
-                  onDoubleClick={() => setAiSidebarWidth(AI_SIDEBAR_WIDTH_DEFAULT)}
-                  className="w-1 shrink-0 cursor-col-resize bg-white/40 transition-colors hover:bg-indigo-400/60"
-                  title="Drag to resize AI sidebar (double-click to reset)"
-                />
-                <AiSidebar
-                  width={aiSidebarWidth}
-                  pane={aiSidebarPane}
-                  files={files}
-                  historyChats={aiSidebarHistoryChats}
-                  onSelectTab={(tabId) =>
-                    setAiSidebarPane((prev) => {
-                      const next = { ...prev, activeTabId: tabId };
-                      aiSidebarPaneRef.current = next;
-                      return next;
-                    })
-                  }
-                  onCloseTab={closeAiSidebarTab}
-                  onNewTab={() => openNewAiSidebarChat()}
-                  onOpenHistoryChat={openHistoryChatInAiSidebar}
-                  onFocusScopeChange={handleAiSidebarFocusScope}
-                >
-                  {aiSidebarActiveFile ? renderAiSidebarChat(aiSidebarActiveFile) : null}
-                </AiSidebar>
-              </>
-            )}
-          </div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{renderMainWorkspace()}</div>
         </div>
+
+        {aiSidebarOpen && (
+          <div className="flex min-h-0 shrink-0 flex-col" style={{ width: aiSidebarWidth }}>
+            <AiSidebar
+              width={aiSidebarWidth}
+              isResizing={isResizingAiSidebar}
+              onResizeStart={handleStartResizeAiSidebar}
+              onResizeReset={handleResetAiSidebarWidth}
+              onChromeDoubleClick={handleTabBarDoubleClick}
+              pane={aiSidebarPane}
+              files={files}
+              historyChats={aiSidebarHistoryChats}
+              onSelectTab={(tabId) =>
+                setAiSidebarPane((prev) => {
+                  const next = { ...prev, activeTabId: tabId };
+                  aiSidebarPaneRef.current = next;
+                  return next;
+                })
+              }
+              onCloseTab={closeAiSidebarTab}
+              onNewTab={() => openNewAiSidebarChat()}
+              onOpenHistoryChat={openHistoryChatInAiSidebar}
+              onFocusScopeChange={handleAiSidebarFocusScope}
+            >
+              {aiSidebarActiveFile ? renderAiSidebarChat(aiSidebarActiveFile) : null}
+            </AiSidebar>
+          </div>
+        )}
       </div>
 
       {settingsOpen && (

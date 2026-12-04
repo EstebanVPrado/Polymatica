@@ -4,22 +4,22 @@ How the right-hand AI chat panel is built. Behavior is in [Requirements](./produ
 
 ## Component Map
 
-- [x] `AiSidebar` ([`src/components/AiSidebar.tsx`](../../../src/components/AiSidebar.tsx)) renders the panel chrome: chat-only tab strip, **+**, history popover, and the active chat body slot. It sets `data-ai-sidebar` for focus scoping.
+- [x] `AiSidebar` ([`src/components/AiSidebar.tsx`](../../../src/components/AiSidebar.tsx)) is the floating glass panel: chat-only tab strip, **+**, history popover, and the active chat body slot. It sets `data-ai-sidebar` for focus scoping.
 - [x] `App` ([`src/App.tsx`](../../../src/App.tsx)) owns `aiSidebarOpen`, `aiSidebarWidth`, and `aiSidebarPane` (`EditorPane`: `tabs` + `activeTabId`). It renders the toggle on the canvas tab bar, wires **Add to chat** into the sidebar, and persists the pane in `WorkstationState`.
 - [x] `AIChatScreen` with `placement="sidebar"` reuses `ChatComposer` and modes unchanged; composer placement differs from the canvas home layout ([Composer placement](#composer-placement)).
 
-## Layout in the Canvas Glass
+## Floating Panel
 
-- [x] The main workspace glass (`liquid-glass-panel` in `App`) has two rows: the existing tab chrome, then a horizontal split between the editor (`renderMainWorkspace`) and, when open, the AI sidebar.
-- [x] **Toggle:** `PanelRight` at the far right of the tab chrome (after split controls). Open state uses `liquid-glass-control`; closed uses the same hover treatment as the left library sidebar toggle.
-- [x] **Resize:** A vertical handle between editor and sidebar; drag clamps width to 300–520 px (`AI_SIDEBAR_WIDTH_*` in [`shared/types.ts`](../../../shared/types.ts)); double-click resets to 380 px. Default closed so the home canvas is full width until the user opens the panel or **Add to chat** opens it.
+- [x] The AI sidebar is its own panel in the shell row, a sibling of the library sidebar and the canvas, separated by `SHELL_GAP` (8px) so the wallpaper shows between them. `AiSidebar` is a `liquid-glass-panel liquid-glass-panel--readable` `<aside>` with `rounded-2xl`, the same sheet as the canvas. The canvas glass holds only its tab chrome and `renderMainWorkspace`. The tab strip is an `.app-drag-region`; double-clicking empty chrome toggles maximize, same as the canvas tab band. Chat content is clipped by an inner `overflow-hidden` so the resize handle can sit on the left edge without being cut off.
+- [x] **Toggle:** `PanelRight` at the far right of the canvas tab chrome (after split controls). Open state uses `liquid-glass-control`; closed uses the same hover treatment as the left library sidebar toggle.
+- [x] **Resize:** A handle on the panel's left edge, the mirror of the library sidebar's right-edge handle. Drag clamps width to 300–520 px (`AI_SIDEBAR_WIDTH_*` in [`shared/types.ts`](../../../shared/types.ts)); double-click resets to 380 px. Default closed so the home canvas is full width until the user opens the panel or **Add to chat** opens it. The canvas split drag subtracts the open AI panel and the gap, so the divider tracks the canvas width.
 - [x] Library chats opened as canvas tabs are unchanged; only **Add to chat** and sidebar **+** / history target this pane.
 
 ## Tab Strip and History
 
 - [x] Tabs show the chat icon and `chatTabLabel` (drafts read **New chat** until the first send). Close control on each tab; closing a draft before the first send drops it from memory like a canvas draft. Only the tab row scrolls horizontally.
 - [x] **+** and **History** (clock) sit in a fixed strip on the right of the header (like [cursor_sidebar.png](./cursor_sidebar.png)); they do not scroll with tabs. **+** calls `openNewAiSidebarChat`; **History** lists saved chats from the library, newest first (`isSidebarChat`, `matchesProjectFilter`, and `compareChatsNewestFirst`, same data as the Chat module). The menu is portaled to `document.body` so it is not clipped by the tab chrome `overflow-hidden`. Picking a row focuses an open tab or appends the chat file id.
-- [x] Closing the last tab while the panel is open immediately starts another draft chat tab, so the panel never shows an empty placeholder.
+- [x] Closing the last tab (`closeAiSidebarTab`, including ⌘W) closes the sidebar. Opening the panel with no chat tab still starts a draft immediately, so an open panel never shows an empty placeholder.
 
 ## Composer Placement
 

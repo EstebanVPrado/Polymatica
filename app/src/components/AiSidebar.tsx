@@ -16,6 +16,10 @@ export interface AiSidebarPane {
 
 interface AiSidebarProps {
   width: number;
+  isResizing?: boolean;
+  onResizeStart?: (event: React.MouseEvent) => void;
+  onResizeReset?: () => void;
+  onChromeDoubleClick?: (event: React.MouseEvent<HTMLElement>) => void;
   pane: AiSidebarPane;
   files: WorkspaceFile[];
   historyChats: WorkspaceFile[];
@@ -29,6 +33,10 @@ interface AiSidebarProps {
 
 export function AiSidebar({
   width,
+  isResizing = false,
+  onResizeStart,
+  onResizeReset,
+  onChromeDoubleClick,
   pane,
   files,
   historyChats,
@@ -97,10 +105,10 @@ export function AiSidebar({
     'app-no-drag m-0.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-500 transition hover:bg-white/60 hover:text-zinc-800';
 
   return (
-    <div
+    <aside
       data-ai-sidebar
       style={{ width }}
-      className="flex min-h-0 shrink-0 flex-col border-l border-white/45 bg-white/10"
+      className="liquid-glass-panel liquid-glass-panel--readable relative z-20 flex h-full min-h-0 shrink-0 flex-col rounded-2xl"
       onMouseDown={() => onFocusScopeChange(true)}
       onFocusCapture={() => onFocusScopeChange(true)}
       onBlurCapture={(event) => {
@@ -109,7 +117,25 @@ export function AiSidebar({
         onFocusScopeChange(false);
       }}
     >
-      <div className="liquid-glass-chrome flex h-10 shrink-0 items-stretch overflow-hidden">
+      {onResizeStart && (
+        <div
+          onMouseDown={onResizeStart}
+          onDoubleClick={onResizeReset}
+          title="Drag to resize AI sidebar (double-click to reset)"
+          className="app-no-drag group/resizer absolute top-0 -left-1 bottom-0 z-30 flex w-2 cursor-col-resize justify-center"
+        >
+          <div
+            className={`h-full w-[2px] transition-colors ${
+              isResizing ? 'bg-indigo-500' : 'bg-transparent group-hover/resizer:bg-indigo-400/70'
+            }`}
+          />
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+        <div
+          className="app-drag-region liquid-glass-chrome flex h-10 shrink-0 items-stretch overflow-hidden"
+          onDoubleClick={onChromeDoubleClick}
+        >
         <div
           role="tablist"
           aria-label="AI sidebar chats"
@@ -208,6 +234,7 @@ export function AiSidebar({
           document.body
         )}
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-    </div>
+      </div>
+    </aside>
   );
 }

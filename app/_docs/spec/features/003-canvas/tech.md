@@ -31,7 +31,7 @@ How the canvas tab strip and the editor-pane model are built. Behavior is in [Re
 ## Split Pane
 
 - [x] `renderMainWorkspace` computes `splitOpen` from whether the right pane has a resolvable file, launcher, or project tab, and sizes the left pane with `splitLeftRatio`.
-- [x] The horizontal divider between panes and the matching divider in the tab band start a drag that sets `isResizingSplit`; the mousemove handler computes the ratio against the canvas area (gutter, sidebar, and gap removed) and clamps it to `0.28`–`0.72`.
+- [x] The horizontal divider between panes and the matching divider in the tab band start a drag that sets `isResizingSplit`; the mousemove handler computes the ratio against the canvas area (gutter, library sidebar, the open AI sidebar, and the gaps between panels removed) and clamps it to `0.28`–`0.72`.
 - [x] The ratio defaults to `0.52` (`DEFAULT_SPLIT_LEFT_RATIO`) and is saved as `splitRatio` in the workstation session.
 
 ## Tab Drag and Drop

@@ -43,7 +43,7 @@
     "focused": "main",
     "main": {
       "tabs": [
-        "notes/New note.md"
+        "chats/I don't think How does holography.json"
       ],
       "activeIndex": 0
     },
@@ -55,6 +55,8 @@
       "files": false
     },
     "expandedFolders": [
+      "files/Physics",
+      "files/Physics/holography",
       "projects",
       "projects/theology"
     ]

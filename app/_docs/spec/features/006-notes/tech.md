@@ -36,6 +36,8 @@
 
 ## Editor
 
+- [x] Undo and redo keep snapshot stacks of the title, blocks, and caret for the title, custom fields, and the BlockNote canvas. A run of typing in one field is one step; paste, cut, and block changes are each their own step. A new edit clears the redo stack, and the undo stack keeps the last 100 steps.
+- [x] ⌘Z and ⌘⇧Z run that history while the caret is in the note editor. ⌘Y also redoes. When the caret is outside a text field, ⌘Z and ⌘⇧Z restore and remove deleted notes and blocks.
 - [x] The save that runs when the user presses Enter in the title field does not remount the editor.
 - [x] When a save runs, or the same Markdown reloads, the caret does not move or drop.
 - [x] With the block menu open, Delete or Backspace deletes the block before the grip’s focus timeout has run.

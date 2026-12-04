@@ -33,7 +33,7 @@ import { ChatSelectionRef, NoteBlock, WorkspaceFile } from '@shared/types';
 import { EmojiPicker } from './EmojiPicker';
 import { modShortcut, SelectionToolbar } from './SelectionToolbar';
 import { CanvasHeaderActions } from './canvasHeaderActions';
-import { NoteBlockNoteCanvas } from '../noteEditor/NoteBlockNoteCanvas';
+import { NoteBlockNoteCanvas, type NoteBlockNoteCanvasHandle } from '../noteEditor/NoteBlockNoteCanvas';
 import {
   acceptsSlashMenu,
   applyMarkdownShortcut,
@@ -197,6 +197,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     }
   }
   const [bodyCaretRequest, setBodyCaretRequest] = useState(0);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const onAutoFocusTitleRef = useRef(onAutoFocusTitle);
   onAutoFocusTitleRef.current = onAutoFocusTitle;
   const menuAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -209,6 +210,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const inputRefs = useRef<Record<string, HTMLTextAreaElement | HTMLInputElement | null>>({});
   const richRefs = useRef<Record<string, RichTextFieldHandle | null>>({});
   const editorRootRef = useRef<HTMLDivElement>(null);
+  const canvasHandleRef = useRef<NoteBlockNoteCanvasHandle | null>(null);
   const engagedRef = useRef(false);
   const onAddNoteToChatRef = useRef(onAddNoteToChat);
   onAddNoteToChatRef.current = onAddNoteToChat;
@@ -346,16 +348,20 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         return { kind: 'block', id, start: field.selectionStart(), end: field.selectionEnd() };
       }
     }
+    if (editorRootRef.current && editorHost(active) === editorRootRef.current) {
+      const id = canvasHandleRef.current?.activeBlockId();
+      if (id) return { kind: 'canvas', id };
+    }
     return null;
   };
 
-  const takeSnapshot = (): EditorSnapshot => ({
+  const takeSnapshot = (caret: Caret | null = currentCaret()): EditorSnapshot => ({
     blocks: structuredClone(blocksRef.current),
     title: titleDraftRef.current,
-    caret: currentCaret(),
+    caret,
   });
 
-  const rememberUndo = (coalesceKey: string | null) => {
+  const rememberUndo = (coalesceKey: string | null, caret?: Caret | null) => {
     if (historyLock.current) return;
     const now = Date.now();
     const mark = typingMark.current;
@@ -364,7 +370,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       redoStack.current = [];
       return;
     }
-    undoStack.current.push(takeSnapshot());
+    undoStack.current.push(caret === undefined ? takeSnapshot() : takeSnapshot(caret));
     if (undoStack.current.length > 100) undoStack.current.shift();
     redoStack.current = [];
     typingMark.current = coalesceKey ? { key: coalesceKey, at: now } : null;
@@ -404,6 +410,11 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
 
   const placeCaret = (caret: Caret) => {
     const apply = (attempt: number) => {
+      if (caret.kind === 'canvas') {
+        if (canvasHandleRef.current?.focusBlock(caret.id, caret.placement)) return;
+        if (attempt < 6) window.setTimeout(() => apply(attempt + 1), 20);
+        return;
+      }
       const field =
         caret.kind === 'title'
           ? titleRef.current
@@ -437,6 +448,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     setPinnedChat(null);
     blocksRef.current = structuredClone(snapshot.blocks);
     setTitleDraft(snapshot.title);
+    setHistoryRevision((value) => value + 1);
     onUpdateBlocks(file.id, blocksRef.current, 'history');
     if (snapshot.caret) placeCaret(snapshot.caret);
   };
@@ -529,19 +541,22 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   };
 
   historyApi.current.beforeInput = (event) => {
-    if (inBlockNoteCanvas(event.target)) return;
     const target = event.target;
-    if (!isEditableField(target) || !isOurField(target)) return;
-    if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+    const inCanvas = inBlockNoteCanvas(target);
+    const historyInput = event.inputType === 'historyUndo' || event.inputType === 'historyRedo';
+    if (historyInput && (inCanvas || (isEditableField(target) && isOurField(target)))) {
       event.preventDefault();
       if (historyFromKey.current) {
         historyFromKey.current = false;
         return;
       }
+      if (inCanvas) noteHistoryOwner = file.id;
       if (event.inputType === 'historyUndo') undoEdit();
       else redoEdit();
       return;
     }
+    if (inCanvas) return;
+    if (!isEditableField(target) || !isOurField(target)) return;
     const paste =
       event.inputType === 'insertFromPaste' || event.inputType === 'insertFromPasteAsQuotation';
     if ((paste || event.inputType === 'deleteByCut') && pasteOwned.current) {
@@ -1404,8 +1419,19 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 blocks={blocks}
                 caretBlockId={titleEnterFocusId || titleEnterBlockRef.current}
                 caretRequest={bodyCaretRequest}
+                historyRevision={historyRevision}
                 onCaretPlaced={releaseTitleEnterCaret}
                 onUpdateBlocks={onUpdateBlocks}
+                canvasHandleRef={canvasHandleRef}
+                onHistory={(coalesceKey, caretBlockId) => {
+                  if (historyLock.current) return;
+                  undoArmed.current = false;
+                  noteHistoryOwner = file.id;
+                  rememberUndo(
+                    coalesceKey,
+                    caretBlockId ? { kind: 'canvas', id: caretBlockId } : null
+                  );
+                }}
                 onOpenLinkedFile={onOpenLinkedFile}
                 onCreateChildPage={onCreateChildPage}
                 onAddSelectionToChat={

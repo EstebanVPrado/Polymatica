@@ -112,6 +112,14 @@ Tables:
   - [x] Typing after the slash filters the menu.
   - [x] Typing inside a code block does not open the menu.
 
+#### Undo and Redo
+
+- [ ] Undo: In the note editor, ⌘Z undoes the last change to the title or body, and the caret returns to that change.
+- [ ] Redo: ⌘⇧Z reapplies the last undone change.
+- [ ] A run of typing is one undo step, so one ⌘Z removes the whole run.
+- [ ] Making a new change after undoing clears the redo history.
+- [ ] With the caret outside a text field, ⌘Z and ⌘⇧Z follow **Delete a note** ([Side Bar: Note Tree](#side-bar-note-tree)).
+
 #### Custom Blocks
 
 - [x] Backspace to text: At the start of a callout or toggle, Backspace turns the block into text.

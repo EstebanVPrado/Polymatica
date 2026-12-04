@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import {
   FormattingToolbar,
   FormattingToolbarController,
@@ -31,6 +31,13 @@ import {
   setPolymaticaLegacyActions,
 } from './polymaticaBlockNoteSchema';
 
+export type NoteBlockNoteCanvasHandle = {
+  /** The block that holds the caret, for an undo snapshot. */
+  activeBlockId: () => string | null;
+  /** Put the caret back after undo or redo. Returns false when the block is not there yet. */
+  focusBlock: (blockId: string, placement?: 'start' | 'end') => boolean;
+};
+
 export type NoteBlockNoteCanvasProps = {
   fileId: string;
   /** Stable id for this editor instance. It differs from `fileId` only while a
@@ -38,6 +45,12 @@ export type NoteBlockNoteCanvasProps = {
   editorKey?: string;
   blocks: NoteBlock[];
   onUpdateBlocks: (fileId: string, blocks: NoteBlock[], reason: string) => void;
+  /** Snapshot the note before a canvas change reaches the app. `null` starts a new step. */
+  onHistory?: (coalesceKey: string | null, caretBlockId: string | null) => void;
+  /** Bumped when the app restores a snapshot, so a repeated state still reaches the canvas. */
+  historyRevision?: number;
+  /** Canvas caret access for the note history. */
+  canvasHandleRef?: MutableRefObject<NoteBlockNoteCanvasHandle | null>;
   onOpenLinkedFile?: (targetId: string, kind: 'note' | 'chat' | 'file') => void;
   onCreateChildPage?: (parentFileId: string, title: string) => Promise<string | null>;
   /** Send the highlighted canvas text to the chat beside this note. */
@@ -128,6 +141,9 @@ export function NoteBlockNoteCanvas({
   editorKey,
   blocks,
   onUpdateBlocks,
+  onHistory,
+  historyRevision = 0,
+  canvasHandleRef,
   onOpenLinkedFile,
   onCreateChildPage,
   onAddSelectionToChat,
@@ -150,6 +166,12 @@ export function NoteBlockNoteCanvas({
   onCaretPlacedRef.current = onCaretPlaced;
   const onAddSelectionToChatRef = useRef(onAddSelectionToChat);
   onAddSelectionToChatRef.current = onAddSelectionToChat;
+  const onHistoryRef = useRef(onHistory);
+  onHistoryRef.current = onHistory;
+  const inputKindRef = useRef<'typing' | 'other'>('other');
+  const inputCaretBlockRef = useRef<string | null>(null);
+  const fromHistoryRef = useRef(false);
+  const historyRevisionRef = useRef(historyRevision);
 
   const canvasKey = editorKey ?? fileId;
   const initialContent = useMemo(() => noteBlocksToPartialBlocks(blocks), [canvasKey]);
@@ -195,6 +217,28 @@ export function NoteBlockNoteCanvas({
     caretEditorRef.current = editor;
     placedCaretRef.current = null;
   }
+
+  useEffect(() => {
+    if (!canvasHandleRef) return;
+    canvasHandleRef.current = {
+      activeBlockId: () => {
+        try {
+          return editor.getTextCursorPosition().block.id;
+        } catch {
+          return null;
+        }
+      },
+      focusBlock: (blockId, placement = 'end') => {
+        if (!editor.getBlock(blockId)) return false;
+        editor.setTextCursorPosition(blockId, placement);
+        editor.focus();
+        return true;
+      },
+    };
+    return () => {
+      canvasHandleRef.current = null;
+    };
+  }, [canvasHandleRef, editor]);
 
   const slashActions = useMemo<NoteSlashMenuActions>(
     () => ({
@@ -248,6 +292,37 @@ export function NoteBlockNoteCanvas({
     };
     node.addEventListener('keydown', onKeyDown, true);
     return () => node.removeEventListener('keydown', onKeyDown, true);
+  }, [editor]);
+
+  // The input type separates a typing run from a paste, cut, or block change.
+  // The caret is read before the change so undo can put it back.
+  useEffect(() => {
+    const node = canvasRef.current;
+    if (!node) return;
+    const onBeforeInput = (event: Event) => {
+      const inputType = (event as InputEvent).inputType;
+      inputKindRef.current =
+        inputType === 'insertText' ||
+        inputType === 'insertCompositionText' ||
+        inputType === 'deleteContentBackward' ||
+        inputType === 'deleteContentForward' ||
+        inputType === 'deleteCompositionText'
+          ? 'typing'
+          : 'other';
+      fromHistoryRef.current = inputType === 'historyUndo' || inputType === 'historyRedo';
+      if (fromHistoryRef.current) {
+        window.setTimeout(() => {
+          fromHistoryRef.current = false;
+        }, 0);
+      }
+      try {
+        inputCaretBlockRef.current = editor.getTextCursorPosition().block.id;
+      } catch {
+        inputCaretBlockRef.current = null;
+      }
+    };
+    node.addEventListener('beforeinput', onBeforeInput, true);
+    return () => node.removeEventListener('beforeinput', onBeforeInput, true);
   }, [editor]);
 
   // BlockNote's getSelectedText() concatenates block text without separators,
@@ -305,9 +380,11 @@ export function NoteBlockNoteCanvas({
     const fromEditor = partialBlocksToNoteBlocks(editor.document as import('./noteBlockAdapter').BnPartialBlock[]);
     const skipSync = preserveCaretOnceRef.current;
     if (skipSync) preserveCaretOnceRef.current = false;
+    const restore = historyRevision !== historyRevisionRef.current;
+    if (restore) historyRevisionRef.current = historyRevision;
     const reported = reportedBlocksRef.current;
     const ownStaleProp = reported.includes(noteBlocksSignature(blocks));
-    if (!skipSync && !ownStaleProp && !noteBlocksMatch(blocks, fromEditor)) {
+    if ((restore || (!skipSync && !ownStaleProp)) && !noteBlocksMatch(blocks, fromEditor)) {
       syncingRef.current = true;
       editor.replaceBlocks(editor.document, noteBlocksToPartialBlocks(blocks));
       syncingRef.current = false;
@@ -346,14 +423,28 @@ export function NoteBlockNoteCanvas({
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [blocks, editor, caretBlockId, caretRequest]);
+  }, [blocks, editor, caretBlockId, caretRequest, historyRevision]);
 
-  useEditorChange(() => {
+  // Canvas edits share the note history with the title and custom fields, so
+  // one undo stack walks the whole editor.
+  useEditorChange((_changedEditor, context) => {
     if (syncingRef.current) return;
     const next = renumberNumberedLists(
       partialBlocksToNoteBlocks(editor.document as import('./noteBlockAdapter').BnPartialBlock[])
     );
     if (noteBlocksMatch(blocksRef.current, next)) return;
+    const fromHistory = fromHistoryRef.current;
+    fromHistoryRef.current = false;
+    const changes = context.getChanges();
+    const structural = changes.some((change) => change.type !== 'update');
+    const coalesceKey =
+      !structural && inputKindRef.current === 'typing'
+        ? `bn:${inputCaretBlockRef.current ?? 'body'}`
+        : null;
+    const caretBlockId = inputCaretBlockRef.current;
+    inputKindRef.current = 'other';
+    inputCaretBlockRef.current = null;
+    if (!fromHistory) onHistoryRef.current?.(coalesceKey, caretBlockId);
     blocksRef.current = next;
     const signatures = reportedBlocksRef.current;
     signatures.push(noteBlocksSignature(next));

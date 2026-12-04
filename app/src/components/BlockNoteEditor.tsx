@@ -211,6 +211,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const richRefs = useRef<Record<string, RichTextFieldHandle | null>>({});
   const editorRootRef = useRef<HTMLDivElement>(null);
   const canvasHandleRef = useRef<NoteBlockNoteCanvasHandle | null>(null);
+  const historyCaretRef = useRef<{ id: string; offset?: number; placement?: 'start' | 'end' } | null>(null);
   const engagedRef = useRef(false);
   const onAddNoteToChatRef = useRef(onAddNoteToChat);
   onAddNoteToChatRef.current = onAddNoteToChat;
@@ -455,7 +456,16 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     setTitleDraft(snapshot.title);
     setHistoryRevision((value) => value + 1);
     onUpdateBlocks(file.id, blocksRef.current, 'history');
-    if (snapshot.caret) placeCaret(snapshot.caret);
+    if (snapshot.caret?.kind === 'canvas') {
+      historyCaretRef.current = {
+        id: snapshot.caret.id,
+        offset: snapshot.caret.offset,
+        placement: snapshot.caret.placement,
+      };
+    } else {
+      historyCaretRef.current = null;
+      if (snapshot.caret) placeCaret(snapshot.caret);
+    }
   };
 
   const undoEdit = () => {
@@ -1425,6 +1435,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 caretBlockId={titleEnterFocusId || titleEnterBlockRef.current}
                 caretRequest={bodyCaretRequest}
                 historyRevision={historyRevision}
+                historyCaretRef={historyCaretRef}
                 onCaretPlaced={releaseTitleEnterCaret}
                 onUpdateBlocks={onUpdateBlocks}
                 canvasHandleRef={canvasHandleRef}

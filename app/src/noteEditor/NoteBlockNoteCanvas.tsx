@@ -55,6 +55,8 @@ export type NoteBlockNoteCanvasProps = {
   historyRevision?: number;
   /** Canvas caret access for the note history. */
   canvasHandleRef?: MutableRefObject<NoteBlockNoteCanvasHandle | null>;
+  /** Caret to apply in the same layout pass as an undo or redo, before paint. */
+  historyCaretRef?: MutableRefObject<{ id: string; offset?: number; placement?: 'start' | 'end' } | null>;
   onOpenLinkedFile?: (targetId: string, kind: 'note' | 'chat' | 'file') => void;
   onCreateChildPage?: (parentFileId: string, title: string) => Promise<string | null>;
   /** Send the highlighted canvas text to the chat beside this note. */
@@ -148,6 +150,7 @@ export function NoteBlockNoteCanvas({
   onHistory,
   historyRevision = 0,
   canvasHandleRef,
+  historyCaretRef,
   onOpenLinkedFile,
   onCreateChildPage,
   onAddSelectionToChat,
@@ -316,6 +319,15 @@ export function NoteBlockNoteCanvas({
     const node = canvasRef.current;
     if (!node) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      // Enter and Backspace change the line structure without a beforeinput event,
+      // so the caret has to be read here, before BlockNote applies the key.
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) {
+        try {
+          inputCaretRef.current = readCaret();
+        } catch {
+          inputCaretRef.current = null;
+        }
+      }
       if (handleNoteBlockKey(event, editor)) return;
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
       if (noteBlockTypeAtCaret(editor) === 'codeBlock') return;
@@ -326,7 +338,7 @@ export function NoteBlockNoteCanvas({
     };
     node.addEventListener('keydown', onKeyDown, true);
     return () => node.removeEventListener('keydown', onKeyDown, true);
-  }, [editor]);
+  }, [editor, readCaret]);
 
   // The input type separates a typing run from a paste, cut, or block change.
   // The caret is read before the change so undo can put it back.
@@ -457,6 +469,17 @@ export function NoteBlockNoteCanvas({
       editor.replaceBlocks(editor.document, noteBlocksToPartialBlocks(blocks));
       syncingRef.current = false;
     }
+    // Restoring the document maps the caret onto whatever block remains. Put it
+    // back before paint so that wrong line does not flash.
+    const pendingCaret = restore ? historyCaretRef?.current : null;
+    if (pendingCaret && historyCaretRef) {
+      const handle = canvasHandleRef?.current;
+      const placed =
+        pendingCaret.offset != null
+          ? Boolean(handle?.focusBlockAt(pendingCaret.id, pendingCaret.offset))
+          : Boolean(handle?.focusBlock(pendingCaret.id, pendingCaret.placement));
+      if (placed) historyCaretRef.current = null;
+    }
     if (!caretBlockId) {
       placedCaretRef.current = null;
       return;
@@ -491,7 +514,7 @@ export function NoteBlockNoteCanvas({
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [blocks, editor, caretBlockId, caretRequest, historyRevision]);
+  }, [blocks, editor, caretBlockId, caretRequest, historyRevision, canvasHandleRef, historyCaretRef]);
 
   // Canvas edits share the note history with the title and custom fields, so
   // one undo stack walks the whole editor.

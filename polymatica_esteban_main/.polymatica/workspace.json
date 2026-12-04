@@ -39,12 +39,10 @@
   "workstation": {
     "sidebarOpen": true,
     "sidebarWidth": 331,
-    "splitRatio": 0.5484340859431901,
+    "splitRatio": 0.72,
     "focused": "main",
     "main": {
-      "tabs": [
-        "chats/I don't think How does holography.json"
-      ],
+      "tabs": [],
       "activeIndex": 0
     },
     "split": null,

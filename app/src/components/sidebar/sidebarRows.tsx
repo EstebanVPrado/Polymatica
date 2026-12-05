@@ -200,6 +200,11 @@ export function sidebarRows(api: SidebarRowsApi) {
   const fileGlyphSize = viewAll ? 'w-4 h-4' : 'w-3 h-3';
   const emojiSize = viewAll ? 'w-5 text-[17px]' : 'w-4 text-[15px]';
 
+  const favoriteStar = (file: WorkspaceFile) =>
+    isFavorited(file) ? (
+      <Star className="w-3 h-3 shrink-0 fill-amber-400 text-amber-400" />
+    ) : null;
+
   const renderFavoriteMenuItem = (file: WorkspaceFile, close: () => void) => {
     if (!onToggleFavorite) return null;
     if (file.type !== 'note' && file.type !== 'chat' && file.type !== 'file' && file.type !== 'folder') {
@@ -426,6 +431,7 @@ export function sidebarRows(api: SidebarRowsApi) {
                 {projectList.find((project) => project.folder === entry.project)?.name}
               </span>
             )}
+            {renameKey !== `entry:${entry.id}` && favoriteStar(entry)}
           </div>
 
           {isFolder && (
@@ -659,6 +665,7 @@ export function sidebarRows(api: SidebarRowsApi) {
                 {taggedName}
               </span>
             )}
+            {favoriteStar(file)}
           </button>
         )}
 

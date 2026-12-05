@@ -2,6 +2,8 @@
 
 In this skill, a human will give you new requirement(s) to add or edit in the spec files.
 
+DON'T IMPLEMENT THE SPEC, ONLY MODIFY THE SPEC!
+
 # Steps
 
 1. Read foundation spec files in `../foundation` and the spec files in `../features/` related to that feature.

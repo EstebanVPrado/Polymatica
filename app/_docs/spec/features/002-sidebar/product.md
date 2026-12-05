@@ -73,6 +73,10 @@ The side bar’s panel, rows, and controls follow the [Design System](../../desi
 
 Favorites is a side bar module, in the same style as Notes, Chat, and Files. Its Sort, Show, and View all behavior is shared with the other modules ([Module Options](#module-options), [Show Limit and View All](#show-limit-and-view-all)).
 
+- [x] A favorited note, chat, file, or folder shows a star after its name in its own module, as a note row does.
+  - [x] In **All**, the star sits after the project name.
+  - [x] The module’s View all tab shows the star.
+- [x] The Favorites module does not repeat the star, because every row there is already a favorite.
 - [x] The Favorites module lists favorite notes, chats, files, and folders, in one list.
   - [x] A row shows the item’s icon and its label.
   - [x] Expandable items (folders, notes with subpages, and similar) show a chevron; clicking the chevron expands or collapses its sub-items, just like in the Notes and Files modules.

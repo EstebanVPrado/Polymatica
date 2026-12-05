@@ -19,7 +19,7 @@ The Files module is the workspace library. It holds the files and folders under 
 - [x] The Files module header has a vertical `…` (module options) button at its right end, after `+`. Its Sort, Show, and View all behavior is shared with the other modules ([Module Options](../002-sidebar/product.md#module-options), [Show Limit and View All](../002-sidebar/product.md#show-limit-and-view-all)).
 - [x] The row `…` menu is **Rename**, **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/product.md#favorites)), **Add to project** or **Remove from project**, **Copy path**, and **Delete**. There is no Duplicate and no color list.
 - [x] Right-clicking a file or folder row in the side bar opens that row’s `…` menu.
-- [x] Files rows show no star. A favorite file or folder is marked in the Favorites module ([Favorites](../002-sidebar/product.md#favorites)).
+- [x] A favorited file or folder row shows a star after its name ([Favorites](../002-sidebar/product.md#favorites)). A row that is not a favorite shows no star.
 
 ### UX
 

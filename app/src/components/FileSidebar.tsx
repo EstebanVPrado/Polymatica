@@ -139,6 +139,10 @@ export interface FileSidebarProps {
   onModulesCollapsedChange?: (next: Record<SidebarModule, boolean>) => void;
   expandedFolders?: Record<string, boolean>;
   onExpandedFoldersChange?: (next: Record<string, boolean>) => void;
+  favoriteExpandedFolders?: Record<string, boolean>;
+  onFavoriteExpandedFoldersChange?: (next: Record<string, boolean>) => void;
+  favoriteExpandedNotes?: Record<string, boolean>;
+  onFavoriteExpandedNotesChange?: (next: Record<string, boolean>) => void;
 }
 
 export const FileSidebar: React.FC<FileSidebarProps> = ({
@@ -186,6 +190,10 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   onModulesCollapsedChange,
   expandedFolders: expandedFoldersProp,
   onExpandedFoldersChange,
+  favoriteExpandedFolders: favoriteExpandedFoldersProp,
+  onFavoriteExpandedFoldersChange,
+  favoriteExpandedNotes: favoriteExpandedNotesProp,
+  onFavoriteExpandedNotesChange,
   onOpenViewAll,
   viewAllModule,
 }) => {
@@ -199,6 +207,17 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       [NOTES_FOLDER]: false,
       [REFS_FOLDER]: false,
     }
+  );
+  // The Favorites module keeps its own open/closed rows, independent of Files and Notes.
+  const [favoriteExpandedFolders, setFavoriteExpandedFolders] = useRecordState(
+    favoriteExpandedFoldersProp,
+    onFavoriteExpandedFoldersChange,
+    {}
+  );
+  const [favoriteExpandedNotes, setFavoriteExpandedNotes] = useRecordState(
+    favoriteExpandedNotesProp,
+    onFavoriteExpandedNotesChange,
+    {}
   );
   const [showRootAddMenu, setShowRootAddMenu] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -428,6 +447,14 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     setExpandedFolders((prev) => ({ ...prev, [folderKey]: !prev[folderKey] }));
   };
 
+  const toggleFavoriteFolder = (folderKey: string) => {
+    setFavoriteExpandedFolders((prev) => ({ ...prev, [folderKey]: !prev[folderKey] }));
+  };
+
+  const toggleFavoriteNote = (noteKey: string) => {
+    setFavoriteExpandedNotes((prev) => ({ ...prev, [noteKey]: !prev[noteKey] }));
+  };
+
   const ensureFolderExpanded = (folderKey: string) => {
     setExpandedFolders((prev) => {
       const next: Record<string, boolean> = { ...prev, [folderKey]: true };
@@ -558,7 +585,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   };
 
   const favoriteQuery = searchQuery.trim().toLowerCase();
-  const expandedNotePaths = new Set(notesExpanded);
+  const favoriteExpandedNotePaths = new Set(
+    Object.entries(favoriteExpandedNotes)
+      .filter(([, open]) => open)
+      .map(([rel]) => rel)
+  );
 
   // Index subpages once so a favorite note can reveal its descendants in place.
   const noteChildrenByRel = new Map<string, WorkspaceFile[]>();
@@ -800,12 +831,14 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     projectPathOf,
     openMenuId,
     expandedFolders,
+    favoriteExpandedFolders,
     searchQuery,
     entryMatchesSearch,
     entriesIn,
     draggingItemId,
     setDraggingItemId,
     toggleFolder,
+    toggleFavoriteFolder,
     onOpenFile,
     activeProject,
     files,
@@ -820,12 +853,12 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     noteChildrenByRel,
     noteMatchesFavoriteQuery,
     favoriteQuery,
-    expandedNotePaths,
+    favoriteExpandedNotePaths,
     favoriteLabel,
     favoriteProjectName,
     expandModule,
     ensureFolderExpanded,
-    onToggleNoteExpanded,
+    toggleFavoriteNote,
     collapsedModules,
     showRootAddMenu,
     suppressHeaderClickRef,

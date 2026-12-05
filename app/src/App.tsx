@@ -1410,6 +1410,12 @@ export function App() {
   const [modulesCollapsed, setModulesCollapsed] = useState<SidebarModuleFlags>(defaultCollapsedModules);
   const [expandedFolders, setExpandedFolders] =
     useState<Record<string, boolean>>(defaultExpandedFolders);
+  const [favoriteExpandedFolders, setFavoriteExpandedFolders] = useState<
+    Record<string, boolean>
+  >({});
+  const [favoriteExpandedNotes, setFavoriteExpandedNotes] = useState<Record<string, boolean>>(
+    {}
+  );
   const [splitLeftRatio, setSplitLeftRatio] = useState(DEFAULT_SPLIT_LEFT_RATIO);
   const [isResizingSplit, setIsResizingSplit] = useState(false);
   const [aiSidebarOpen, setAiSidebarOpen] = useState(false);
@@ -4785,6 +4791,10 @@ export function App() {
     onModulesCollapsedChange: setModulesCollapsed,
     expandedFolders,
     onExpandedFoldersChange: setExpandedFolders,
+    favoriteExpandedFolders,
+    onFavoriteExpandedFoldersChange: setFavoriteExpandedFolders,
+    favoriteExpandedNotes,
+    onFavoriteExpandedNotesChange: setFavoriteExpandedNotes,
     activeProject: projectsUi.active,
     onOpenViewAll: handleOpenViewAll,
   };

@@ -75,12 +75,14 @@ export interface SidebarRowsApi {
   projectPathOf: (file: WorkspaceFile) => string;
   openMenuId: string | null;
   expandedFolders: Record<string, boolean>;
+  favoriteExpandedFolders: Record<string, boolean>;
   searchQuery: string;
   entryMatchesSearch: (file: WorkspaceFile) => boolean;
   entriesIn: (parent: string) => WorkspaceFile[];
   draggingItemId: string | null;
   setDraggingItemId: Dispatch<SetStateAction<string | null>>;
   toggleFolder: (folderKey: string) => void;
+  toggleFavoriteFolder: (folderKey: string) => void;
   onOpenFile: (fileId: string) => void;
   activeProject: string | null;
   files: WorkspaceFile[];
@@ -95,12 +97,12 @@ export interface SidebarRowsApi {
   noteChildrenByRel: Map<string, WorkspaceFile[]>;
   noteMatchesFavoriteQuery: (file: WorkspaceFile) => boolean;
   favoriteQuery: string;
-  expandedNotePaths: Set<string>;
+  favoriteExpandedNotePaths: Set<string>;
   favoriteLabel: (file: WorkspaceFile) => string;
   favoriteProjectName: (file: WorkspaceFile) => string | undefined;
   expandModule: (moduleId: SidebarModule) => void;
   ensureFolderExpanded: (folderKey: string) => void;
-  onToggleNoteExpanded?: (rel: string) => void;
+  toggleFavoriteNote: (rel: string) => void;
   collapsedModules: Record<SidebarModule, boolean>;
   showRootAddMenu: boolean;
   suppressHeaderClickRef: MutableRefObject<boolean>;
@@ -141,12 +143,14 @@ export function sidebarRows(api: SidebarRowsApi) {
     projectPathOf,
     openMenuId,
     expandedFolders,
+    favoriteExpandedFolders,
     searchQuery,
     entryMatchesSearch,
     entriesIn,
     draggingItemId,
     setDraggingItemId,
     toggleFolder,
+    toggleFavoriteFolder,
     onOpenFile,
     activeProject,
     files,
@@ -161,12 +165,12 @@ export function sidebarRows(api: SidebarRowsApi) {
     noteChildrenByRel,
     noteMatchesFavoriteQuery,
     favoriteQuery,
-    expandedNotePaths,
+    favoriteExpandedNotePaths,
     favoriteLabel,
     favoriteProjectName,
     expandModule,
     ensureFolderExpanded,
-    onToggleNoteExpanded,
+    toggleFavoriteNote,
     collapsedModules,
     showRootAddMenu,
     suppressHeaderClickRef,
@@ -731,10 +735,10 @@ export function sidebarRows(api: SidebarRowsApi) {
     const expanded = !expandable
       ? false
       : isFolder
-        ? Boolean(expandedFolders[folderRel])
+        ? Boolean(favoriteExpandedFolders[folderRel])
         : Boolean(favoriteQuery) ||
-          expandedNotePaths.has(noteRel) ||
-          expandedNotePaths.has(companionDirRel(noteRel));
+          favoriteExpandedNotePaths.has(noteRel) ||
+          favoriteExpandedNotePaths.has(companionDirRel(noteRel));
     const rowKey = `${keyPath}/${file.id}`;
     const label = favoriteLabel(file);
     const taggedName = favoriteProjectName(file);
@@ -751,8 +755,8 @@ export function sidebarRows(api: SidebarRowsApi) {
         );
 
     const toggleExpanded = () => {
-      if (isFolder) toggleFolder(folderRel);
-      else if (file.type === 'note') onToggleNoteExpanded?.(noteRel);
+      if (isFolder) toggleFavoriteFolder(folderRel);
+      else if (file.type === 'note') toggleFavoriteNote(noteRel);
     };
 
     return (
@@ -811,14 +815,7 @@ export function sidebarRows(api: SidebarRowsApi) {
               {...drag}
               onClick={() => {
                 if (isFolder) {
-                  const rel = projectPathOf(file);
-                  expandModule('files');
-                  ensureFolderExpanded(rel);
-                  window.setTimeout(() => {
-                    document
-                      .querySelector(`[data-folder-path="${CSS.escape(rel)}"]`)
-                      ?.scrollIntoView({ block: 'nearest' });
-                  }, 50);
+                  toggleFavoriteFolder(folderRel);
                   return;
                 }
                 onOpenFile(file.id);

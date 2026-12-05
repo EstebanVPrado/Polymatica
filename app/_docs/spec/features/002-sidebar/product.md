@@ -63,7 +63,9 @@ The side bar’s panel, rows, and controls follow the [Design System](../../desi
 - [x] Clicking **View all** opens a canvas tab for that module ([Tabs](../003-canvas/product.md#tab-strip)).
 - [x] The tab opens, focuses, and reuses an existing tab by the same rules as any other canvas tab.
 - [x] The tab is labeled with the module name and lists every item in that module, in the module’s sort order.
-- [x] The tab uses the same rows, nesting, row menus, and empty states as the module.
+- [x] The tab mirrors the project home: a centered canvas with the module icon, name, and a one-line description, followed by the full list in a bordered card that scrolls independently below the fixed header.
+- [x] The list header shows the item count and the module’s primary add action (**New note**, **New chat**, or **Add file**/**Add folder**).
+- [x] The tab uses the same rows, nesting, row menus, and empty states as the module, presented with roomier rows.
 - [x] The tab follows the active project and the side bar search.
 - [x] The tab stays open and reopens with the workspace like any other canvas tab.
 

@@ -17,6 +17,7 @@ import {
 import {
   EMPTY_ROW_CLASS,
   ViewAllRow,
+  VIEW_ALL_EMPTY_CLASS,
   rowContextMenu,
   rowIconButtonClass,
 } from './sidebar/sidebarActions';
@@ -45,6 +46,7 @@ export function NotesTree({
   canReorder,
   rootLimit,
   onViewAll,
+  viewAll = false,
 }: {
   notes: WorkspaceFile[];
   favorites: ReadonlySet<string>;
@@ -82,6 +84,8 @@ export function NotesTree({
   rootLimit?: number;
   /** Present when the module has more top-level notes than the limit. */
   onViewAll?: () => void;
+  /** Roomier rows for the full-list canvas tab. */
+  viewAll?: boolean;
 }) {
   const forest = useMemo(() => buildNoteForest(notes, sort), [notes, sort]);
   const [treeDraggingId, setTreeDraggingId] = useState<string | null>(null);
@@ -132,6 +136,11 @@ export function NotesTree({
       </span>
     );
   };
+
+  const rowGap = viewAll ? 'gap-2' : 'gap-1.5';
+  const chevronSize = viewAll ? 'w-3.5 h-3.5' : 'w-3 h-3';
+  const glyphSize = viewAll ? 'w-4 h-4' : 'w-3.5 h-3.5';
+  const emojiSize = viewAll ? 'w-5 text-[17px]' : 'w-4 text-[15px]';
 
   const beginTreeDrag = (
     event: React.DragEvent,
@@ -198,9 +207,9 @@ export function NotesTree({
     const isFavorite = favorites.has(rel);
 
     const glyph = file.icon ? (
-      <span className="shrink-0 w-4 text-center text-[15px] leading-none">{file.icon}</span>
+      <span className={`shrink-0 text-center leading-none ${emojiSize}`}>{file.icon}</span>
     ) : (
-      <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+      <FileText className={`${glyphSize} text-zinc-400 shrink-0`} />
     );
 
     return (
@@ -212,8 +221,10 @@ export function NotesTree({
           )}
         <div
           data-note-tree-row={file.id}
-          style={{ paddingLeft: `${8 + node.depth * 14}px` }}
-          className={`group relative flex items-center justify-between h-7 pr-1 rounded-md text-[13px] transition cursor-pointer ${
+          style={{ paddingLeft: `${(viewAll ? 12 : 8) + node.depth * (viewAll ? 16 : 14)}px` }}
+          className={`group relative flex items-center justify-between transition cursor-pointer ${
+            viewAll ? 'h-10 pr-2 text-sm' : 'h-7 pr-1 rounded-md text-[13px]'
+          } ${
             treeDraggingId === file.id ? 'opacity-40' : ''
           } ${
             isActive || isMenuOpen
@@ -268,13 +279,13 @@ export function NotesTree({
                 className="w-4 h-4 shrink-0 flex items-center justify-center text-zinc-400 hover:text-zinc-700 cursor-pointer"
                 aria-label={expanded ? 'Collapse' : 'Expand'}
               >
-                {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                {expanded ? <ChevronDown className={`${chevronSize}`} /> : <ChevronRight className={`${chevronSize}`} />}
               </button>
             ) : (
               <span className="w-4 shrink-0" />
             )}
             {renaming ? (
-              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <div className={`flex items-center min-w-0 flex-1 ${rowGap}`}>
                 {glyph}
                 {renderInlineRename(menuId, label, 'Rename note', (value) => onRename?.(file.id, value))}
               </div>
@@ -299,7 +310,7 @@ export function NotesTree({
                   event.stopPropagation();
                   openRow(file.id);
                 }}
-                className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing"
+                className={`flex items-center min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing ${rowGap}`}
               >
                 {glyph}
                 <span className="truncate">{label}</span>
@@ -350,12 +361,18 @@ export function NotesTree({
   return (
     <>
       {visibleForest.length > 0 ? (
-        <div className="space-y-px">
-          {shownForest.map((node) => renderRow(node))}
-          {hasMore && onViewAll && <ViewAllRow onClick={onViewAll} />}
-        </div>
+        viewAll ? (
+          <>
+            {shownForest.map((node) => renderRow(node))}
+          </>
+        ) : (
+          <div className="space-y-px">
+            {shownForest.map((node) => renderRow(node))}
+            {hasMore && onViewAll && <ViewAllRow onClick={onViewAll} />}
+          </div>
+        )
       ) : (
-        <div className={EMPTY_ROW_CLASS}>No notes found</div>
+        <div className={viewAll ? VIEW_ALL_EMPTY_CLASS : EMPTY_ROW_CLASS}>No notes found</div>
       )}
     </>
   );

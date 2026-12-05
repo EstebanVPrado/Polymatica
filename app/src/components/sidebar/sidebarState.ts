@@ -15,12 +15,39 @@ export type SidebarModule = SidebarModuleId;
 
 export const MODULE_META: Record<
   SidebarModule,
-  { label: string; icon: FC<{ className?: string }> }
+  {
+    label: string;
+    icon: FC<{ className?: string }>;
+    /** One-line summary shown on the full-list canvas tab. */
+    description: string;
+    /** Section heading on the full-list canvas tab. */
+    allLabel: string;
+  }
 > = {
-  favorites: { label: 'Favorites', icon: Star },
-  files: { label: 'Files', icon: Folder },
-  notes: { label: 'Notes', icon: FileText },
-  chat: { label: 'Chat', icon: MessageSquare },
+  favorites: {
+    label: 'Favorites',
+    icon: Star,
+    description: 'Every note, chat, and file you have starred.',
+    allLabel: 'All favorites',
+  },
+  files: {
+    label: 'Files',
+    icon: Folder,
+    description: 'Every file and folder in your workspace.',
+    allLabel: 'All files and folders',
+  },
+  notes: {
+    label: 'Notes',
+    icon: FileText,
+    description: 'Every note and subpage in your workspace.',
+    allLabel: 'All notes',
+  },
+  chat: {
+    label: 'Chat',
+    icon: MessageSquare,
+    description: 'Every conversation you have started.',
+    allLabel: 'All chats',
+  },
 };
 
 const MODULE_ORDER_KEY = 'notchai.sidebar.moduleOrder';

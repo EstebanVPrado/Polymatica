@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import {
   Check,
   ChevronRight,
@@ -24,6 +24,31 @@ import { MENU_ITEM_CLASS } from '../solidChrome';
 
 /** Sidebar empty copy: module empties, empty folders, and "No projects yet". */
 export const EMPTY_ROW_CLASS = 'px-2.5 py-2 text-[11px] text-zinc-400 italic';
+
+/** Roomier empty copy inside the full-list canvas card. */
+export const VIEW_ALL_EMPTY_CLASS = 'px-3 py-4 text-sm italic text-zinc-400';
+
+/** Quiet action in a full-list section header, mirroring the project home. */
+export function GhostActionButton({
+  children,
+  onClick,
+  icon,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  icon?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-zinc-600 transition hover:bg-white/60 hover:text-zinc-900"
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
 
 /** The row under a truncated side bar module that opens its full-list tab. */
 export function ViewAllRow({ onClick }: { onClick: () => void }) {

@@ -36,6 +36,7 @@ import {
   RenameMenuItem,
   rowContextMenu,
   rowIconButtonClass,
+  VIEW_ALL_EMPTY_CLASS,
 } from './sidebarActions';
 import { InlineRenameInput } from './sidebarMenus';
 import {
@@ -125,6 +126,8 @@ export interface SidebarRowsApi {
   moduleMenuOpen: SidebarModule | null;
   onOpenModuleMenu: (moduleId: SidebarModule, anchor: HTMLElement) => void;
   reorder: SidebarReorderApi;
+  /** Roomier rows for the full-list canvas tab. */
+  viewAll?: boolean;
 }
 
 export function sidebarRows(api: SidebarRowsApi) {
@@ -183,7 +186,19 @@ export function sidebarRows(api: SidebarRowsApi) {
     moduleMenuOpen,
     onOpenModuleMenu,
     reorder,
+    viewAll = false,
   } = api;
+
+  const emptyRowClass = viewAll ? VIEW_ALL_EMPTY_CLASS : EMPTY_ROW_CLASS;
+  const rowSize = viewAll ? 'h-10 px-3 text-sm' : 'h-7 px-2 rounded-md text-[13px]';
+  const itemRowSize = viewAll
+    ? 'h-10 pl-3 pr-2 text-sm'
+    : 'h-7 pl-2 pr-1 rounded-md text-[13px]';
+  const rowGap = viewAll ? 'gap-2' : 'gap-1.5';
+  const chevronSize = viewAll ? 'w-3.5 h-3.5' : 'w-3 h-3';
+  const glyphSize = viewAll ? 'w-4 h-4' : 'w-3.5 h-3.5';
+  const fileGlyphSize = viewAll ? 'w-4 h-4' : 'w-3 h-3';
+  const emojiSize = viewAll ? 'w-5 text-[17px]' : 'w-4 text-[15px]';
 
   const renderFavoriteMenuItem = (file: WorkspaceFile, close: () => void) => {
     if (!onToggleFavorite) return null;
@@ -358,7 +373,7 @@ export function sidebarRows(api: SidebarRowsApi) {
             else onOpenFile(entry.id);
           }}
           onContextMenu={(event) => rowContextMenu(event, () => setOpenMenuId(entry.id))}
-          className={`group relative flex items-center justify-between h-7 px-2 rounded-md text-[13px] transition cursor-pointer ${
+          className={`group relative flex items-center justify-between transition cursor-pointer ${rowSize} ${
             isFolder ? '' : 'active:cursor-grabbing'
           } ${draggingItemId === entry.id ? 'opacity-40' : ''} ${
             isMenuOpen
@@ -367,27 +382,27 @@ export function sidebarRows(api: SidebarRowsApi) {
           }`}
         >
           {reorderLine('files', entry.id)}
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className={`flex items-center min-w-0 flex-1 ${rowGap}`}>
             {isFolder ? (
               <>
                 {isExpanded ? (
-                  <ChevronDown className="w-3 h-3 text-zinc-400 shrink-0" />
+                  <ChevronDown className={`${chevronSize} text-zinc-400 shrink-0`} />
                 ) : (
-                  <ChevronRight className="w-3 h-3 text-zinc-400 shrink-0" />
+                  <ChevronRight className={`${chevronSize} text-zinc-400 shrink-0`} />
                 )}
                 {isExpanded ? (
-                  <FolderOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <FolderOpen className={`${glyphSize} text-indigo-500 shrink-0`} />
                 ) : (
-                  <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <Folder className={`${glyphSize} text-indigo-500 shrink-0`} />
                 )}
               </>
             ) : (
               <>
-                <span className="w-3 shrink-0" />
+                <span className={`${viewAll ? 'w-3.5' : 'w-3'} shrink-0`} />
                 {isPdfFile(entry) ? (
-                  <PdfPageIcon className="w-3 h-3 text-rose-600 shrink-0" />
+                  <PdfPageIcon className={`${fileGlyphSize} text-rose-600 shrink-0`} />
                 ) : (
-                  <FileText className="w-3 h-3 text-zinc-400 shrink-0" />
+                  <FileText className={`${fileGlyphSize} text-zinc-400 shrink-0`} />
                 )}
               </>
             )}
@@ -443,7 +458,7 @@ export function sidebarRows(api: SidebarRowsApi) {
             <div
               data-row-menu
               onClick={(e) => e.stopPropagation()}
-              className={`absolute right-1 top-7 z-30 w-44 ${MENU_PANEL_CLASS}`}
+              className={`absolute right-1 z-30 w-44 ${viewAll ? 'top-10' : 'top-7'} ${MENU_PANEL_CLASS}`}
             >
               {onRenameFile && (
                 <RenameMenuItem onRename={() => beginRename(`entry:${entry.id}`, entry.name)} />
@@ -490,7 +505,7 @@ export function sidebarRows(api: SidebarRowsApi) {
             {children.length > 0 ? (
               children.map((child) => renderProjectEntry(child))
             ) : (
-              <div className={EMPTY_ROW_CLASS}>Empty folder</div>
+              <div className={emptyRowClass}>Empty folder</div>
             )}
           </div>
         )}
@@ -577,15 +592,15 @@ export function sidebarRows(api: SidebarRowsApi) {
         : undefined;
 
     const glyph = isChat ? (
-      <MessageSquare className="w-3 h-3 text-indigo-600 shrink-0" />
+      <MessageSquare className={`${fileGlyphSize} text-indigo-600 shrink-0`} />
     ) : file.icon ? (
-      <span className="shrink-0 w-4 text-center text-[15px] leading-none">{file.icon}</span>
+      <span className={`shrink-0 text-center leading-none ${emojiSize}`}>{file.icon}</span>
     ) : (
-      <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+      <FileText className={`${glyphSize} text-zinc-400 shrink-0`} />
     );
     // Same width as the note/file chevron so chat icons line up. Not interactive.
     const indentChevron = isChat ? (
-      <ChevronRight className="w-3 h-3 shrink-0 invisible" aria-hidden />
+      <ChevronRight className={`${chevronSize} shrink-0 invisible`} aria-hidden />
     ) : null;
 
     return (
@@ -593,7 +608,7 @@ export function sidebarRows(api: SidebarRowsApi) {
         key={file.id}
         data-chat-row={file.id}
         data-chat-drag-row
-        className={`group relative flex items-center justify-between h-7 pl-2 pr-1 rounded-md text-[13px] transition ${
+        className={`group relative flex items-center justify-between transition ${itemRowSize} ${
           draggingItemId === file.id ? 'opacity-40' : ''
         } ${
           isActive || isMenuOpen
@@ -610,7 +625,7 @@ export function sidebarRows(api: SidebarRowsApi) {
       >
         {reorderLine('chat', file.id)}
         {renaming ? (
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className={`flex items-center min-w-0 flex-1 ${rowGap}`}>
             {indentChevron}
             {glyph}
             {renderInlineRename(menuId, label, isChat ? 'Rename chat' : 'Rename note', (value) => {
@@ -631,7 +646,7 @@ export function sidebarRows(api: SidebarRowsApi) {
               'chat'
             )}
             onClick={() => onOpenFile(file.id)}
-            className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing"
+            className={`flex items-center min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing ${rowGap}`}
           >
             {indentChevron}
             {glyph}
@@ -671,24 +686,20 @@ export function sidebarRows(api: SidebarRowsApi) {
 
   const favoriteGlyph = (file: WorkspaceFile) => {
     if (file.type === 'chat') {
-      return <MessageSquare className="w-3 h-3 text-indigo-600 shrink-0" />;
+      return <MessageSquare className={`${fileGlyphSize} text-indigo-600 shrink-0`} />;
     }
     if (file.type === 'folder') {
-      return <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />;
+      return <Folder className={`${glyphSize} text-indigo-500 shrink-0`} />;
     }
     if (file.icon) {
       return (
-        <span className="shrink-0 w-4 text-center text-[15px] leading-none">{file.icon}</span>
+        <span className={`shrink-0 text-center leading-none ${emojiSize}`}>{file.icon}</span>
       );
     }
     if (file.type !== 'note' && isPdfFile(file)) {
-      return <PdfPageIcon className="w-3 h-3 text-rose-600 shrink-0" />;
+      return <PdfPageIcon className={`${fileGlyphSize} text-rose-600 shrink-0`} />;
     }
-    return (
-      <FileText
-        className={`${file.type === 'note' ? 'w-3.5 h-3.5' : 'w-3 h-3'} text-zinc-400 shrink-0`}
-      />
-    );
+    return <FileText className={`${file.type === 'note' ? glyphSize : fileGlyphSize} text-zinc-400 shrink-0`} />;
   };
 
   const renderFavoriteRow = (
@@ -742,8 +753,10 @@ export function sidebarRows(api: SidebarRowsApi) {
         <div
           data-favorite-row={file.id}
           data-chat-drag-row={isFolder ? undefined : ''}
-          style={{ paddingLeft: `${8 + depth * 14}px` }}
-          className={`group relative flex items-center justify-between h-7 pr-1 rounded-md text-[13px] transition ${
+          style={{ paddingLeft: `${(viewAll ? 12 : 8) + depth * (viewAll ? 16 : 14)}px` }}
+          className={`group relative flex items-center justify-between transition ${
+            viewAll ? 'h-10 pr-2 text-sm' : 'h-7 pr-1 rounded-md text-[13px]'
+          } ${
             draggingItemId === file.id ? 'opacity-40' : ''
           } ${
             isActive || isMenuOpen
@@ -773,9 +786,9 @@ export function sidebarRows(api: SidebarRowsApi) {
                 className="w-4 h-4 shrink-0 flex items-center justify-center text-zinc-400 hover:text-zinc-700 cursor-pointer"
               >
                 {expanded ? (
-                  <ChevronDown className="w-3 h-3" />
+                  <ChevronDown className={`${chevronSize}`} />
                 ) : (
-                  <ChevronRight className="w-3 h-3" />
+                  <ChevronRight className={`${chevronSize}`} />
                 )}
               </button>
             ) : (
@@ -783,7 +796,7 @@ export function sidebarRows(api: SidebarRowsApi) {
                 className="w-4 h-4 shrink-0 flex items-center justify-center"
                 aria-hidden
               >
-                <ChevronRight className="w-3 h-3 invisible" />
+                <ChevronRight className={`${chevronSize} invisible`} />
               </span>
             )}
             <button
@@ -803,7 +816,7 @@ export function sidebarRows(api: SidebarRowsApi) {
                 }
                 onOpenFile(file.id);
               }}
-              className={`flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer ${
+              className={`flex items-center min-w-0 flex-1 text-left cursor-pointer ${rowGap} ${
                 isFolder ? '' : 'active:cursor-grabbing'
               }`}
             >

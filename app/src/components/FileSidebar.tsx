@@ -5,6 +5,7 @@ import {
   Link2,
   Mail,
   PanelRight,
+  Plus,
   Search,
   Settings,
   Trash2,
@@ -43,11 +44,13 @@ import {
 import { MENU_DANGER_CLASS, MENU_ITEM_CLASS, MENU_PANEL_CLASS } from './solidChrome';
 import {
   EMPTY_ROW_CLASS,
+  GhostActionButton,
   LibraryAddActions,
   ProjectAddActions,
   ProjectTagActions,
   RenameMenuItem,
   ViewAllRow,
+  VIEW_ALL_EMPTY_CLASS,
 } from './sidebar/sidebarActions';
 import { FloatingRowMenu } from './sidebar/sidebarMenus';
 import { ModuleOptionsMenu } from './sidebar/ModuleOptionsMenu';
@@ -842,6 +845,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     moduleMenuOpen: moduleMenu?.moduleId ?? null,
     onOpenModuleMenu: openModuleMenu,
     reorder,
+    viewAll: isViewAll,
   });
 
   const moduleMenuFileId = openMenuId?.startsWith('module:')
@@ -867,13 +871,18 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   const lastVisibleModule = visibleModules[visibleModules.length - 1] ?? null;
 
   const renderModuleBody = (moduleId: SidebarModule) => {
+    const bodyClass = isViewAll
+      ? 'min-h-0 overflow-y-auto overscroll-contain rounded-xl border border-white/60 divide-y divide-white/50'
+      : 'mt-0.5 space-y-px pb-1';
+    const emptyClass = isViewAll ? VIEW_ALL_EMPTY_CLASS : EMPTY_ROW_CLASS;
+
     if (moduleId === 'files') {
       return (
-        <div className="mt-0.5 space-y-px pb-1">
+        <div className={bodyClass}>
           {visibleTopFileEntries.length > 0 ? (
             visibleTopFileEntries.map((entry) => renderProjectEntry(entry))
           ) : (
-            <div className={EMPTY_ROW_CLASS}>
+            <div className={emptyClass}>
               {libraryIsEmpty ? 'No files yet' : 'No files found'}
             </div>
           )}
@@ -886,11 +895,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
     if (moduleId === 'favorites') {
       return (
-        <div className="mt-0.5 space-y-px pb-1">
+        <div className={bodyClass}>
           {favoriteItems.length > 0 ? (
             favoriteItems.map((file) => renderFavoriteRow(file))
           ) : (
-            <div className={EMPTY_ROW_CLASS}>No favorites found</div>
+            <div className={emptyClass}>No favorites found</div>
           )}
           {favoritesHasMore && !isViewAll && (
             <ViewAllRow onClick={() => onOpenViewAll?.('favorites')} />
@@ -901,7 +910,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
     if (moduleId === 'notes') {
       return (
-        <div className="mt-0.5 space-y-px pb-1">
+        <div className={bodyClass}>
           {noteFiles.length > 0 ? (
             <NotesTree
               notes={noteFiles}
@@ -932,9 +941,10 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
               canReorder={moduleOptions.notes.sort === 'manual'}
               rootLimit={isViewAll ? undefined : moduleOptions.notes.show}
               onViewAll={isViewAll ? undefined : () => onOpenViewAll?.('notes')}
+              viewAll={isViewAll}
             />
           ) : (
-            <div className={EMPTY_ROW_CLASS}>No notes found</div>
+            <div className={emptyClass}>No notes found</div>
           )}
         </div>
       );
@@ -942,10 +952,10 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
     if (moduleId === 'chat') {
       return (
-        <div className="mt-0.5 space-y-px pb-1">
+        <div className={bodyClass}>
           {chatFiles.map((file) => renderModuleItemRow(file))}
           {chatFiles.length === 0 && (
-            <div className={EMPTY_ROW_CLASS}>No chats found</div>
+            <div className={emptyClass}>No chats found</div>
           )}
           {chatHasMore && !isViewAll && (
             <ViewAllRow onClick={() => onOpenViewAll?.('chat')} />
@@ -957,6 +967,60 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     return null;
   };
 
+  const viewAllMeta = viewAllModule ? MODULE_META[viewAllModule] : null;
+  const ViewAllIcon = viewAllMeta?.icon;
+  const viewAllCount = !viewAllModule
+    ? 0
+    : viewAllModule === 'files'
+      ? topFileEntries.length
+      : viewAllModule === 'favorites'
+        ? favoriteItemsAll.length
+        : viewAllModule === 'notes'
+          ? noteFiles.filter((file) => !favoriteQuery || noteMatchesFavoriteQuery(file)).length
+          : chatFilesAll.length;
+
+  const viewAllActions = (moduleId: SidebarModule) => {
+    if (moduleId === 'notes') {
+      return (
+        <GhostActionButton
+          onClick={() => onCreateFile('note', NOTES_FOLDER)}
+          icon={<Plus className="h-3.5 w-3.5" />}
+        >
+          New note
+        </GhostActionButton>
+      );
+    }
+    if (moduleId === 'chat') {
+      return (
+        <GhostActionButton
+          onClick={() => onCreateFile('chat', CHATS_FOLDER)}
+          icon={<Plus className="h-3.5 w-3.5" />}
+        >
+          New chat
+        </GhostActionButton>
+      );
+    }
+    if (moduleId === 'files' && onImport) {
+      return (
+        <div className="flex gap-1">
+          <GhostActionButton
+            onClick={() => onImport('file', FILES_FOLDER)}
+            icon={<Plus className="h-3.5 w-3.5" />}
+          >
+            Add file
+          </GhostActionButton>
+          <GhostActionButton
+            onClick={() => onImport('folder', FILES_FOLDER)}
+            icon={<Plus className="h-3.5 w-3.5" />}
+          >
+            Add folder
+          </GhostActionButton>
+        </div>
+      );
+    }
+    return null;
+  };
+
   return (
     <aside
       style={
@@ -964,7 +1028,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       }
       className={
         isViewAll
-          ? 'flex h-full w-full flex-col overflow-y-auto px-6 py-4'
+          ? 'flex h-full w-full flex-col overflow-hidden bg-transparent'
           : 'liquid-glass-panel relative z-20 flex h-full shrink-0 flex-col rounded-2xl select-none'
       }
     >
@@ -1035,7 +1099,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         ref={moduleListRef}
         className={
           isViewAll
-            ? 'w-full max-w-3xl mx-auto space-y-1'
+            ? 'mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col px-8 py-10'
             : 'no-scrollbar flex-1 min-h-0 overflow-y-auto px-1.5 pt-1.5 pb-1 space-y-1'
         }
         onDragOver={(e) => {
@@ -1089,10 +1153,14 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           setDragOver(null);
         }}
       >
-        {isViewAll && viewAllModule && (
-          <div className="mb-2 px-1.5 text-sm font-semibold text-zinc-700">
-            {MODULE_META[viewAllModule].label}
-          </div>
+        {isViewAll && viewAllMeta && (
+          <header className="mb-8 shrink-0">
+            <div className="liquid-glass-control mb-3 flex h-14 w-14 items-center justify-center rounded-2xl">
+              {ViewAllIcon && <ViewAllIcon className="h-7 w-7 text-indigo-500" />}
+            </div>
+            <h1 className="text-3xl font-semibold text-zinc-900">{viewAllMeta.label}</h1>
+            <p className="mt-2 text-sm text-zinc-500">{viewAllMeta.description}</p>
+          </header>
         )}
         {visibleModules.map((moduleId, index) => {
           const isDragging = draggingId === moduleId;
@@ -1155,9 +1223,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                 setDraggingId(null);
                 setDragOver(null);
               }}
-              className={`relative ${index > 0 ? 'mt-3' : ''} ${
-                isDragging ? 'opacity-40' : ''
-              }`}
+              className={
+                isViewAll
+                  ? 'relative flex min-h-0 flex-1 flex-col'
+                  : `relative ${index > 0 ? 'mt-3' : ''} ${isDragging ? 'opacity-40' : ''}`
+              }
             >
               {showBeforeLine && (
                 <div
@@ -1171,8 +1241,25 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                   className="absolute left-2 right-2 -bottom-1.5 h-0.5 rounded-full bg-zinc-400 z-10"
                 />
               )}
-              {!isViewAll && renderModuleHeader(moduleId)}
-              {(isViewAll || !collapsedModules[moduleId]) && renderModuleBody(moduleId)}
+              {isViewAll ? (
+                <>
+                  <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+                    <h2 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                      {viewAllMeta?.allLabel}
+                      <span className="ml-2 font-normal normal-case tracking-normal text-zinc-400/80">
+                        {viewAllCount} {viewAllCount === 1 ? 'item' : 'items'}
+                      </span>
+                    </h2>
+                    {viewAllActions(moduleId)}
+                  </div>
+                  {renderModuleBody(moduleId)}
+                </>
+              ) : (
+                <>
+                  {renderModuleHeader(moduleId)}
+                  {!collapsedModules[moduleId] && renderModuleBody(moduleId)}
+                </>
+              )}
             </section>
           );
         })}

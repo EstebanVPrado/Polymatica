@@ -22,7 +22,7 @@ The note tree shows one row per note. A row shows a chevron, an icon, a label, a
 
 - [x] The chevron appears only on notes with children. It points right when the branch is collapsed and down when it is open. Clicking it expands or collapses that branch. Notes without children leave the chevron space empty. Child rows are indented under their parent.
 - [x] The icon is the note’s emoji, or a page icon when the note has none. This rule applies wherever the note’s icon appears, including the tree and inline links.
-- [x] The label is the note's name, or **New note** if it has no name. This fallback applies wherever a note's name appears: the tree, tab, breadcrumb, and inline links ([Note Title](#note-title)).
+- [x] The label is the note's name, or **New note** if it has no name. This fallback applies wherever a note's name appears: the tree, the Notes view-all tab, project lists, tab, breadcrumb, and inline links ([Note Title](#note-title), [Show Limit and View All](../002-sidebar/product.md#show-limit-and-view-all), [What Each View Shows](../005-projects/product.md#what-each-view-shows)).
 - [x] On hover, the row shows `+` (new subpage) and `…` (menu). The open note’s row shows the active row state from the [Design System](../../design-system.md#accent-and-interactive-states), and `…` keeps it while its menu is open.
 - [x] Right-clicking a note row in the side bar opens that row’s `…` menu.
 - [x] The `…` menu is **Rename**, **Duplicate**, **Add to favorites** or **Remove from favorites**, **Copy path**, **Open in new split pane**, **Add to project**, **Remove from project**, and **Delete**. 
@@ -35,8 +35,12 @@ See [What Each View Shows](../005-projects/product.md#what-each-view-shows).
 
 ### UX
 
-- [x] Create a note or subpage: In the Notes side bar module, `+` or ⌘N creates a note. 
-- [x] For a subpage under a note, use the row's `+`. The new note or subpage appears immediately, before saving.
+- [x] Create a note or subpage: In the Notes side bar module, `+` or ⌘N creates a note.
+- [x] For a subpage under a note, use the row's `+`.
+- [x] A new note or subpage is saved as soon as it is created, even while it is empty.
+- [x] A new note or subpage appears immediately in the Notes side bar module, the Notes view-all tab, and every project list that includes it ([Show Limit and View All](../002-sidebar/product.md#show-limit-and-view-all), [What Each View Shows](../005-projects/product.md#what-each-view-shows)).
+  - [x] While the note is empty, its label in those lists is **New note** ([Note Title](#note-title)).
+  - [x] Closing its tab leaves the note saved and listed, like any other note.
 - [x] New note position: A new note or subpage is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → Notes. See [Settings → Notes](../010-settings/product.md#notes).
 - [x] While the Notes module sorts by **Last Edited**, a new note or subpage takes its place by that sort; **New note position** applies while the module sorts by **Manual** ([Module Options](../002-sidebar/product.md#module-options)).
 - [x] Open a note:
@@ -82,7 +86,7 @@ Note Body:
 - [x] Page: When a note is open, everything below the header sits on the note page ([Design System](../../design-system.md#material)), edge to edge and top to bottom. The title, body, and side gutters share this background.
 - [x] Heading and text size: Headings and body text follow [Typography](../../design-system.md#typography).
 - [x] Paragraph spacing: Consecutive paragraphs in the note body have more space between them than the lines inside one paragraph ([Typography](../../foundation/design-system.md#typography)).
-- [x] Note body: A new note opens with one empty paragraph under the title, with no heading and no starter text. A note is blank while its title is **New note** and its body contains only empty paragraphs.
+- [x] Note body: A new note opens with one empty paragraph under the title, with no heading and no starter text. A note is empty while its title is **New note** and its body contains only empty paragraphs, and it stays saved and listed.
 - [x] Title and body alignment: When a note is open, the title and body text share the same left edge.
 
 Tables:
@@ -98,7 +102,6 @@ Tables:
   - [x] If the note has a cover, show **Remove** and **Upload Image**.
     - [x] **Remove** removes the cover.
     - [x] **Upload Image** opens the file picker and uses the chosen image as the cover.
-- [x] Close a blank note: When the user closes the tab of a blank note, the note drops from the sidebar.
 
 #### Note Title
 

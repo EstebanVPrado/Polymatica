@@ -300,17 +300,6 @@ function makeDraftNote(
   };
 }
 
-/** Puts a new note at the top or bottom of its siblings. */
-function placeCreatedNote(draft: WorkspaceFile, library: WorkspaceFile[]): WorkspaceFile {
-  return {
-    ...draft,
-    order: orderForNewSibling(
-      noteSiblings(library, draft.folder, draft.name),
-      readNewNotePosition()
-    ),
-  };
-}
-
 function makeDraftChat(
   library: WorkspaceFile[],
   project: string | null,
@@ -2073,6 +2062,56 @@ export function App() {
     settleHome();
   };
 
+  /** Saves a new note on disk at once, so an empty note is still a real file. */
+  const createNoteFile = async (
+    folder: string,
+    project: string | null,
+    desiredName?: string
+  ): Promise<WorkspaceFile> => {
+    const api = window.polymatica;
+    if (!api) throw new Error('Open the Polymatica window to create a note.');
+    const name = desiredName
+      ? uniqueSiblingName(
+          filesRef.current,
+          folder,
+          desiredName.toLowerCase().endsWith('.md') ? desiredName : `${desiredName}.md`
+        )
+      : nextNoteName(filesRef.current, folder);
+    const created = (await api.createFile('note', name, folder, project)) as WorkspaceFile;
+    const order = orderForNewSibling(
+      noteSiblings(filesRef.current, folder, created.name),
+      readNewNotePosition()
+    );
+    try {
+      const next = (await api.setNoteOrder(created.id, order)) as WorkspaceFile[];
+      return next.find((file) => file.id === created.id) ?? { ...created, order };
+    } catch {
+      return { ...created, order };
+    }
+  };
+
+  const adoptCreatedNote = (created: WorkspaceFile) => {
+    commitFiles((prev) =>
+      prev.some((file) => file.id === created.id)
+        ? prev.map((file) => (file.id === created.id ? { ...file, ...created } : file))
+        : [...prev, created]
+    );
+  };
+
+  const openCreatedNote = (created: WorkspaceFile, pane?: PaneKey, launcherId?: string) => {
+    adoptCreatedNote(created);
+    revealDraftInSidebar(created);
+    setInitialFocusId(created.id);
+    setLayout((prev) => {
+      const opened = launcherId
+        ? replaceLauncher(prev, launcherId, created.id, pane ?? 'main')
+        : openFileInLayout(prev, created.id, pane);
+      layoutRef.current = opened;
+      return opened;
+    });
+    settleHome();
+  };
+
   const handleCreateFile = async (
     type: 'note' | 'chat',
     targetFolder?: string,
@@ -2082,15 +2121,20 @@ export function App() {
     if (!window.polymatica) return;
     const folder = targetFolder ?? (type === 'note' ? NOTES_FOLDER : CHATS_FOLDER);
     const project = projectFolder === undefined ? activeLibraryProject() : projectFolder;
-    const draft =
-      type === 'note'
-        ? placeCreatedNote(makeDraftNote(filesRef.current, folder, project), filesRef.current)
-        : makeDraftChat(
-            filesRef.current,
-            project,
-            undefined,
-            workspaceDefaultModelId ?? ''
-          );
+    if (type === 'note') {
+      try {
+        openCreatedNote(await createNoteFile(folder, project), pane);
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : 'Could not create that note');
+      }
+      return;
+    }
+    const draft = makeDraftChat(
+      filesRef.current,
+      project,
+      undefined,
+      workspaceDefaultModelId ?? ''
+    );
     openDraftFile(draft, pane);
   };
   createFileRef.current = handleCreateFile;
@@ -2106,11 +2150,12 @@ export function App() {
 
   const handleLauncherNote = async (pane: PaneKey, launcherId: string) => {
     if (!window.polymatica) return;
-    const draft = placeCreatedNote(
-      makeDraftNote(filesRef.current, NOTES_FOLDER, activeLibraryProject()),
-      filesRef.current
-    );
-    openDraftFile(draft, pane, launcherId);
+    try {
+      const created = await createNoteFile(NOTES_FOLDER, activeLibraryProject());
+      openCreatedNote(created, pane, launcherId);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not create that note');
+    }
   };
 
   const handleLauncherChat = async (pane: PaneKey, launcherId: string) => {
@@ -3444,16 +3489,17 @@ export function App() {
     adoptDiskFilesRef.current(next);
   };
 
-  const handleCreateChildNote = (parentId: string) => {
+  const handleCreateChildNote = async (parentId: string) => {
     const parent = filesRef.current.find((f) => f.id === parentId);
     if (!parent) return;
     ensureNoteExpanded(noteRelPath(parent));
     const project = directNoteProject(parent) ?? activeLibraryProject();
-    const draft = placeCreatedNote(
-      makeDraftNote(filesRef.current, companionFolderForParent(parent), project),
-      filesRef.current
-    );
-    openDraftFile(draft);
+    try {
+      const created = await createNoteFile(companionFolderForParent(parent), project);
+      openCreatedNote(created);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not create that subpage');
+    }
   };
 
   const handleCreateChildPage = async (parentFileId: string, title: string): Promise<string | null> => {
@@ -3461,14 +3507,16 @@ export function App() {
     if (!parent) return null;
     const folder = companionFolderForParent(parent);
     const project = directNoteProject(parent) ?? activeLibraryProject();
-    const draft = placeCreatedNote(
-      makeDraftNote(filesRef.current, folder, project, `${title}.md`),
-      filesRef.current
-    );
-    commitFiles((prev) => [...prev, draft]);
-    ensureNoteExpanded(noteRelPath(parent));
-    revealDraftInSidebar(draft);
-    return draft.id;
+    try {
+      const created = await createNoteFile(folder, project, `${title}.md`);
+      adoptCreatedNote(created);
+      ensureNoteExpanded(noteRelPath(parent));
+      revealDraftInSidebar(created);
+      return created.id;
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not create that subpage');
+      return null;
+    }
   };
 
   const handleCopyNotePath = async (rel: string) => {

@@ -19,7 +19,7 @@ DON'T IMPLEMENT THE SPEC, ONLY MODIFY THE SPEC!
         Add a new requirement. Put it under the matching `##` section or add a section only if none fits.
 
   Rules to add/edit the new feature:
-    - Update the `product.md` files with one testable behavior per checkbox in product language (what, not how).
+  - Update the `product.md` files with one testable behavior per checkbox in product language (what, not how).
     -  If the requirement affects the build, update the feature's `tech.md` too.
     - Link behavior owned by another feature to that feature's requirement.
     - Use empty checkboxes `- [ ]`

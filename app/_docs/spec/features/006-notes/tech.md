@@ -17,10 +17,10 @@
 
 ## Note Tree
 
-- [x] A note created from the sidebar is placed at `notes/`. Nothing is written under `notes/` until the note has a real title or body. Typing a real title in the title field, or a real body in the note, creates the file. Closing a tab while the title is still **New note** and the body is only empty paragraphs writes nothing.
-- [x] When a note has no child pages, clearing the title and the body removes the file.
+- [x] A note created from the sidebar is placed at `notes/` and written at once, even while its title and body are empty. Until the user types a real title, the file uses the next generated `New note.md` name (`New note 2.md` when that name is taken) and a generated front matter `title` of `New note`, so every list labels it **New note**. Closing its tab leaves the file in place.
+- [x] Clearing the title and the body leaves the note saved as an empty note; only **Delete** removes the file.
 - [x] When the file still has a generated `New note` name, clearing the title leaves that file name as it is.
-- [x] A subpage is stored when it has a real title or body.
+- [x] A subpage is written at once, even while empty, as a child `.md` in the parent companion folder.
 - [x] Expanded paths are stored under `notes.expanded`.
 - [x] Favorites are notes, chats, files, and folders, stored under `sidebar.favorites`. A note path already stored under `notes.favorites` stays a favorite note.
 - [x] Dropping a note row on an open note inserts a `pageLink`.

@@ -8,7 +8,9 @@ DON'T IMPLEMENT THE SPEC, ONLY MODIFY THE SPEC!
 
 1. Read foundation spec files in `../foundation` and the spec files in `../features/` related to that feature.
 
-3. Is something critical missing in the human's new requirement? If yes, ask human for clarifications or decisions. Make a list of clarifications/questions and include a suggestion.
+3. Is something CRITICAL missing in the human's new requirement? 
+
+If yes, ask human for clarifications or decisions. Make a list of clarifications/questions and include a suggestion.
 
 4. Finally, add / edit new requirement(s):
     
@@ -20,6 +22,7 @@ DON'T IMPLEMENT THE SPEC, ONLY MODIFY THE SPEC!
 
   Rules to add/edit the new feature:
   - Update the `product.md` files with one testable behavior per checkbox in product language (what, not how).
-    -  If the requirement affects the build, update the feature's `tech.md` too.
-    - Link behavior owned by another feature to that feature's requirement.
-    - Use empty checkboxes `- [ ]`
+  - Consolidate the requirement into 
+  - Link behavior owned by another feature to that feature's requirement.
+  - Use empty checkboxes `- [ ]`
+  -  If the requirement affects the build, update the feature's `tech.md` too.

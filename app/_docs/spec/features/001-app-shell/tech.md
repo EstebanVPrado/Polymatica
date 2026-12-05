@@ -5,12 +5,20 @@ How the Electron frame is built. Behavior is in [Requirements](./product.md), th
 ## Process and Window
 
 - [x] One Electron main process (`electron/main.ts`) creates one `BrowserWindow` from `app.whenReady()`, after `app.setName('Polymatica')` and `createMenu()` have run.
-- [x] The window is 1360×860 with a 920×600 minimum, `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 21, y: 21 }`, `backgroundColor: '#e4e9f4'`, and `title: 'Polymatica'`.
+- [x] The default window is 1360×860 with a 920×600 minimum, `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 21, y: 21 }`, `backgroundColor: '#e4e9f4'`, and `title: 'Polymatica'`. Stored bounds replace the default size and position ([Window State](#window-state)).
 - [x] `webPreferences` use the compiled `dist-electron/electron/preload.js`, `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: false`. The renderer reaches disk, dialogs, and the network only through `window.polymatica`.
 - [x] `isDev` is true only when the app is unpackaged and `ELECTRON_START_URL` is set. In dev the window loads that URL; otherwise it loads `dist/index.html` resolved from `__dirname/../../dist/index.html`.
 - [x] `setWindowOpenHandler` sends a target to `shell.openExternal` and denies opening a second in-app window.
 - [x] macOS recreates the window on `activate` when none is open; `window-all-closed` quits on every platform except macOS; `will-quit` flushes and drops the remembered workstation and unregisters global shortcuts.
 - [x] In dev the Dock icon is `build/icon.png` set with `app.dock.setIcon`; a packaged build takes its icon from electron-builder `mac.icon`.
+
+## Window State
+
+- [x] `electron/windowState.ts` stores the window bounds in `app.getPath('userData')/polymatica-window.json` as `{ x, y, width, height, maximized }`, beside the project catalog, so the state is machine-local and not written to a workspace.
+- [x] On launch, the stored bounds are applied and a size below the 920×600 minimum is raised to the minimum. A window that is partly off-screen is moved into the nearest display’s work area without resizing; a window whose bounds do not intersect any display’s work area falls back to 1360×860 centered on the primary display.
+- [x] `maximized` is written when the window maximizes or unmaximizes and read after the normal bounds are applied, so a maximized window reopens maximized. The normal bounds are kept while maximized, so unmaximizing returns to them. Fullscreen is not stored.
+- [x] Bounds and `maximized` are written when the window moves, resizes, maximizes, or unmaximizes (debounced) and when it closes, so the latest window state survives a quit.
+- [x] The macOS `activate` recreation and the first launch read the same file, so reopening the window after every window is closed restores the same size, position, and maximized state.
 
 ## Identity
 

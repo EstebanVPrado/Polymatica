@@ -5,6 +5,7 @@ import os from 'node:os'
 import { IPC } from '../shared/ipc'
 import { ProjectStore } from './project'
 import { clearActiveProject, forgetProject, projectSnapshot, rememberProject } from './catalog'
+import { flushWindowState, initialWindowState, scheduleWindowStateSave } from './windowState'
 import {
   configuredProviderIds,
   providersFromEnv,
@@ -254,9 +255,9 @@ function createMenu() {
 }
 
 function createWindow() {
+  const restored = initialWindowState()
   mainWindow = new BrowserWindow({
-    width: 1360,
-    height: 860,
+    ...restored.bounds,
     minWidth: 920,
     minHeight: 600,
     title: 'Polymatica',
@@ -299,7 +300,16 @@ function createWindow() {
     }
   })
 
+  const win = mainWindow
+  win.on('move', () => scheduleWindowStateSave(win))
+  win.on('resize', () => scheduleWindowStateSave(win))
+  win.on('maximize', () => scheduleWindowStateSave(win))
+  win.on('unmaximize', () => scheduleWindowStateSave(win))
+  win.on('restore', () => scheduleWindowStateSave(win))
+  if (restored.maximized) win.maximize()
+
   mainWindow.on('close', () => {
+    flushWindowState(mainWindow)
     dropRememberedWorkstation()
   })
 
@@ -410,6 +420,7 @@ app.whenReady().then(async () => {
 })
 
 app.on('will-quit', () => {
+  flushWindowState(mainWindow)
   dropRememberedWorkstation()
   globalShortcut.unregisterAll()
 })

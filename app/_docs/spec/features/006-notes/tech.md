@@ -7,7 +7,8 @@
 - [x] A nested list item is a real child block, up to five levels.
 - [x] Front matter holds `title`, `icon`, `updated`, and `path`, and, when set, `cover`, `color`, `order`, and `project`. Block ids live in the editor session and are not written to the file.
 - [x] Choosing an icon writes it to front matter `icon`.
-- [x] Child pages live in a companion folder beside the parent (`notes/Parent.md` → `notes/Parent/Child.md`). Sibling order is `order` in front matter. A subpage created from the note tree and one created from a subpage block are the same child file. `/page` and Turn into → Subpage create that child `.md` in the parent companion folder.
+- [x] Child pages live in a companion folder beside the parent (`notes/Parent.md` → `notes/Parent/Child.md`). Sibling order under **Manual** is `order` in front matter. A subpage created from the note tree and one created from a subpage block are the same child file. `/page` and Turn into → Subpage create that child `.md` in the parent companion folder.
+- [x] Under **Last Edited**, note siblings sort by `updatedAtMs` newest first, then title ([Side Bar Implementation](../002-sidebar/tech.md#rendering-and-data-flow)).
 - [x] A `referencesTable` serializes as a Markdown table in the note.
 - [x] A table parses from and saves as a GFM pipe table.
 - [x] Covers and note images are copied into `.polymatica/assets/`. An image pasted from the clipboard is stored there. The main process serves the bytes back to the editor.

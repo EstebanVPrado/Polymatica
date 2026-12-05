@@ -754,11 +754,48 @@ export const DEFAULT_SIDEBAR_MODULE_ORDER = ['favorites', 'notes', 'chat', 'file
 
 export type SidebarModuleId = (typeof DEFAULT_SIDEBAR_MODULE_ORDER)[number];
 
+export const SIDEBAR_MODULE_SORTS = ['manual', 'lastEdited'] as const;
+export type SidebarModuleSort = (typeof SIDEBAR_MODULE_SORTS)[number];
+
+export const SIDEBAR_SHOW_OPTIONS = [5, 10, 15, 20, 50, 100] as const;
+export type SidebarShowOption = (typeof SIDEBAR_SHOW_OPTIONS)[number];
+
+export interface SidebarModuleOptions {
+  sort: SidebarModuleSort;
+  show: SidebarShowOption;
+}
+
+export type SidebarModuleOptionsMap = Partial<Record<SidebarModuleId, SidebarModuleOptions>>;
+export type SidebarManualOrder = Partial<Record<SidebarModuleId, string[]>>;
+
+export const DEFAULT_SIDEBAR_MODULE_OPTIONS: SidebarModuleOptions = {
+  sort: 'lastEdited',
+  show: 10,
+};
+
+export function isSidebarModuleSort(value: unknown): value is SidebarModuleSort {
+  return (
+    typeof value === 'string' &&
+    (SIDEBAR_MODULE_SORTS as readonly string[]).includes(value)
+  );
+}
+
+export function isSidebarShowOption(value: unknown): value is SidebarShowOption {
+  return (
+    typeof value === 'number' &&
+    (SIDEBAR_SHOW_OPTIONS as readonly number[]).includes(value)
+  );
+}
+
 /** Sidebar layout stored in `.polymatica/workspace.json`. */
 export interface SidebarConfig {
   moduleOrder: SidebarModuleId[];
   /** Workspace-relative paths of favorite notes, chats, files, and folders. */
   favorites?: string[];
+  /** Sort and Show choices, keyed by module. A missing entry uses the defaults. */
+  moduleOptions?: SidebarModuleOptionsMap;
+  /** Manual row order, keyed by module, for modules that do not store order elsewhere. */
+  manualOrder?: SidebarManualOrder;
 }
 
 export interface NotesUiConfig {
@@ -791,8 +828,8 @@ export const SPLIT_RATIO_MAX = 0.72;
 /** One editor pane, stored by path so it still resolves after a restart. */
 export interface WorkstationPaneState {
   /**
-   * Workspace-relative file paths, `project:<folder>` home tabs, or `__launcher__`.
-   * Order is the tab strip order.
+   * Workspace-relative file paths, `project:<folder>` home tabs, `view:<module>`
+   * view-all tabs, or `__launcher__`. Order is the tab strip order.
    */
   tabs: string[];
   activeIndex: number;
@@ -849,6 +886,27 @@ export function isSidebarModuleId(value: unknown): value is SidebarModuleId {
   );
 }
 
+/** Tab id prefix for a side bar module view-all tab (`view:notes`). */
+export const SIDEBAR_VIEW_ALL_TAB_PREFIX = 'view:';
+
+export function sidebarViewAllTabId(moduleId: SidebarModuleId): string {
+  return `${SIDEBAR_VIEW_ALL_TAB_PREFIX}${moduleId}`;
+}
+
+export function isSidebarViewAllTab(tabId: string | null | undefined): boolean {
+  return (
+    typeof tabId === 'string' &&
+    tabId.startsWith(SIDEBAR_VIEW_ALL_TAB_PREFIX) &&
+    parseSidebarViewAllTabId(tabId) !== null
+  );
+}
+
+export function parseSidebarViewAllTabId(tabId: string): SidebarModuleId | null {
+  if (!tabId.startsWith(SIDEBAR_VIEW_ALL_TAB_PREFIX)) return null;
+  const moduleId = tabId.slice(SIDEBAR_VIEW_ALL_TAB_PREFIX.length);
+  return isSidebarModuleId(moduleId) ? moduleId : null;
+}
+
 /** Keep a saved order, and insert any new module where it sits in the default order. */
 export function mergeModuleOrder(stored: SidebarModuleId[]): SidebarModuleId[] {
   const unique = stored.filter((id, index) => stored.indexOf(id) === index);
@@ -876,6 +934,43 @@ function readFavoritePaths(value: unknown): string[] | undefined {
   return paths.filter((item, index) => paths.indexOf(item) === index);
 }
 
+function readSidebarModuleOptions(value: unknown): SidebarModuleOptionsMap | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const next: SidebarModuleOptionsMap = {};
+  for (const moduleId of DEFAULT_SIDEBAR_MODULE_ORDER) {
+    const entry = record[moduleId];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    if (!isSidebarModuleSort(item.sort) && !isSidebarShowOption(item.show)) continue;
+    next[moduleId] = {
+      sort: isSidebarModuleSort(item.sort)
+        ? item.sort
+        : DEFAULT_SIDEBAR_MODULE_OPTIONS.sort,
+      show: isSidebarShowOption(item.show)
+        ? item.show
+        : DEFAULT_SIDEBAR_MODULE_OPTIONS.show,
+    };
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
+function readSidebarManualOrder(value: unknown): SidebarManualOrder | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const next: SidebarManualOrder = {};
+  for (const moduleId of DEFAULT_SIDEBAR_MODULE_ORDER) {
+    const entry = record[moduleId];
+    if (!Array.isArray(entry)) continue;
+    const paths = entry
+      .filter((item): item is string => typeof item === 'string' && isSafeWorkspaceRelative(item))
+      .slice(0, 2000);
+    const unique = paths.filter((item, index) => paths.indexOf(item) === index);
+    if (unique.length > 0) next[moduleId] = unique;
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
 export function defaultSidebarConfig(): SidebarConfig {
   return {
     moduleOrder: [...DEFAULT_SIDEBAR_MODULE_ORDER],
@@ -891,13 +986,24 @@ export function normalizeSidebarConfig(value: unknown): SidebarConfig {
     : [];
   const moduleOrder = mergeModuleOrder(parsed);
   const favorites = readFavoritePaths(record.favorites);
+  const moduleOptions = readSidebarModuleOptions(record.moduleOptions);
+  const manualOrder = readSidebarManualOrder(record.manualOrder);
   return {
     moduleOrder:
       moduleOrder.length === DEFAULT_SIDEBAR_MODULE_ORDER.length
         ? moduleOrder
         : [...DEFAULT_SIDEBAR_MODULE_ORDER],
     ...(favorites !== undefined ? { favorites } : {}),
+    ...(moduleOptions !== undefined ? { moduleOptions } : {}),
+    ...(manualOrder !== undefined ? { manualOrder } : {}),
   };
+}
+
+export function sidebarModuleOptionsOf(
+  config: SidebarConfig | undefined,
+  moduleId: SidebarModuleId
+): SidebarModuleOptions {
+  return config?.moduleOptions?.[moduleId] ?? DEFAULT_SIDEBAR_MODULE_OPTIONS;
 }
 
 /**
@@ -1015,6 +1121,9 @@ function isWorkstationTabToken(value: string): boolean {
   if (value === WORKSTATION_LAUNCHER) return true;
   if (value.startsWith(USER_PROJECT_TAB_PREFIX)) {
     return isSafeWorkspaceRelative(value.slice(USER_PROJECT_TAB_PREFIX.length));
+  }
+  if (value.startsWith(SIDEBAR_VIEW_ALL_TAB_PREFIX)) {
+    return parseSidebarViewAllTabId(value) !== null;
   }
   return isSafeWorkspaceRelative(value);
 }

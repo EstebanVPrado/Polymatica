@@ -1,6 +1,6 @@
 # Canvas
 
-The canvas is the main container on the right of the [Main Screen](../001-app-shell/product.md#main-screen) and the only surface where the user works on items. It holds open items as tabs — notes, chats, files, project homes, and the **New Tab** launcher — each tab showing the content of one item, with the tab strip along the top of the panel and the active tab’s surface filling the rest of it.
+The canvas is the main container on the right of the [Main Screen](../001-app-shell/product.md#main-screen) and the only surface where the user works on items. It holds open items as tabs — notes, chats, files, project homes, side bar module view-all lists, and the **New Tab** launcher — each tab showing the content of one item, with the tab strip along the top of the panel and the active tab’s surface filling the rest of it.
 
 The canvas is divided into panes: `main` on the left and an optional split pane on the right, so the user can work on two items side by side. Each pane has its own tab strip, its own set of tabs, and its own active tab, and one pane holds the focus at a time. When `main` has no tabs and there is no split, the canvas shows the workspace home in place of a tab. The rules for where an item opens live in [Tab Strip](#tab-strip).
 

@@ -48,6 +48,22 @@ import {
   type SidebarModule,
 } from './sidebarState';
 
+export interface SidebarReorderApi {
+  dragging: { moduleId: SidebarModule; id: string } | null;
+  over: { id: string; edge: ModuleDropEdge } | null;
+  /** Start a manual reorder. Returns true when the drag is a reorder, not an attachment. */
+  begin: (
+    event: React.DragEvent<HTMLElement>,
+    moduleId: SidebarModule,
+    id: string
+  ) => boolean;
+  overRow: (event: React.DragEvent<HTMLElement>, moduleId: SidebarModule, id: string) => void;
+  leaveRow: () => void;
+  dropRow: (event: React.DragEvent<HTMLElement>, moduleId: SidebarModule, id: string) => void;
+  end: () => void;
+  canReorder: (moduleId: SidebarModule) => boolean;
+}
+
 export interface SidebarRowsApi {
   onToggleFavorite?: (rel: string) => void;
   isFavorited: (file: WorkspaceFile) => boolean;
@@ -106,6 +122,9 @@ export interface SidebarRowsApi {
   ) => void | Promise<{ id: string; name: string } | null | void>;
   onImport?: (kind: 'file' | 'folder', parent?: string) => void;
   onTagFile?: (fileId: string, destFolder: string) => void;
+  moduleMenuOpen: SidebarModule | null;
+  onOpenModuleMenu: (moduleId: SidebarModule, anchor: HTMLElement) => void;
+  reorder: SidebarReorderApi;
 }
 
 export function sidebarRows(api: SidebarRowsApi) {
@@ -161,6 +180,9 @@ export function sidebarRows(api: SidebarRowsApi) {
     onCreatePlainFile,
     onImport,
     onTagFile,
+    moduleMenuOpen,
+    onOpenModuleMenu,
+    reorder,
   } = api;
 
   const renderFavoriteMenuItem = (file: WorkspaceFile, close: () => void) => {
@@ -316,14 +338,20 @@ export function sidebarRows(api: SidebarRowsApi) {
           data-chat-drag-row={isFolder ? undefined : ''}
           role={isFolder ? undefined : 'button'}
           aria-label={isFolder ? undefined : entry.name}
-          {...(isFolder || renameKey === `entry:${entry.id}`
+          {...(renameKey === `entry:${entry.id}`
             ? {}
-            : itemDragProps({
-                id: entry.id,
-                kind: dragKindForFile(entry),
-                name: dragNameForFile(entry),
-                icon: entry.icon || undefined,
-              }))}
+            : isFolder
+              ? reorderRowProps('files', entry.id)
+              : itemDragProps(
+                  {
+                    id: entry.id,
+                    kind: dragKindForFile(entry),
+                    name: dragNameForFile(entry),
+                    icon: entry.icon || undefined,
+                  },
+                  'files'
+                ))}
+          {...rowDropProps('files', entry.id)}
           onClick={() => {
             if (renameKey === `entry:${entry.id}`) return;
             if (isFolder) toggleFolder(pathKey);
@@ -338,6 +366,7 @@ export function sidebarRows(api: SidebarRowsApi) {
               : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
           }`}
         >
+          {reorderLine('files', entry.id)}
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             {isFolder ? (
               <>
@@ -471,13 +500,15 @@ export function sidebarRows(api: SidebarRowsApi) {
 
   const beginItemDrag = (
     event: React.DragEvent<HTMLElement>,
-    item: { id: string; kind: ChatAttachmentKind; name: string; icon?: string }
+    item: { id: string; kind: ChatAttachmentKind; name: string; icon?: string },
+    moduleId: SidebarModule
   ) => {
     const target = event.target as HTMLElement | null;
     if (target?.closest('[data-row-menu]')) {
       event.preventDefault();
       return;
     }
+    if (reorder.begin(event, moduleId, item.id)) return;
     event.stopPropagation();
     const payload = serializeChatDrop(item);
     event.dataTransfer.effectAllowed = 'copy';
@@ -488,17 +519,49 @@ export function sidebarRows(api: SidebarRowsApi) {
     setDraggingItemId(item.id);
   };
 
-  const itemDragProps = (item: {
-    id: string;
-    kind: ChatAttachmentKind;
-    name: string;
-    icon?: string;
-  }) => ({
+  const itemDragProps = (
+    item: { id: string; kind: ChatAttachmentKind; name: string; icon?: string },
+    moduleId: SidebarModule
+  ) => ({
     draggable: true as const,
     title: 'Drag into a note or chat',
-    onDragStart: (event: React.DragEvent<HTMLElement>) => beginItemDrag(event, item),
-    onDragEnd: () => setDraggingItemId((current) => (current === item.id ? null : current)),
+    onDragStart: (event: React.DragEvent<HTMLElement>) =>
+      beginItemDrag(event, item, moduleId),
+    onDragEnd: () => {
+      setDraggingItemId((current) => (current === item.id ? null : current));
+      reorder.end();
+    },
   });
+
+  /** Folder rows have no attachment drag, so Manual sort makes them draggable for reorder only. */
+  const reorderRowProps = (moduleId: SidebarModule, id: string) => {
+    if (!reorder.canReorder(moduleId)) return {};
+    return {
+      draggable: true as const,
+      onDragStart: (event: React.DragEvent<HTMLElement>) => {
+        reorder.begin(event, moduleId, id);
+      },
+      onDragEnd: reorder.end,
+    };
+  };
+
+  const rowDropProps = (moduleId: SidebarModule, id: string) => ({
+    onDragOver: (event: React.DragEvent<HTMLElement>) =>
+      reorder.overRow(event, moduleId, id),
+    onDragLeave: () => reorder.leaveRow(),
+    onDrop: (event: React.DragEvent<HTMLElement>) => reorder.dropRow(event, moduleId, id),
+  });
+
+  const reorderLine = (moduleId: SidebarModule, id: string) => {
+    if (reorder.dragging?.moduleId !== moduleId || reorder.over?.id !== id) return null;
+    return (
+      <div
+        className={`pointer-events-none absolute left-2 right-2 z-20 h-0.5 rounded-full bg-zinc-400 ${
+          reorder.over.edge === 'before' ? 'top-0' : 'bottom-0'
+        }`}
+      />
+    );
+  };
 
   // Module-specific row for Notes and AI Chat modules
   const renderModuleItemRow = (file: WorkspaceFile) => {
@@ -537,6 +600,7 @@ export function sidebarRows(api: SidebarRowsApi) {
             ? 'bg-white/75 text-zinc-900 font-medium'
             : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
         }`}
+        {...rowDropProps('chat', file.id)}
         onContextMenu={(event) =>
           rowContextMenu(event, (anchor) => {
             setMenuAnchor(anchor);
@@ -544,6 +608,7 @@ export function sidebarRows(api: SidebarRowsApi) {
           })
         }
       >
+        {reorderLine('chat', file.id)}
         {renaming ? (
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             {indentChevron}
@@ -556,12 +621,15 @@ export function sidebarRows(api: SidebarRowsApi) {
           </div>
         ) : (
           <button
-            {...itemDragProps({
-              id: file.id,
-              kind: isChat ? 'chat' : 'note',
-              name: label,
-              icon: file.icon || undefined,
-            })}
+            {...itemDragProps(
+              {
+                id: file.id,
+                kind: isChat ? 'chat' : 'note',
+                name: label,
+                icon: file.icon || undefined,
+              },
+              'chat'
+            )}
             onClick={() => onOpenFile(file.id)}
             className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer active:cursor-grabbing"
           >
@@ -653,13 +721,16 @@ export function sidebarRows(api: SidebarRowsApi) {
     const label = favoriteLabel(file);
     const taggedName = favoriteProjectName(file);
     const drag = isFolder
-      ? {}
-      : itemDragProps({
-          id: file.id,
-          kind: dragKindForFile(file),
-          name: label,
-          icon: file.icon || undefined,
-        });
+      ? reorderRowProps('favorites', file.id)
+      : itemDragProps(
+          {
+            id: file.id,
+            kind: dragKindForFile(file),
+            name: label,
+            icon: file.icon || undefined,
+          },
+          'favorites'
+        );
 
     const toggleExpanded = () => {
       if (isFolder) toggleFolder(folderRel);
@@ -679,6 +750,7 @@ export function sidebarRows(api: SidebarRowsApi) {
               ? 'bg-white/75 text-zinc-900 font-medium'
               : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
           }`}
+          {...rowDropProps('favorites', file.id)}
           onContextMenu={(event) =>
             rowContextMenu(event, (anchor) => {
               setMenuAnchor(anchor);
@@ -686,6 +758,7 @@ export function sidebarRows(api: SidebarRowsApi) {
             })
           }
         >
+          {reorderLine('favorites', file.id)}
           <div className="flex items-center min-w-0 flex-1">
             {expandable ? (
               <button
@@ -779,6 +852,7 @@ export function sidebarRows(api: SidebarRowsApi) {
     const meta = MODULE_META[moduleId];
     const collapsed = collapsedModules[moduleId];
     const filesMenuOpen = moduleId === 'files' && showRootAddMenu;
+    const menuOpen = moduleMenuOpen === moduleId;
     const hoverAction =
       'min-w-0 w-0 overflow-hidden opacity-0 group-hover/section:w-5 group-hover/section:opacity-100 group-focus-within/section:w-5 group-focus-within/section:opacity-100';
 
@@ -867,6 +941,23 @@ export function sidebarRows(api: SidebarRowsApi) {
             </span>
           </span>
         ) : null}
+
+        <button
+          type="button"
+          aria-label={`${meta.label} options`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          title="Module options"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenModuleMenu(moduleId, event.currentTarget);
+          }}
+          className={`${
+            menuOpen ? 'w-5 opacity-100 bg-black/[0.06]' : hoverAction
+          } h-5 rounded flex items-center justify-center text-zinc-500 hover:bg-black/[0.06] transition-all cursor-pointer shrink-0`}
+        >
+          <MoreVertical className="w-3.5 h-3.5" />
+        </button>
       </div>
     );
   };

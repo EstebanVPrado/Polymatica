@@ -11,9 +11,15 @@ import {
   companionDirRel,
   noteDisplayTitle,
   noteRelPath,
+  type NoteForestSort,
   type NoteTreeNode,
 } from '@shared/notePages';
-import { EMPTY_ROW_CLASS, rowContextMenu, rowIconButtonClass } from './sidebar/sidebarActions';
+import {
+  EMPTY_ROW_CLASS,
+  ViewAllRow,
+  rowContextMenu,
+  rowIconButtonClass,
+} from './sidebar/sidebarActions';
 
 const NOTE_DRAG_MIME = 'application/x-polymatica-note-tree';
 
@@ -35,6 +41,10 @@ export function NotesTree({
   openRowMenu,
   onRename,
   projectLabelFor,
+  sort,
+  canReorder,
+  rootLimit,
+  onViewAll,
 }: {
   notes: WorkspaceFile[];
   favorites: ReadonlySet<string>;
@@ -64,8 +74,16 @@ export function NotesTree({
   onRename?: (id: string, name: string) => void;
   /** Project name shown beside a note title. Empty when All is not selected. */
   projectLabelFor?: (file: WorkspaceFile) => string | undefined;
+  /** Sibling order for every level of the tree. */
+  sort: NoteForestSort;
+  /** True when the Notes module is in Manual sort. */
+  canReorder: boolean;
+  /** Top-level notes to show. Children of a shown note do not count. */
+  rootLimit?: number;
+  /** Present when the module has more top-level notes than the limit. */
+  onViewAll?: () => void;
 }) {
-  const forest = useMemo(() => buildNoteForest(notes), [notes]);
+  const forest = useMemo(() => buildNoteForest(notes, sort), [notes, sort]);
   const [treeDraggingId, setTreeDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<
     | { kind: 'nest'; parentId: string }
@@ -98,6 +116,9 @@ export function NotesTree({
   };
 
   const visibleForest = filterForest(forest);
+  const limit = rootLimit ?? Number.POSITIVE_INFINITY;
+  const shownForest = visibleForest.slice(0, limit);
+  const hasMore = visibleForest.length > shownForest.length;
 
   const projectTag = (file: WorkspaceFile) => {
     const name = projectLabelFor?.(file);
@@ -209,7 +230,7 @@ export function NotesTree({
             event.dataTransfer.dropEffect = 'move';
             const rect = event.currentTarget.getBoundingClientRect();
             const edge = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-            if (event.altKey) {
+            if (canReorder && event.altKey) {
               setDropTarget({ kind: 'reorder', targetId: file.id, edge });
             } else {
               setDropTarget({ kind: 'nest', parentId: file.id });
@@ -329,7 +350,10 @@ export function NotesTree({
   return (
     <>
       {visibleForest.length > 0 ? (
-        <div className="space-y-px">{visibleForest.map((node) => renderRow(node))}</div>
+        <div className="space-y-px">
+          {shownForest.map((node) => renderRow(node))}
+          {hasMore && onViewAll && <ViewAllRow onClick={onViewAll} />}
+        </div>
       ) : (
         <div className={EMPTY_ROW_CLASS}>No notes found</div>
       )}

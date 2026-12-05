@@ -11,13 +11,14 @@ How the sidebar filter is built. Behavior is in [Requirements](./product.md); th
 
 ## What Each Module Filters
 
-- [x] **Chats:** `chatFiles` keeps chats that pass `isSidebarChat`, `matchesQuery` (case-insensitive substring of the file name), and `matchesProjectFilter`, then sorts by `compareChatsNewestFirst`. A non-matching chat is dropped from the list.
+- [x] **Chats:** `chatFiles` keeps chats that pass `isSidebarChat`, `matchesQuery` (case-insensitive substring of the file name), and `matchesProjectFilter`. A non-matching chat is dropped from the list.
 - [x] **Notes:** `noteFiles` is built with `isSidebarNote` and `matchesProjectFilter`, then passed to `NotesTree`. `NotesTree.filterForest` walks the tree and keeps a note when `noteDisplayTitle` matches or any child survives; a matching parent with no matching children is kept with its children removed. A branch that matches nowhere is hidden.
 - [x] **Notes while searching:** `NotesTree` force-expands every visible branch (`expanded` includes `Boolean(searchQuery)`), so a matching child under a collapsed parent is shown. Outside a search the stored `expandedPaths` and companion folder state decide.
-- [x] **Files:** `entriesIn(parent)` filters with `isProjectEntry`, `libraryVisible` (project membership), and `entryMatchesSearch`, then sorts folders before files by name. `entryMatchesSearch` keeps a folder when its own name matches or when any descendant under its path matches. `renderProjectEntry` auto-expands a folder that matched only through a descendant; a folder that matched by name but has no matching children renders **Empty folder**.
+- [x] **Files:** `entriesIn(parent)` filters with `isProjectEntry`, `libraryVisible` (project membership), and `entryMatchesSearch`. `entryMatchesSearch` keeps a folder when its own name matches or when any descendant under its path matches. `renderProjectEntry` auto-expands a folder that matched only through a descendant; a folder that matched by name but has no matching children renders **Empty folder**.
 - [x] **Favorites:** `favoriteItems` resolves each stored relative path to a live file, drops drafts and ineligible records, applies `favoriteMatchesProject`, and then filters by `favoriteQuery` against `favoriteLabel` (note title, chat label, or file/folder name). Duplicate paths and missing files are skipped.
 - [x] The query is matched only against the displayed name. Note bodies, chat messages, and file contents are never searched; no index or disk read is performed.
 - [x] The active project still applies. `matchesProjectFilter` handles notes, chats, files, and folders; `noteMatchesProjectFilter` keeps an ancestor note when a descendant belongs to the project; `libraryVisible` keeps a folder when a tagged descendant is inside it. With **All** selected no project filter runs.
+- [x] Filtering runs before the module sorts and applies its Show limit. The **View all** pane receives the full matching list, sorted the same way, without the limit.
 
 ## Empty States
 
@@ -34,4 +35,5 @@ How the sidebar filter is built. Behavior is in [Requirements](./product.md); th
 
 - Run `npm --prefix app run build`: the renderer and shared types compile.
 - In the Electron window, type a note title, a chat title, a file name, and a favorite label; confirm each module narrows in place, parent notes and folders stay when a child matches, the empty labels appear, and clearing the field restores the rows and stored collapse state.
+- With Show set to 5, type a query that matches more than five rows in a module; confirm the module shows five rows plus **View all**, and the view-all tab shows every match.
 - There is no automated search test; verify the four modules and `⌘K` manually.

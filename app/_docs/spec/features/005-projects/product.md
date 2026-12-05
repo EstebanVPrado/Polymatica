@@ -67,5 +67,5 @@ The home is a tab titled with the project name.
 
 ### Lists
 
-- [x] Three lists follow: notes, chats, and files in the project. An empty list says so. Clicking a note, chat, or file opens it. The lists follow the same order as in the side bar.
+- [x] Three lists follow: notes, chats, and files in the project. An empty list says so. Clicking a note, chat, or file opens it. Each list follows that module’s Sort choice in the side bar ([Module Options](../002-sidebar/product.md#module-options)), and shows every matching item rather than only the rows inside the side bar’s Show limit.
 - [x] **New note**, **New chat**, **Add file**, and **Add folder** are available on the home; imports go into the library.

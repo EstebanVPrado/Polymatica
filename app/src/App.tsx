@@ -59,6 +59,9 @@ import {
   AI_SIDEBAR_WIDTH_MAX,
   parseUserProjectTabId,
   userProjectTabId,
+  isSidebarViewAllTab,
+  parseSidebarViewAllTabId,
+  sidebarViewAllTabId,
   ProjectState,
   ProjectSummary,
   WorkspaceFile,
@@ -87,11 +90,13 @@ import {
 import { orderForNewSibling, readNewNotePosition } from '@shared/notePosition';
 import {
   FileSidebar,
+  SidebarViewAll,
   defaultCollapsedModules,
   readLegacyCollapsedModules,
   readLegacySidebarModuleOrder,
   type SidebarModule,
 } from './components/FileSidebar';
+import { MODULE_META } from './components/sidebar/sidebarState';
 import { ProjectHome } from './components/ProjectHome';
 import { BlockNoteEditor } from './components/BlockNoteEditor';
 import { EnvFileEditor } from './components/EnvFileEditor';
@@ -288,6 +293,7 @@ function makeDraftNote(
     extension: '.md',
     icon: '',
     updatedAt: 'Just now',
+    updatedAtMs: Date.now(),
     localPath: '',
     project: project ?? undefined,
     blocks: [{ id: `${id}-b`, type: 'paragraph', content: '\u200b' }],
@@ -321,6 +327,7 @@ function makeDraftChat(
     extension: '.json',
     icon: '',
     updatedAt: 'Just now',
+    updatedAtMs: Date.now(),
     localPath: '',
     project: project ?? undefined,
     messages: [],
@@ -449,7 +456,7 @@ function notesWithoutSubpageCards(
     const blocks = stripSubpageBlocks(file.blocks, drop);
     if (blocks === file.blocks) return file;
     onChanged?.(file.id);
-    return { ...file, blocks, updatedAt: 'Just now' };
+    return { ...file, blocks, updatedAt: 'Just now', updatedAtMs: Date.now() };
   });
 }
 
@@ -1026,6 +1033,7 @@ function collapsedFromSession(
 function tabToken(id: string, workspaceFiles: WorkspaceFile[]): string | null {
   if (isDraftFileId(id)) return null;
   if (isNewTab(id)) return WORKSTATION_LAUNCHER;
+  if (isSidebarViewAllTab(id)) return id;
   if (isUserProjectTab(id)) {
     const folder = parseUserProjectTabId(id);
     if (!folder || folder.split('/').some((part) => part === '' || part === '..')) return null;
@@ -1051,6 +1059,9 @@ function paneToSession(pane: EditorPane, workspaceFiles: WorkspaceFile[]): Works
 
 function resolveSessionToken(token: string, workspaceFiles: WorkspaceFile[]): string | null {
   if (token === WORKSTATION_LAUNCHER) return nextNewTabId();
+  if (isSidebarViewAllTab(token)) {
+    return parseSidebarViewAllTabId(token) ? token : null;
+  }
   if (isUserProjectTab(token)) {
     const folder = parseUserProjectTabId(token);
     if (!folder) return null;
@@ -2917,11 +2928,20 @@ export function App() {
     const returned = returnedSubpageIds(existing.blocks, blocks);
     const doomed = removed.length > 0 ? collectDeletedNoteIds(filesRef.current, removed) : new Set<string>();
     const nextBlocks = stripSubpageBlocks(blocks, doomed) ?? blocks;
-    const updated = { ...existing, blocks: nextBlocks, updatedAt: 'Just now' };
+    const updated = {
+      ...existing,
+      blocks: nextBlocks,
+      updatedAt: 'Just now',
+      updatedAtMs: Date.now(),
+    };
     const changedOthers: string[] = [];
     commitFiles((prev) =>
       notesWithoutSubpageCards(
-        prev.map((file) => (file.id === resolved ? { ...file, blocks: nextBlocks, updatedAt: 'Just now' } : file)),
+        prev.map((file) =>
+          file.id === resolved
+            ? { ...file, blocks: nextBlocks, updatedAt: 'Just now', updatedAtMs: Date.now() }
+            : file
+        ),
         doomed,
         (id) => {
           if (id !== resolved) changedOthers.push(id);
@@ -3138,6 +3158,15 @@ export function App() {
     });
   }, []);
 
+  const handleOpenViewAll = useCallback((moduleId: SidebarModule) => {
+    const tabId = sidebarViewAllTabId(moduleId);
+    setLayout((prev) => {
+      const opened = openFileInLayout(prev, tabId);
+      layoutRef.current = opened;
+      return opened;
+    });
+  }, []);
+
   const activeLibraryProject = (): string | null => {
     const meta = readWorkspaceMetadata();
     if (!meta) return null;
@@ -3258,7 +3287,11 @@ export function App() {
     const existing = filesRef.current.find((f) => f.id === resolved);
     if (!existing) return;
     commitFiles((prev) =>
-      prev.map((file) => (file.id === resolved ? { ...file, icon, updatedAt: 'Just now' } : file))
+      prev.map((file) =>
+        file.id === resolved
+          ? { ...file, icon, updatedAt: 'Just now', updatedAtMs: Date.now() }
+          : file
+      )
     );
     handleUpdateBlocks(resolved, existing.blocks ?? [], `icon:${icon}`);
   };
@@ -3271,7 +3304,12 @@ export function App() {
     const resolved = draftRealId.current.get(fileId) ?? fileId;
     const existing = filesRef.current.find((f) => f.id === resolved);
     if (!existing) return;
-    const updated = { ...existing, ...patch, updatedAt: 'Just now' };
+    const updated = {
+      ...existing,
+      ...patch,
+      updatedAt: 'Just now',
+      updatedAtMs: Date.now(),
+    };
     commitFiles((prev) => prev.map((f) => (f.id === resolved ? updated : f)));
     if (!noteIsWorthStoring(updated) && draftIdForReal(resolved)) {
       void demotePromotedNote(resolved);
@@ -3748,7 +3786,9 @@ export function App() {
     for (const note of suggested) {
       commitFiles((prev) =>
         prev.map((file) =>
-          file.id === note.id ? { ...file, blocks: note.blocks, updatedAt: 'Just now' } : file
+          file.id === note.id
+            ? { ...file, blocks: note.blocks, updatedAt: 'Just now', updatedAtMs: Date.now() }
+            : file
         )
       );
     }
@@ -4344,7 +4384,8 @@ export function App() {
           const active = tabId === pane.activeTabId;
           const launcher = isNewTab(tabId);
           const projectTabFolder = parseUserProjectTabId(tabId);
-          const tabFile = launcher
+          const viewAllModule = parseSidebarViewAllTabId(tabId);
+          const tabFile = launcher || viewAllModule
             ? undefined
             : projectTabFolder
               ? undefined
@@ -4352,9 +4393,10 @@ export function App() {
           const projectTab = projectTabFolder
             ? userProjects(files).find((project) => project.folder === projectTabFolder)
             : undefined;
+          const ViewAllIcon = viewAllModule ? MODULE_META[viewAllModule].icon : null;
           // A file that is gone, and a project that is not in this snapshot yet,
           // both hide their tab rather than read `.type` off nothing.
-          if (!tabFile && !launcher && !projectTab) return null;
+          if (!tabFile && !launcher && !projectTab && !viewAllModule) return null;
           const isChat = tabFile?.type === 'chat';
           const dragging = tabDrag?.fileId === tabId && tabDrag.fromPane === paneKey;
           const showBefore = markerIndex === index;
@@ -4403,6 +4445,8 @@ export function App() {
                   ) : (
                     <Folder className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                   )
+                ) : ViewAllIcon ? (
+                  <ViewAllIcon className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 ) : tabFile && isWorkspacePdf(tabFile) ? (
                   <PdfPageIcon className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                 ) : tabFile?.icon ? (
@@ -4417,9 +4461,11 @@ export function App() {
                     ? 'New Tab'
                     : projectTab
                       ? projectTab.name
-                      : tabFile!.type === 'note'
-                        ? noteDisplayTitle(tabFile!)
-                        : chatTabLabel(tabFile!)}
+                      : viewAllModule
+                        ? MODULE_META[viewAllModule].label
+                        : tabFile!.type === 'note'
+                          ? noteDisplayTitle(tabFile!)
+                          : chatTabLabel(tabFile!)}
                 </span>
               </div>
               {canClose && (
@@ -4475,6 +4521,7 @@ export function App() {
     const launcherId = pane && isNewTab(pane.activeTabId) ? pane.activeTabId : null;
     const projectTabId =
       pane && isUserProjectTab(pane.activeTabId) ? pane.activeTabId : null;
+    const viewAllModuleId = pane ? parseSidebarViewAllTabId(pane.activeTabId) : null;
     const paneDrop = tabDrop?.type === 'pane' && tabDrop.pane === paneKey;
     return (
       <div
@@ -4488,13 +4535,15 @@ export function App() {
         }
       >
         <div className="flex min-h-0 flex-1 flex-col">
-          {projectTabId
-            ? renderProjectPane(projectTabId)
-            : file
-              ? renderPaneContent(file, paneKey)
-              : launcherId
-                ? renderLauncher(paneKey, launcherId)
-                : null}
+          {viewAllModuleId
+            ? renderViewAllPane(viewAllModuleId)
+            : projectTabId
+              ? renderProjectPane(projectTabId)
+              : file
+                ? renderPaneContent(file, paneKey)
+                : launcherId
+                  ? renderLauncher(paneKey, launcherId)
+                  : null}
         </div>
       </div>
     );
@@ -4510,6 +4559,7 @@ export function App() {
         projectFolder={folder}
         project={project}
         files={files}
+        sidebarConfig={workspaceMeta.sidebar}
         onOpenFile={handleOpenFile}
         onCreateNote={() => void handleCreateFile('note', undefined, undefined, folder)}
         onCreateChat={() => void handleCreateFile('chat', undefined, undefined, folder)}
@@ -4541,30 +4591,40 @@ export function App() {
   const renderMainWorkspace = () => {
     const showHomeScreen = layout.main.tabs.length === 0 && !layout.split;
     const leftProjectTab = parseUserProjectTabId(layout.main.activeTabId);
+    const leftViewAll = parseSidebarViewAllTabId(layout.main.activeTabId);
     const leftLauncherId = isNewTab(layout.main.activeTabId) ? layout.main.activeTabId : null;
     const leftFile =
       files.find((f) => f.id === layout.main.activeTabId) ??
-      (showHomeScreen || leftLauncherId || leftProjectTab ? undefined : activeFile);
+      (showHomeScreen || leftLauncherId || leftProjectTab || leftViewAll
+        ? undefined
+        : activeFile);
     const rightPane = layout.split;
     const rightLauncherId =
       rightPane && isNewTab(rightPane.activeTabId) ? rightPane.activeTabId : null;
     const rightProjectTab = rightPane ? parseUserProjectTabId(rightPane.activeTabId) : null;
+    const rightViewAll = rightPane
+      ? parseSidebarViewAllTabId(rightPane.activeTabId)
+      : null;
     const rightFile = rightPane
       ? files.find((f) => f.id === rightPane.activeTabId)
       : undefined;
 
-    const splitOpen = Boolean(layout.split && (rightFile || rightLauncherId || rightProjectTab));
+    const splitOpen = Boolean(
+      layout.split && (rightFile || rightLauncherId || rightProjectTab || rightViewAll)
+    );
     const canSplitOff = tabDrag != null && layout.main.tabs.length > 1 && !splitOpen;
     const mainDrop = tabDrop?.type === 'pane' && tabDrop.pane === 'main';
     const leftBody = leftLauncherId
       ? renderLauncher('main', leftLauncherId)
       : leftProjectTab
         ? renderProjectPane(layout.main.activeTabId)
-        : leftFile
-          ? renderPaneContent(leftFile, 'main')
-          : showHomeScreen
-            ? renderHome()
-            : null;
+        : leftViewAll
+          ? renderViewAllPane(leftViewAll)
+          : leftFile
+            ? renderPaneContent(leftFile, 'main')
+            : showHomeScreen
+              ? renderHome()
+              : null;
 
     return (
       <div data-editor-surface className="relative flex min-h-0 min-w-0 flex-1">
@@ -4694,6 +4754,45 @@ export function App() {
     (file) => file.id === aiSidebarPane.activeTabId && file.type === 'chat'
   );
 
+  const sidebarCommonProps = {
+    files,
+    activeFileId: activeTabId,
+    searchQuery,
+    onSearchChange: setSearchQuery,
+    onOpenFile: handleOpenFile,
+    onCreateFile: handleCreateFile,
+    onTagFile: handleTagFile,
+    onCreateFolder: handleCreateFolder,
+    onCreatePlainFile: handleCreatePlainFile,
+    onImport: handleImport,
+    onOpenApiKeyModal: handleOpenSettings,
+    onRenameFile: handleUpdateTitle,
+    onDuplicateFile: handleDuplicateFile,
+    onDeleteFile: handleDeleteFile,
+    onUpdateFileText: handleUpdatePlainFile,
+    onCommitMetadata: commitWorkspaceMetadata,
+    onUpdateSidebar: updateSidebarConfig,
+    favorites: sidebarFavoritePaths(workspaceMeta),
+    notesExpanded: workspaceMeta.notes?.expanded ?? [],
+    onToggleFavorite: handleToggleFavorite,
+    onToggleNoteExpanded: handleToggleNoteExpanded,
+    onNestNote: handleNestNote,
+    onNoteReorder: handleNoteReorder,
+    onCreateChildNote: handleCreateChildNote,
+    onCopyNotePath: handleCopyNotePath,
+    onOpenNoteInSplit: handleOpenNoteInSplit,
+    modulesCollapsed,
+    onModulesCollapsedChange: setModulesCollapsed,
+    expandedFolders,
+    onExpandedFoldersChange: setExpandedFolders,
+    activeProject: projectsUi.active,
+    onOpenViewAll: handleOpenViewAll,
+  };
+
+  const renderViewAllPane = (moduleId: SidebarModule) => (
+    <SidebarViewAll {...sidebarCommonProps} moduleId={moduleId} />
+  );
+
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-transparent text-zinc-900 select-none">
       {/* The desk behind the glass (§2.4). */}
@@ -4782,6 +4881,7 @@ export function App() {
             style={{ width: sidebarWidth }}
           >
             <FileSidebar
+              {...sidebarCommonProps}
               contentTopInset={46}
               isSettingsOpen={settingsOpen}
               onOpenSettings={handleOpenSettings}
@@ -4789,43 +4889,12 @@ export function App() {
               isResizing={isResizingSidebar}
               onResizeStart={handleStartResizeSidebar}
               onResizeReset={handleResetSidebarWidth}
-              activeProject={projectsUi.active}
               projectsOrder={projectsUi.order}
               onSelectProject={(folder) => updateProjectsConfig({ active: folder })}
               onReorderProjects={(order) => updateProjectsConfig({ order })}
               onOpenProjectTab={handleOpenProjectTab}
-              files={files}
-              activeFileId={activeTabId}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              onOpenFile={handleOpenFile}
-              onCreateFile={handleCreateFile}
               onCreateProject={handleCreateProject}
-              onTagFile={handleTagFile}
-              onCreateFolder={handleCreateFolder}
-              onCreatePlainFile={handleCreatePlainFile}
-              onImport={handleImport}
-              onOpenApiKeyModal={handleOpenSettings}
-              onRenameFile={handleUpdateTitle}
-              onDuplicateFile={handleDuplicateFile}
-              onDeleteFile={handleDeleteFile}
-              onUpdateFileText={handleUpdatePlainFile}
-              onCommitMetadata={commitWorkspaceMetadata}
-              onUpdateSidebar={updateSidebarConfig}
               onLogout={handleLogout}
-              favorites={sidebarFavoritePaths(workspaceMeta)}
-              notesExpanded={workspaceMeta.notes?.expanded ?? []}
-              onToggleFavorite={handleToggleFavorite}
-              onToggleNoteExpanded={handleToggleNoteExpanded}
-              onNestNote={handleNestNote}
-              onNoteReorder={handleNoteReorder}
-              onCreateChildNote={handleCreateChildNote}
-              onCopyNotePath={handleCopyNotePath}
-              onOpenNoteInSplit={handleOpenNoteInSplit}
-              modulesCollapsed={modulesCollapsed}
-              onModulesCollapsedChange={setModulesCollapsed}
-              expandedFolders={expandedFolders}
-              onExpandedFoldersChange={setExpandedFolders}
             />
           </div>
         )}

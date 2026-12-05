@@ -8,7 +8,7 @@ The Files module is the workspace library. It holds the files and folders under 
 
 - [x] The Files module shows the library tree under `files/`. Its top-level rows are the files and folders directly inside `files/`, and a folder opens into its own children, to any depth. It shows the library only: not `notes/`, `chats/`, `projects/`, `.polymatica/`, or the workspace root.
 - [x] Every file and folder under `files/` is listed, whatever its extension, except for names that start with `.`.
-- [x] At every level, folders come first, then files, each sorted by name.
+- [x] The tree follows the shared module sort ([Module Options](../002-sidebar/product.md#module-options)): **Last Edited** sorts each level newest first, and **Manual** keeps the order set by ⌥-dragging rows among their siblings. Folders are not forced before files.
 - [x] A folder row shows a chevron (right when collapsed, down when open), a closed or open folder icon, its name, a hover `+`, and a hover `…`.
 - [x] A file row shows an empty gap where a folder chevron would sit, an icon, its whole name with the extension, and a hover `…`. A `.pdf` and every other file use their icons from the [Design System](../../design-system.md#components).
 - [x] When **All** is selected, any file or folder that belongs to a project shows the project name beside its own name ([Design System](../../design-system.md#typography)). A file inside a folder that belongs to the same project shows no extra name, as in [What Each View Shows](../005-projects/product.md#what-each-view-shows).
@@ -16,6 +16,7 @@ The Files module is the workspace library. It holds the files and folders under 
 - [x] An expanded folder with nothing inside shows an italic **Empty folder** row.
 - [x] An empty library shows **No files yet**. The search empty state stays **No files found** ([Search](../004-search/product.md#search)).
 - [ ] The Files module header has a hover `+` whose menu is **New folder**, a divider, **Add file**, and **Add folder**. The same menu opens on a folder row’s `+` and applies to that folder. There is no **New file**, and no note or chat command.
+- [x] The Files module header has a vertical `…` (module options) button at its right end, after `+`. Its Sort, Show, and View all behavior is shared with the other modules ([Module Options](../002-sidebar/product.md#module-options), [Show Limit and View All](../002-sidebar/product.md#show-limit-and-view-all)).
 - [x] The row `…` menu is **Rename**, **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/product.md#favorites)), **Add to project** or **Remove from project**, **Copy path**, and **Delete**. There is no Duplicate and no color list.
 - [x] Right-clicking a file or folder row in the side bar opens that row’s `…` menu.
 - [x] Files rows show no star. A favorite file or folder is marked in the Favorites module ([Favorites](../002-sidebar/product.md#favorites)).
@@ -37,7 +38,8 @@ The Files module is the workspace library. It holds the files and folders under 
 - [x] **Add to favorites** / **Remove from favorites** works on a file and on a folder. **Copy path** copies the workspace-relative path (`files/…`).
 - [x] **Add to project** lists the projects, checks the current one, and says **No projects yet** when there are none. **Remove from project** appears when the item belongs to one.
 - [x] A new folder or an added item takes its project from [Projects](../005-projects/product.md#projects).
-- [x] Drag a file row into a chat to attach it as a chip, or onto an open note to insert a link. Folder rows do not drag. A file or folder cannot be moved to another folder by dragging.
+- [x] Drag a file row into a chat to attach it as a chip, or onto an open note to insert a link. A folder row does not do that. A file or folder cannot be moved to another folder by dragging.
+- [x] With the Files module sorted by **Manual**, ⌥-drag a file or folder row to reorder it among its siblings. While sorted by **Last Edited**, a drag cannot change the order; choose **Manual** first ([Module Options](../002-sidebar/product.md#module-options)).
 - [x] A PDF saved from a chat’s document card lands in the chosen folder under `files/` and appears in the tree without a reload; it opens in the PDF reader like any other library PDF ([AI Chat UX](../007-ai-chat/product.md#ux)).
 - [x] Search and the project switcher filter the tree itself; [Search](../004-search/product.md#search) and [Projects](../005-projects/product.md#projects) own those rules.
 

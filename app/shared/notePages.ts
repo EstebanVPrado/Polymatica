@@ -90,10 +90,22 @@ export type NoteTreeNode = {
   depth: number
 };
 
-function compareNoteSiblings(a: WorkspaceFile, b: WorkspaceFile): number {
+export function compareNoteSiblings(a: WorkspaceFile, b: WorkspaceFile): number {
   const rank = noteSiblingRank(a.order) - noteSiblingRank(b.order)
   if (rank !== 0) return rank
   return noteDisplayTitle(a).toLowerCase().localeCompare(noteDisplayTitle(b).toLowerCase())
+}
+
+export function compareNoteSiblingsByLastEdited(a: WorkspaceFile, b: WorkspaceFile): number {
+  const delta = (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0)
+  if (delta !== 0) return delta
+  return noteDisplayTitle(a).toLowerCase().localeCompare(noteDisplayTitle(b).toLowerCase())
+}
+
+export type NoteForestSort = 'manual' | 'lastEdited'
+
+function noteSiblingComparator(sort: NoteForestSort) {
+  return sort === 'lastEdited' ? compareNoteSiblingsByLastEdited : compareNoteSiblings
 }
 
 /** Parent path used by the note tree, or '' when the note is a root. */
@@ -123,10 +135,14 @@ export function noteSiblings(notes: WorkspaceFile[], folder: string, name: strin
 }
 
 /** Build a forest of note pages (roots only in the returned array). */
-export function buildNoteForest(notes: WorkspaceFile[]): NoteTreeNode[] {
+export function buildNoteForest(
+  notes: WorkspaceFile[],
+  sort: NoteForestSort = 'manual'
+): NoteTreeNode[] {
   const eligible = notes.filter((file) => file.type === 'note' && isSidebarNotePath(file.folder, file.name))
   const byRel = new Map(eligible.map((file) => [noteRelPath(file), file]))
   const childrenOf = new Map<string, WorkspaceFile[]>()
+  const compare = noteSiblingComparator(sort)
 
   for (const file of eligible) {
     const rel = noteRelPath(file)
@@ -138,7 +154,7 @@ export function buildNoteForest(notes: WorkspaceFile[]): NoteTreeNode[] {
 
   const build = (file: WorkspaceFile, depth: number): NoteTreeNode => {
     const rel = noteRelPath(file)
-    const kids = [...(childrenOf.get(rel) ?? [])].sort(compareNoteSiblings)
+    const kids = [...(childrenOf.get(rel) ?? [])].sort(compare)
     return {
       file,
       depth,
@@ -146,7 +162,7 @@ export function buildNoteForest(notes: WorkspaceFile[]): NoteTreeNode[] {
     }
   }
 
-  const roots = [...(childrenOf.get('') ?? [])].sort(compareNoteSiblings)
+  const roots = [...(childrenOf.get('') ?? [])].sort(compare)
   return roots.map((file) => build(file, 0))
 }
 

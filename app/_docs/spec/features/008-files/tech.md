@@ -1,6 +1,7 @@
 # Files Implementation
 
 - [x] The library is the `files/` folder at the workspace root. Every entry below it is a library file or folder. A new folder or an import is refused unless its parent is `files/` or a folder inside it.
+- [x] Library siblings follow the Files module sort: **Last Edited** by `updatedAtMs` then name, **Manual** by `sidebar.manualOrder.files` ([Side Bar Implementation](../002-sidebar/tech.md#rendering-and-data-flow)).
 
 - [x] Naming Rules:
 

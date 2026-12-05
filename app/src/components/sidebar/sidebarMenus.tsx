@@ -100,12 +100,6 @@ export function FloatingRowMenu({
       });
     };
     place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-    };
   }, [anchor]);
 
   React.useEffect(() => {
@@ -118,11 +112,23 @@ export function FloatingRowMenu({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
+    // A scroll outside the menu (the side bar list) or a resize detaches the
+    // anchor, so close rather than leave the menu floating in place. Scrolling
+    // a submenu list inside the menu keeps it open.
+    const onScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && menuRef.current?.contains(target)) return;
+      onClose();
+    };
     window.addEventListener('mousedown', onPointer);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onClose);
     return () => {
       window.removeEventListener('mousedown', onPointer);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onClose);
     };
   }, [anchor, onClose]);
 

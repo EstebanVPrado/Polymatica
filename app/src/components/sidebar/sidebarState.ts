@@ -6,6 +6,7 @@ import {
   sidebarChatLabel,
   type ChatAttachmentKind,
   type SidebarModuleId,
+  type SidebarModuleSort,
   type WorkspaceFile,
 } from '@shared/types';
 import { isPdfName } from '../PdfPageIcon';
@@ -142,4 +143,53 @@ export function reorderVisibleModules(
 /** Top half of a module inserts above it; bottom half inserts below it. */
 export function dropEdgeForPointer(clientY: number, rect: DOMRect): ModuleDropEdge {
   return clientY >= rect.top + rect.height / 2 ? 'after' : 'before';
+}
+
+export function manualRank(paths: readonly string[] | undefined): Map<string, number> {
+  return new Map((paths ?? []).map((path, index) => [path, index]));
+}
+
+export function compareSidebarLastEdited(
+  a: WorkspaceFile,
+  b: WorkspaceFile,
+  label: (file: WorkspaceFile) => string
+): number {
+  const delta = (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
+  if (delta !== 0) return delta;
+  return label(a).toLowerCase().localeCompare(label(b).toLowerCase());
+}
+
+/** Sort a module at one level; manual ranks win, then last-edited breaks the rest. */
+export function compareSidebarItems(
+  a: WorkspaceFile,
+  b: WorkspaceFile,
+  sort: SidebarModuleSort,
+  rank: ReadonlyMap<string, number>,
+  pathOf: (file: WorkspaceFile) => string,
+  label: (file: WorkspaceFile) => string
+): number {
+  if (sort === 'lastEdited' || rank.size === 0) {
+    return compareSidebarLastEdited(a, b, label);
+  }
+  const aRank = rank.get(pathOf(a));
+  const bRank = rank.get(pathOf(b));
+  if (aRank !== undefined && bRank !== undefined) return aRank - bRank;
+  if (aRank !== undefined) return -1;
+  if (bRank !== undefined) return 1;
+  return compareSidebarLastEdited(a, b, label);
+}
+
+/** Move `from` before or after `target` in a list of paths. */
+export function movePath(
+  paths: readonly string[],
+  from: string,
+  target: string,
+  edge: ModuleDropEdge
+): string[] {
+  if (from === target) return [...paths];
+  const next = paths.filter((path) => path !== from);
+  const targetIndex = next.indexOf(target);
+  if (targetIndex < 0) return [...paths];
+  next.splice(targetIndex + (edge === 'after' ? 1 : 0), 0, from);
+  return next;
 }

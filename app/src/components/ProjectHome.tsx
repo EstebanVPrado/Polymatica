@@ -7,23 +7,29 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import type { UserProject, WorkspaceFile } from '@shared/types';
-import { noteDisplayTitle } from '@shared/notePages';
+import type { SidebarConfig, UserProject, WorkspaceFile } from '@shared/types';
+import {
+  compareNoteSiblings,
+  compareNoteSiblingsByLastEdited,
+  noteDisplayTitle,
+} from '@shared/notePages';
 import { AnchoredEmojiPicker } from './EmojiPicker';
 import { isPdfName, PdfPageIcon } from './PdfPageIcon';
 import {
   FILES_FOLDER,
-  compareChatsNewestFirst,
   isDraftFileId,
   libraryFileMatchesProject,
   relativePathOf,
   sidebarChatLabel,
+  sidebarModuleOptionsOf,
 } from '@shared/types';
+import { compareSidebarItems, manualRank } from './sidebar/sidebarState';
 
 export const ProjectHome: React.FC<{
   projectFolder: string;
   project: UserProject;
   files: WorkspaceFile[];
+  sidebarConfig?: SidebarConfig;
   onOpenFile: (fileId: string) => void;
   onCreateNote: () => void;
   onCreateChat: () => void;
@@ -37,6 +43,7 @@ export const ProjectHome: React.FC<{
   projectFolder,
   project,
   files,
+  sidebarConfig,
   onOpenFile,
   onCreateNote,
   onCreateChat,
@@ -47,25 +54,39 @@ export const ProjectHome: React.FC<{
   onUpdateEmoji,
   onDelete,
 }) => {
-  const notes = files.filter(
-    (file) =>
-      file.type === 'note' &&
-      file.project === projectFolder &&
-      !file.name.startsWith('.')
-  );
+  const notesSort = sidebarModuleOptionsOf(sidebarConfig, 'notes').sort;
+  const chatSort = sidebarModuleOptionsOf(sidebarConfig, 'chat').sort;
+  const filesSort = sidebarModuleOptionsOf(sidebarConfig, 'files').sort;
+  const chatRank = manualRank(sidebarConfig?.manualOrder?.chat);
+  const fileRank = manualRank(sidebarConfig?.manualOrder?.files);
+
+  const notes = files
+    .filter(
+      (file) =>
+        file.type === 'note' &&
+        file.project === projectFolder &&
+        !file.name.startsWith('.')
+    )
+    .sort(notesSort === 'lastEdited' ? compareNoteSiblingsByLastEdited : compareNoteSiblings);
   const chats = files
     .filter(
       (file) =>
         file.type === 'chat' && file.project === projectFolder && !isDraftFileId(file.id)
     )
-    .sort(compareChatsNewestFirst);
-  const projectFiles = files.filter((file) => {
-    if (file.type !== 'file' && file.type !== 'folder') return false;
-    if (!file.name || file.name.startsWith('.')) return false;
-    const rel = relativePathOf(file);
-    if (!rel.startsWith(`${FILES_FOLDER}/`)) return false;
-    return libraryFileMatchesProject(file, projectFolder, files);
-  });
+    .sort((a, b) =>
+      compareSidebarItems(a, b, chatSort, chatRank, relativePathOf, sidebarChatLabel)
+    );
+  const projectFiles = files
+    .filter((file) => {
+      if (file.type !== 'file' && file.type !== 'folder') return false;
+      if (!file.name || file.name.startsWith('.')) return false;
+      const rel = relativePathOf(file);
+      if (!rel.startsWith(`${FILES_FOLDER}/`)) return false;
+      return libraryFileMatchesProject(file, projectFolder, files);
+    })
+    .sort((a, b) =>
+      compareSidebarItems(a, b, filesSort, fileRank, relativePathOf, (file) => file.name)
+    );
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(project.name);

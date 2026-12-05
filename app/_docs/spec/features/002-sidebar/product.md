@@ -38,9 +38,38 @@ The side bar’s panel, rows, and controls follow the [Design System](../../desi
 - [x] Each module collapses with a chevron. The chevron keeps a pointer cursor. Which modules are collapsed is stored per workspace.
 - [x] Hovering a chat, note, folder, or file shows a `…` menu. The menu floats over the sidebar so the row below does not cover it.
 
+### Module Options
+
+- [x] Every module header has a vertical `…` (module options) button at its right end, after the `+` when the module has one. Favorites has no `+`, so the `…` is its only header control.
+- [x] The `…` appears on header hover, like `+`, and stays visible while its menu is open.
+- [x] The `…` opens a menu with **Sort** and **Show**. The menu floats over the side bar so the rows below do not cover it.
+  - [x] **Sort** offers **Manual** and **Last Edited**.
+  - [x] **Show** offers **5**, **10**, **15**, **20**, **50**, and **100** items.
+  - [x] The current choice is checked.
+  - [x] Choosing an option applies it at once and closes the menu.
+- [x] Sort and Show are set per module and remembered per workspace.
+- [x] Sort defaults to **Last Edited**; Show defaults to **10** items.
+- [x] **Last Edited** sorts each level of a module newest first by the item’s last write. A folder uses its own last write. Items with the same time sort by name.
+- [x] **Manual** keeps each level in the order the user sets by ⌥-dragging a row among its siblings. A module with no manual order yet starts from the order it shows when **Manual** is first chosen.
+- [x] While a module sorts by **Last Edited**, dragging cannot change the order of its rows. Choosing **Manual** makes them reorderable again.
+- [x] The Show limit counts top-level rows. Children of a shown row do not use up the limit.
+- [x] Search and the project filter run over every item first; the module then sorts, then applies the Show limit.
+- [x] Changing Sort or Show does not collapse or expand the module.
+
+### Show Limit and View All
+
+- [x] When a module has more top-level rows than its Show limit, a **View all** row sits after the last shown row and is not counted in the limit.
+- [x] A collapsed module shows no **View all** row.
+- [x] Clicking **View all** opens a canvas tab for that module ([Tabs](../003-canvas/product.md#tab-strip)).
+- [x] The tab opens, focuses, and reuses an existing tab by the same rules as any other canvas tab.
+- [x] The tab is labeled with the module name and lists every item in that module, in the module’s sort order.
+- [x] The tab uses the same rows, nesting, row menus, and empty states as the module.
+- [x] The tab follows the active project and the side bar search.
+- [x] The tab stays open and reopens with the workspace like any other canvas tab.
+
 ## Favorites
 
-Favorites is a side bar module, in the same style as Notes, Chat, and Files.
+Favorites is a side bar module, in the same style as Notes, Chat, and Files. Its Sort, Show, and View all behavior is shared with the other modules ([Module Options](#module-options), [Show Limit and View All](#show-limit-and-view-all)).
 
 - [x] The Favorites module lists favorite notes, chats, files, and folders, in one list.
   - [x] A row shows the item’s icon and its label.

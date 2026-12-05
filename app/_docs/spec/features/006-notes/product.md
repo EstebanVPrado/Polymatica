@@ -8,10 +8,13 @@ Polymatica has a Note editor. The editor features show in the side bar and the c
 
 This section describes the UI of the Note Tree, the side bar note module.
 
-Note tree header: title, chevron, and a `+` button
+Note tree header: title, chevron, a `+` button, and a vertical `…` button
 - [x] Header title: "Notes"
 - [x] Chevron to the right of the title to collapse the whole note tree
 - [x] `+` button
+- [x] Vertical `…` (module options) button at the right end of the header.
+
+The header’s `…`, Sort, Show, and View all behavior is shared with the other modules ([Module Options](../002-sidebar/product.md#module-options), [Show Limit and View All](../002-sidebar/product.md#show-limit-and-view-all)).
 
 Notes tree:
 
@@ -35,6 +38,7 @@ See [What Each View Shows](../005-projects/product.md#what-each-view-shows).
 - [x] Create a note or subpage: In the Notes side bar module, `+` or ⌘N creates a note. 
 - [x] For a subpage under a note, use the row's `+`. The new note or subpage appears immediately, before saving.
 - [x] New note position: A new note or subpage is inserted at the top or the bottom of its siblings. **Top** is the default. The choice is **New note position** in Settings → Notes. See [Settings → Notes](../010-settings/product.md#notes).
+- [x] While the Notes module sorts by **Last Edited**, a new note or subpage takes its place by that sort; **New note position** applies while the module sorts by **Manual** ([Module Options](../002-sidebar/product.md#module-options)).
 - [x] Open a note:
   - [x] Clicking a note row opens that note in the active tab. 
   - [x] **Open in new split pane** in the `…` menu opens the note in a new split pane.
@@ -42,7 +46,8 @@ See [What Each View Shows](../005-projects/product.md#what-each-view-shows).
 - [x] Delete a note: In the `…` menu, **Delete** removes the note and every note nested under it from the tree. It also removes the note's subpage block from its parent, and deleting a subpage block deletes its note and descendants.
   - [x] When the caret is not in a text field, ⌘Z restores the deleted notes and blocks, and ⌘⇧Z deletes them again.
 - [x] Favorite a note: In the `…` menu, **Add to favorites** or **Remove from favorites** toggles the note's favorite state. The note header's favorite star button does the same.
-- [x] Nest or reorder a note: Drag a note row onto another note to nest it under that note. ⌥-drag a note row to reorder it among its siblings.
+- [x] Nest a note: Drag a note row onto another note to nest it under that note.
+- [x] Reorder a note: With the Notes module sorted by **Manual**, ⌥-drag a note row to reorder it among its siblings. While sorted by **Last Edited**, a drag cannot change the order; choose **Manual** first ([Module Options](../002-sidebar/product.md#module-options)).
 
 - [x] Attach or link a note by dragging it: Drag any note row, including a favorite from the Favorites module, onto a chat to attach it as a chip without sending. Drag a note row onto an open note to insert a link to that note, displayed as in **Subpage link** below.
 

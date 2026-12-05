@@ -25,6 +25,21 @@ import { MENU_ITEM_CLASS } from '../solidChrome';
 /** Sidebar empty copy: module empties, empty folders, and "No projects yet". */
 export const EMPTY_ROW_CLASS = 'px-2.5 py-2 text-[11px] text-zinc-400 italic';
 
+/** The row under a truncated side bar module that opens its full-list tab. */
+export function ViewAllRow({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      data-view-all-row
+      onClick={onClick}
+      className="group flex h-7 w-full cursor-pointer items-center gap-1 rounded-md px-2 text-left text-[13px] text-zinc-500 transition hover:bg-white/55 hover:text-zinc-900"
+    >
+      <span className="flex-1 truncate">View all</span>
+      <ChevronRight className="h-3 w-3 shrink-0 text-zinc-400 group-hover:text-zinc-600" />
+    </button>
+  );
+}
+
 /** Rename row. The mouse-down guard keeps the rename field from blurring. */
 export function RenameMenuItem({ onRename }: { onRename: () => void }) {
   return (

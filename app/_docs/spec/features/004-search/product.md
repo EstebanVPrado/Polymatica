@@ -11,6 +11,7 @@ The field at the top of the sidebar filters side bar module items (Favorites, No
 - [x] The query is a case-insensitive substring of the name shown in the sidebar. A note matches on its title, without `.md`. A chat matches on its title. A file or folder matches on its name.
 - [x] The body of a note, the messages of a chat, and the contents of a file are not searched.
 - [x] The project selected in the switcher still applies. With a project selected, search looks through the notes, chats, and files in that project. **All** searches the library. See [Projects](../005-projects/product.md#projects).
+- [x] The module’s Sort and Show settings still apply to the matching rows; **View all** opens the full matching list ([Module Options](../002-sidebar/product.md#module-options), [Show Limit and View All](../002-sidebar/product.md#show-limit-and-view-all)).
 
 ## Notes
 

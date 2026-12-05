@@ -24,11 +24,11 @@ import {
   FILES_FOLDER,
   NOTES_FOLDER,
   REFS_FOLDER,
-  compareChatsNewestFirst,
   isDraftFileId,
   isSidebarNote,
   parseWorkspaceMetadata,
   sidebarConfigOf,
+  sidebarModuleOptionsOf,
   isSidebarChat,
   isSidebarModuleId,
   sidebarChatLabel,
@@ -38,6 +38,7 @@ import {
   WorkspaceFile,
   WorkspaceMetadata,
   type SidebarConfig,
+  type SidebarModuleOptions,
 } from '@shared/types';
 import { MENU_DANGER_CLASS, MENU_ITEM_CLASS, MENU_PANEL_CLASS } from './solidChrome';
 import {
@@ -46,12 +47,18 @@ import {
   ProjectAddActions,
   ProjectTagActions,
   RenameMenuItem,
+  ViewAllRow,
 } from './sidebar/sidebarActions';
 import { FloatingRowMenu } from './sidebar/sidebarMenus';
+import { ModuleOptionsMenu } from './sidebar/ModuleOptionsMenu';
 import { sidebarRows } from './sidebar/sidebarRows';
 import {
+  MODULE_META,
+  compareSidebarItems,
   defaultCollapsedModules,
   dropEdgeForPointer,
+  manualRank,
+  movePath,
   readLegacyCollapsedModules,
   readLegacySidebarModuleOrder,
   reorderVisibleModules,
@@ -61,6 +68,8 @@ import {
 } from './sidebar/sidebarState';
 import { UserNameDropdown } from './sidebar/UserNameDropdown';
 
+const SIDEBAR_REORDER_MIME = 'application/x-polymatica-sidebar-reorder';
+
 export type { SidebarModule } from './sidebar/sidebarState';
 export {
   defaultCollapsedModules,
@@ -69,7 +78,7 @@ export {
 } from './sidebar/sidebarState';
 export { UserNameDropdown } from './sidebar/UserNameDropdown';
 
-interface FileSidebarProps {
+export interface FileSidebarProps {
   isSettingsOpen?: boolean;
   onOpenSettings?: () => void;
   width?: number;
@@ -83,6 +92,9 @@ interface FileSidebarProps {
   onSelectProject?: (folder: string | null) => void;
   onReorderProjects?: (order: string[]) => void;
   onOpenProjectTab?: (folder: string) => void;
+  onOpenViewAll?: (moduleId: SidebarModule) => void;
+  /** Render one module's full list in a canvas tab. */
+  viewAllModule?: SidebarModule;
   files: WorkspaceFile[];
   activeFileId: string;
   searchQuery: string;
@@ -171,7 +183,10 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   onModulesCollapsedChange,
   expandedFolders: expandedFoldersProp,
   onExpandedFoldersChange,
+  onOpenViewAll,
+  viewAllModule,
 }) => {
+  const isViewAll = viewAllModule !== undefined;
   const [expandedFolders, setExpandedFolders] = useRecordState(
     expandedFoldersProp,
     onExpandedFoldersChange,
@@ -189,12 +204,12 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   const [renameInitial, setRenameInitial] = useState('');
 
   useEffect(() => {
-    if (!isDraftFileId(activeFileId)) return;
+    if (isViewAll || !isDraftFileId(activeFileId)) return;
     const row = document.querySelector(
       `[data-note-tree-row="${CSS.escape(activeFileId)}"], [data-chat-row="${CSS.escape(activeFileId)}"]`
     );
     if (row instanceof HTMLElement) row.scrollIntoView({ block: 'nearest' });
-  }, [activeFileId]);
+  }, [activeFileId, isViewAll]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const moduleListRef = useRef<HTMLDivElement | null>(null);
@@ -209,6 +224,13 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   const showFileSystem = true;
   const fileHasOrder = workspaceStoresSidebarOrder(workspaceFile?.textContent);
   const fileOrderKey = fileHasOrder ? sidebar.moduleOrder.join('\0') : '';
+
+  const moduleOptions: Record<SidebarModule, SidebarModuleOptions> = {
+    favorites: sidebarModuleOptionsOf(sidebar, 'favorites'),
+    notes: sidebarModuleOptionsOf(sidebar, 'notes'),
+    chat: sidebarModuleOptionsOf(sidebar, 'chat'),
+    files: sidebarModuleOptionsOf(sidebar, 'files'),
+  };
 
   const [moduleOrder, setModuleOrder] = useState<SidebarModule[]>(
     readLegacySidebarModuleOrder
@@ -229,6 +251,19 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     edge: ModuleDropEdge;
   } | null>(null);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
+  const [moduleMenu, setModuleMenu] = useState<{
+    moduleId: SidebarModule;
+    anchor: HTMLElement;
+  } | null>(null);
+  const [reorderDrag, setReorderDrag] = useState<{
+    moduleId: SidebarModule;
+    id: string;
+  } | null>(null);
+  const reorderDragRef = useRef<{ moduleId: SidebarModule; id: string } | null>(null);
+  const [reorderOver, setReorderOver] = useState<{
+    id: string;
+    edge: ModuleDropEdge;
+  } | null>(null);
   const [filesMenuPos, setFilesMenuPos] = useState<{
     top: number;
     left: number;
@@ -246,6 +281,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   }, []);
 
   React.useEffect(() => {
+    if (isViewAll) return;
     if (!workspaceFile?.textContent?.trim() || !onUpdateSidebar) return;
     if (seededSidebarFor.current === workspaceFile.id) return;
     if (workspaceStoresSidebarOrder(workspaceFile.textContent)) {
@@ -254,7 +290,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     }
     seededSidebarFor.current = workspaceFile.id;
     onUpdateSidebar({ moduleOrder: readLegacySidebarModuleOrder() });
-  }, [workspaceFile, onUpdateSidebar]);
+  }, [workspaceFile, onUpdateSidebar, isViewAll]);
 
   const commitModuleOrder = (next: SidebarModule[]) => {
     setModuleOrder(next);
@@ -401,20 +437,35 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     });
   };
 
+  const projectPathOf = (file: WorkspaceFile) =>
+    file.folder ? `${file.folder}/${file.name}` : file.name;
+
   const projectList = userProjects(files);
   const projectFolders = new Set(projectList.map((project) => project.folder));
   const matchesQuery = (file: WorkspaceFile) =>
     file.name.toLowerCase().includes(searchQuery.toLowerCase());
-  const chatFiles = files
+
+  const chatManualRank = manualRank(sidebar.manualOrder?.chat);
+  const chatFilesAll = files
     .filter((file) => isSidebarChat(file, projectFolders) && matchesQuery(file))
     .filter((file) => matchesProjectFilter(file, activeProject, files))
-    .sort(compareChatsNewestFirst);
+    .sort((a, b) =>
+      compareSidebarItems(
+        a,
+        b,
+        moduleOptions.chat.sort,
+        chatManualRank,
+        projectPathOf,
+        sidebarChatLabel
+      )
+    );
+  const chatLimit = isViewAll ? chatFilesAll.length : moduleOptions.chat.show;
+  const chatFiles = chatFilesAll.slice(0, chatLimit);
+  const chatHasMore = chatFilesAll.length > chatLimit;
+
   const noteFiles = files
     .filter((file) => isSidebarNote(file, projectFolders))
     .filter((file) => matchesProjectFilter(file, activeProject, files));
-
-  const projectPathOf = (file: WorkspaceFile) =>
-    file.folder ? `${file.folder}/${file.name}` : file.name;
 
   const isProjectEntry = (file: WorkspaceFile) => {
     if (file.type !== 'file' && file.type !== 'folder') return false;
@@ -448,19 +499,33 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     );
   };
 
+  const fileManualRank = manualRank(sidebar.manualOrder?.files);
+  const sortFileEntries = (entries: WorkspaceFile[]) =>
+    entries.sort((a, b) =>
+      compareSidebarItems(
+        a,
+        b,
+        moduleOptions.files.sort,
+        fileManualRank,
+        projectPathOf,
+        (file) => file.name
+      )
+    );
   const entriesIn = (parent: string) =>
-    files
-      .filter(
+    sortFileEntries(
+      files.filter(
         (file) =>
           isProjectEntry(file) &&
           libraryVisible(file) &&
           file.folder === parent &&
           entryMatchesSearch(file)
       )
-      .sort((a, b) => {
-        if (a.type !== b.type) return a.type === 'folder' ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
+    );
+
+  const topFileEntries = entriesIn(FILES_FOLDER);
+  const fileLimit = isViewAll ? topFileEntries.length : moduleOptions.files.show;
+  const visibleTopFileEntries = topFileEntries.slice(0, fileLimit);
+  const filesHasMore = topFileEntries.length > fileLimit;
 
   // The library is empty only when `files/` holds nothing to list, regardless of
   // the current search or project filter.
@@ -503,7 +568,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       collectNoteChildren(node.children);
     }
   };
-  collectNoteChildren(buildNoteForest(noteFiles));
+  collectNoteChildren(buildNoteForest(noteFiles, moduleOptions.notes.sort));
 
   const noteMatchesFavoriteQuery = (file: WorkspaceFile): boolean => {
     if (!favoriteQuery) return true;
@@ -513,21 +578,200 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   };
 
   const favoriteSeen = new Set<string>();
-  const favoriteItems = favorites.flatMap((rel) => {
-    if (favoriteSeen.has(rel)) return [];
-    const file = files.find((item) => !isDraftFileId(item.id) && projectPathOf(item) === rel);
-    if (!file) return [];
-    const eligible =
-      (file.type === 'note' && isSidebarNote(file, projectFolders)) ||
-      (file.type === 'chat' && isSidebarChat(file, projectFolders)) ||
-      isProjectEntry(file);
-    if (!eligible || !favoriteMatchesProject(file)) return [];
-    if (favoriteQuery && !favoriteLabel(file).toLowerCase().includes(favoriteQuery)) return [];
-    favoriteSeen.add(rel);
-    return [file];
-  });
+  const favoriteManualRank = manualRank(favorites);
+  const favoriteItemsAll = favorites
+    .flatMap((rel) => {
+      if (favoriteSeen.has(rel)) return [];
+      const file = files.find((item) => !isDraftFileId(item.id) && projectPathOf(item) === rel);
+      if (!file) return [];
+      const eligible =
+        (file.type === 'note' && isSidebarNote(file, projectFolders)) ||
+        (file.type === 'chat' && isSidebarChat(file, projectFolders)) ||
+        isProjectEntry(file);
+      if (!eligible || !favoriteMatchesProject(file)) return [];
+      if (favoriteQuery && !favoriteLabel(file).toLowerCase().includes(favoriteQuery)) return [];
+      favoriteSeen.add(rel);
+      return [file];
+    })
+    .sort((a, b) =>
+      compareSidebarItems(
+        a,
+        b,
+        moduleOptions.favorites.sort,
+        favoriteManualRank,
+        projectPathOf,
+        favoriteLabel
+      )
+    );
+  const favoriteLimit = isViewAll
+    ? favoriteItemsAll.length
+    : moduleOptions.favorites.show;
+  const favoriteItems = favoriteItemsAll.slice(0, favoriteLimit);
+  const favoritesHasMore = favoriteItemsAll.length > favoriteLimit;
 
   const isFavorited = (file: WorkspaceFile) => favorites.includes(projectPathOf(file));
+
+  const canReorder = (moduleId: SidebarModule) =>
+    moduleOptions[moduleId].sort === 'manual';
+
+  const beginReorder = (
+    event: React.DragEvent<HTMLElement>,
+    moduleId: SidebarModule,
+    id: string
+  ): boolean => {
+    if (!canReorder(moduleId) || !event.altKey) return false;
+    event.stopPropagation();
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData(SIDEBAR_REORDER_MIME, `${moduleId}\u0000${id}`);
+    const next = { moduleId, id };
+    reorderDragRef.current = next;
+    setReorderDrag(next);
+    setReorderOver(null);
+    setDraggingItemId(id);
+    return true;
+  };
+
+  const overReorder = (
+    event: React.DragEvent<HTMLElement>,
+    moduleId: SidebarModule,
+    id: string
+  ) => {
+    const drag = reorderDragRef.current;
+    if (!drag || drag.moduleId !== moduleId || drag.id === id) return;
+    const from = files.find((file) => file.id === drag.id);
+    const target = files.find((file) => file.id === id);
+    if (!from || !target) return;
+    if (moduleId === 'files' && from.folder !== target.folder) return;
+    if (moduleId === 'favorites') {
+      const fromPath = projectPathOf(from);
+      const targetPath = projectPathOf(target);
+      if (!favorites.includes(fromPath) || !favorites.includes(targetPath)) return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    const rect = event.currentTarget.getBoundingClientRect();
+    const edge = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+    setReorderOver({ id, edge });
+  };
+
+  const leaveReorder = () => setReorderOver(null);
+
+  const endReorder = () => {
+    reorderDragRef.current = null;
+    setReorderDrag(null);
+    setReorderOver(null);
+    setDraggingItemId(null);
+  };
+
+  const commitReorder = (
+    moduleId: SidebarModule,
+    fromId: string,
+    targetId: string,
+    edge: ModuleDropEdge
+  ) => {
+    const from = files.find((file) => file.id === fromId);
+    const target = files.find((file) => file.id === targetId);
+    if (!from || !target) return;
+
+    if (moduleId === 'chat') {
+      const base = files
+        .filter((file) => isSidebarChat(file, projectFolders))
+        .sort((a, b) =>
+          compareSidebarItems(
+            a,
+            b,
+            moduleOptions.chat.sort,
+            chatManualRank,
+            projectPathOf,
+            sidebarChatLabel
+          )
+        )
+        .map(projectPathOf);
+      const next = movePath(base, projectPathOf(from), projectPathOf(target), edge);
+      onUpdateSidebar?.({
+        manualOrder: { ...(sidebar.manualOrder ?? {}), chat: next },
+      });
+      return;
+    }
+
+    if (moduleId === 'files') {
+      if (from.folder !== target.folder) return;
+      const base = sortFileEntries(
+        files.filter((file) => isProjectEntry(file) && file.folder === from.folder)
+      );
+      const siblingPaths = base.map(projectPathOf);
+      const fromPath = projectPathOf(from);
+      const targetPath = projectPathOf(target);
+      if (!siblingPaths.includes(fromPath) || !siblingPaths.includes(targetPath)) return;
+      const nextSiblings = movePath(siblingPaths, fromPath, targetPath, edge);
+      const others = (sidebar.manualOrder?.files ?? []).filter(
+        (path) => !siblingPaths.includes(path)
+      );
+      onUpdateSidebar?.({
+        manualOrder: {
+          ...(sidebar.manualOrder ?? {}),
+          files: [...others, ...nextSiblings],
+        },
+      });
+      return;
+    }
+
+    if (moduleId === 'favorites') {
+      const fromPath = projectPathOf(from);
+      const targetPath = projectPathOf(target);
+      if (!favorites.includes(fromPath) || !favorites.includes(targetPath)) return;
+      onUpdateSidebar?.({ favorites: movePath(favorites, fromPath, targetPath, edge) });
+    }
+  };
+
+  const dropReorder = (
+    event: React.DragEvent<HTMLElement>,
+    moduleId: SidebarModule,
+    id: string
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const drag = reorderDragRef.current;
+    if (drag && drag.moduleId === moduleId && drag.id !== id) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const edge = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+      commitReorder(moduleId, drag.id, id, edge);
+    }
+    endReorder();
+  };
+
+  const reorder = {
+    dragging: reorderDrag,
+    over: reorderOver,
+    begin: beginReorder,
+    overRow: overReorder,
+    leaveRow: leaveReorder,
+    dropRow: dropReorder,
+    end: endReorder,
+    canReorder,
+  };
+
+  const openModuleMenu = (moduleId: SidebarModule, anchor: HTMLElement) => {
+    setModuleMenu((current) =>
+      current?.moduleId === moduleId && current.anchor === anchor
+        ? null
+        : { moduleId, anchor }
+    );
+  };
+
+  const updateModuleOptions = (
+    moduleId: SidebarModule,
+    patch: Partial<SidebarModuleOptions>
+  ) => {
+    const next = { ...moduleOptions[moduleId], ...patch };
+    onUpdateSidebar?.({
+      moduleOptions: {
+        ...(sidebar.moduleOptions ?? {}),
+        [moduleId]: next,
+      },
+    });
+  };
 
   const {
     renderFavoriteMenuItem,
@@ -595,6 +839,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     onCreatePlainFile,
     onImport,
     onTagFile,
+    moduleMenuOpen: moduleMenu?.moduleId ?? null,
+    onOpenModuleMenu: openModuleMenu,
+    reorder,
   });
 
   const moduleMenuFileId = openMenuId?.startsWith('module:')
@@ -614,18 +861,115 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   const addMenuFolder = openMenuId?.startsWith('add:')
     ? files.find((file) => file.type === 'folder' && openMenuId === `add:${file.id}`)
     : undefined;
-  const visibleModules = moduleOrder.filter(
-    (moduleId) => showFileSystem || moduleId !== 'files'
-  );
+  const visibleModules = isViewAll
+    ? [viewAllModule]
+    : moduleOrder.filter((moduleId) => showFileSystem || moduleId !== 'files');
   const lastVisibleModule = visibleModules[visibleModules.length - 1] ?? null;
+
+  const renderModuleBody = (moduleId: SidebarModule) => {
+    if (moduleId === 'files') {
+      return (
+        <div className="mt-0.5 space-y-px pb-1">
+          {visibleTopFileEntries.length > 0 ? (
+            visibleTopFileEntries.map((entry) => renderProjectEntry(entry))
+          ) : (
+            <div className={EMPTY_ROW_CLASS}>
+              {libraryIsEmpty ? 'No files yet' : 'No files found'}
+            </div>
+          )}
+          {filesHasMore && !isViewAll && (
+            <ViewAllRow onClick={() => onOpenViewAll?.('files')} />
+          )}
+        </div>
+      );
+    }
+
+    if (moduleId === 'favorites') {
+      return (
+        <div className="mt-0.5 space-y-px pb-1">
+          {favoriteItems.length > 0 ? (
+            favoriteItems.map((file) => renderFavoriteRow(file))
+          ) : (
+            <div className={EMPTY_ROW_CLASS}>No favorites found</div>
+          )}
+          {favoritesHasMore && !isViewAll && (
+            <ViewAllRow onClick={() => onOpenViewAll?.('favorites')} />
+          )}
+        </div>
+      );
+    }
+
+    if (moduleId === 'notes') {
+      return (
+        <div className="mt-0.5 space-y-px pb-1">
+          {noteFiles.length > 0 ? (
+            <NotesTree
+              notes={noteFiles}
+              favorites={new Set(favorites)}
+              expandedPaths={new Set(notesExpanded)}
+              activeFileId={activeFileId}
+              searchQuery={searchQuery}
+              onOpenFile={onOpenFile}
+              onCreateChild={(parentId) => onCreateChildNote?.(parentId)}
+              onNest={(childId, parentId) => onNestNote?.(childId, parentId)}
+              onReorder={(childId, order) => onNoteReorder?.(childId, order)}
+              onToggleExpanded={(rel) => onToggleNoteExpanded?.(rel)}
+              itemDragProps={(item) => itemDragProps(item, 'notes')}
+              renderInlineRename={renderInlineRename}
+              renameKey={renameKey}
+              openMenuId={openMenuId}
+              openRowMenu={(menuId, anchor) => {
+                setMenuAnchor(anchor);
+                setOpenMenuId(menuId);
+              }}
+              onRename={onRenameFile}
+              projectLabelFor={(file) =>
+                activeProject === null && file.project
+                  ? projectList.find((project) => project.folder === file.project)?.name
+                  : undefined
+              }
+              sort={moduleOptions.notes.sort}
+              canReorder={moduleOptions.notes.sort === 'manual'}
+              rootLimit={isViewAll ? undefined : moduleOptions.notes.show}
+              onViewAll={isViewAll ? undefined : () => onOpenViewAll?.('notes')}
+            />
+          ) : (
+            <div className={EMPTY_ROW_CLASS}>No notes found</div>
+          )}
+        </div>
+      );
+    }
+
+    if (moduleId === 'chat') {
+      return (
+        <div className="mt-0.5 space-y-px pb-1">
+          {chatFiles.map((file) => renderModuleItemRow(file))}
+          {chatFiles.length === 0 && (
+            <div className={EMPTY_ROW_CLASS}>No chats found</div>
+          )}
+          {chatHasMore && !isViewAll && (
+            <ViewAllRow onClick={() => onOpenViewAll?.('chat')} />
+          )}
+        </div>
+      );
+    }
+
+    return null;
+  };
 
   return (
     <aside
-      style={{ width, paddingTop: contentTopInset }}
-      className="liquid-glass-panel relative z-20 flex h-full shrink-0 flex-col rounded-2xl select-none"
+      style={
+        isViewAll ? { width: '100%', paddingTop: 0 } : { width, paddingTop: contentTopInset }
+      }
+      className={
+        isViewAll
+          ? 'flex h-full w-full flex-col overflow-y-auto px-6 py-4'
+          : 'liquid-glass-panel relative z-20 flex h-full shrink-0 flex-col rounded-2xl select-none'
+      }
     >
       {/* Drag handle to resize sidebar width */}
-      {onResizeStart && (
+      {!isViewAll && onResizeStart && (
         <div
           onMouseDown={onResizeStart}
           onDoubleClick={onResizeReset}
@@ -643,6 +987,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       )}
 
       {/* Search */}
+      {!isViewAll && (
       <div className="px-2.5 pt-2 pb-1.5">
         <div
           onClick={() => searchInputRef.current?.focus()}
@@ -662,8 +1007,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           </kbd>
         </div>
       </div>
+      )}
 
-      {onSelectProject && onReorderProjects && onCreateProject && onOpenProjectTab && (
+      {!isViewAll && onSelectProject && onReorderProjects && onCreateProject && onOpenProjectTab && (
         <ProjectSwitcher
           projects={projectList}
           order={projectsOrder}
@@ -687,7 +1033,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
       {/* Stacked, collapsible sidebar modules */}
       <div
         ref={moduleListRef}
-        className="no-scrollbar flex-1 min-h-0 overflow-y-auto px-1.5 pt-1.5 pb-1 space-y-1"
+        className={
+          isViewAll
+            ? 'w-full max-w-3xl mx-auto space-y-1'
+            : 'no-scrollbar flex-1 min-h-0 overflow-y-auto px-1.5 pt-1.5 pb-1 space-y-1'
+        }
         onDragOver={(e) => {
           const from = draggingIdRef.current;
           if (!from || !lastVisibleModule || lastVisibleModule === from) return;
@@ -739,6 +1089,11 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           setDragOver(null);
         }}
       >
+        {isViewAll && viewAllModule && (
+          <div className="mb-2 px-1.5 text-sm font-semibold text-zinc-700">
+            {MODULE_META[viewAllModule].label}
+          </div>
+        )}
         {visibleModules.map((moduleId, index) => {
           const isDragging = draggingId === moduleId;
           const overThis =
@@ -816,84 +1171,35 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
                   className="absolute left-2 right-2 -bottom-1.5 h-0.5 rounded-full bg-zinc-400 z-10"
                 />
               )}
-              {renderModuleHeader(moduleId)}
-              {!collapsedModules[moduleId] && moduleId === 'files' && (
-                <div className="mt-0.5 space-y-px pb-1">
-                  {entriesIn(FILES_FOLDER).length > 0 ? (
-                    entriesIn(FILES_FOLDER).map((entry) => renderProjectEntry(entry))
-                  ) : (
-                    <div className={EMPTY_ROW_CLASS}>
-                      {libraryIsEmpty ? 'No files yet' : 'No files found'}
-                    </div>
-                  )}
-                </div>
-              )}
-              {!collapsedModules[moduleId] && moduleId === 'favorites' && (
-                <div className="mt-0.5 space-y-px pb-1">
-                  {favoriteItems.length > 0 ? (
-                    favoriteItems.map((file) => renderFavoriteRow(file))
-                  ) : (
-                    <div className={EMPTY_ROW_CLASS}>No favorites found</div>
-                  )}
-                </div>
-              )}
-              {!collapsedModules[moduleId] && moduleId === 'notes' && (
-                <div className="mt-0.5 space-y-px pb-1">
-                  {noteFiles.length > 0 ? (
-                    <NotesTree
-                      notes={noteFiles}
-                      favorites={new Set(favorites)}
-                      expandedPaths={new Set(notesExpanded)}
-                      activeFileId={activeFileId}
-                      searchQuery={searchQuery}
-                      onOpenFile={onOpenFile}
-                      onCreateChild={(parentId) => onCreateChildNote?.(parentId)}
-                      onNest={(childId, parentId) => onNestNote?.(childId, parentId)}
-                      onReorder={(childId, order) => onNoteReorder?.(childId, order)}
-                      onToggleExpanded={(rel) => onToggleNoteExpanded?.(rel)}
-                      itemDragProps={itemDragProps}
-                      renderInlineRename={renderInlineRename}
-                      renameKey={renameKey}
-                      openMenuId={openMenuId}
-                      openRowMenu={(menuId, anchor) => {
-                        setMenuAnchor(anchor);
-                        setOpenMenuId(menuId);
-                      }}
-                      onRename={onRenameFile}
-                      projectLabelFor={(file) =>
-                        activeProject === null && file.project
-                          ? projectList.find((project) => project.folder === file.project)?.name
-                          : undefined
-                      }
-                    />
-                  ) : (
-                    <div className={EMPTY_ROW_CLASS}>No notes found</div>
-                  )}
-                </div>
-              )}
-              {!collapsedModules[moduleId] && moduleId === 'chat' && (
-                <div className="mt-0.5 space-y-px pb-1">
-                  {chatFiles.map((file) => renderModuleItemRow(file))}
-                  {chatFiles.length === 0 && (
-                    <div className={EMPTY_ROW_CLASS}>No chats found</div>
-                  )}
-                </div>
-              )}
+              {!isViewAll && renderModuleHeader(moduleId)}
+              {(isViewAll || !collapsedModules[moduleId]) && renderModuleBody(moduleId)}
             </section>
           );
         })}
-        <div data-module-drop-end="" className="relative h-3">
-          {dragOver?.edge === 'after' &&
-            dragOver.id === lastVisibleModule &&
-            draggingId !== null &&
-            draggingId !== lastVisibleModule && (
-              <div
-                data-module-drop-line="after"
-                className="absolute left-2 right-2 top-1 h-0.5 rounded-full bg-zinc-400 z-10"
-              />
-            )}
-        </div>
+        {!isViewAll && (
+          <div data-module-drop-end="" className="relative h-3">
+            {dragOver?.edge === 'after' &&
+              dragOver.id === lastVisibleModule &&
+              draggingId !== null &&
+              draggingId !== lastVisibleModule && (
+                <div
+                  data-module-drop-line="after"
+                  className="absolute left-2 right-2 top-1 h-0.5 rounded-full bg-zinc-400 z-10"
+                />
+              )}
+          </div>
+        )}
       </div>
+
+      {!isViewAll && moduleMenu && (
+        <ModuleOptionsMenu
+          anchor={moduleMenu.anchor}
+          options={moduleOptions[moduleMenu.moduleId]}
+          onClose={() => setModuleMenu(null)}
+          onSortChange={(sort) => updateModuleOptions(moduleMenu.moduleId, { sort })}
+          onShowChange={(show) => updateModuleOptions(moduleMenu.moduleId, { show })}
+        />
+      )}
 
       {moduleMenuFile && menuAnchor && (
         <FloatingRowMenu anchor={menuAnchor} onClose={closeRowMenu}>
@@ -1079,6 +1385,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
         )}
 
       {/* Bottom Footer: Workspace Switcher (left) + Settings (right) */}
+      {!isViewAll && (
       <div className="shrink-0 border-t border-white/50 px-2 py-1.5 flex items-center justify-between gap-1.5">
         <UserNameDropdown
           onLogout={onLogout}
@@ -1116,7 +1423,12 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           </button>
         </div>
       </div>
+      )}
     </aside>
   );
 };
+
+export const SidebarViewAll: React.FC<
+  Omit<FileSidebarProps, 'viewAllModule'> & { moduleId: SidebarModule }
+> = ({ moduleId, ...props }) => <FileSidebar {...props} viewAllModule={moduleId} />;
 

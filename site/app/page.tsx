@@ -28,6 +28,11 @@ export default function HomePage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="lg:grid lg:grid-cols-12 lg:items-center lg:gap-12">
             <div className="sm:text-center md:mx-auto md:max-w-2xl lg:col-span-5 lg:mx-0 lg:text-left">
+              <img
+                src="/icon.png"
+                alt="Polymatica app icon"
+                className="mx-auto mb-6 h-24 w-24 rounded-[1.5rem] shadow-lg ring-1 ring-black/10 lg:mx-0"
+              />
               <h1 className="text-4xl font-bold tracking-tight text-gray-900 sm:text-5xl md:text-6xl">
                 Polymatica
                 <span className="mt-2 block text-3xl text-orange-500 sm:text-4xl md:text-5xl">

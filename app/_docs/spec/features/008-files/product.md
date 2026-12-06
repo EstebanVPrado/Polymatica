@@ -17,9 +17,18 @@ The Files module is the workspace library. It holds the files and folders under 
 - [x] An empty library shows **No files yet**. The search empty state stays **No files found** ([Search](../004-search/product.md#search)).
 - [ ] The Files module header has a hover `+` whose menu is **New folder**, a divider, **Add file**, and **Add folder**. The same menu opens on a folder row’s `+` and applies to that folder. There is no **New file**, and no note or chat command.
 - [x] The Files module header has a vertical `…` (module options) button at its right end, after `+`. Its Sort, Show, and View all behavior is shared with the other modules ([Module Options](../002-sidebar/product.md#module-options), [Show Limit and View All](../002-sidebar/product.md#show-limit-and-view-all)).
-- [x] The row `…` menu is **Rename**, **Add to favorites** or **Remove from favorites** ([Favorites](../002-sidebar/product.md#favorites)), **Add to project** or **Remove from project**, **Copy path**, and **Delete**. There is no Duplicate and no color list.
-- [x] Right-clicking a file or folder row in the side bar opens that row’s `…` menu.
 - [x] A favorited file or folder row shows a star after its name ([Favorites](../002-sidebar/product.md#favorites)). A row that is not a favorite shows no star.
+
+Row Menu (`…`):
+- [x] The row `…` menu has
+  - [x] **Rename**
+  - [x] **Add to favorites** or **Remove from favorites**; see [Favorites](../002-sidebar/product.md#favorites)
+  - [x] **Add to project** or **Remove from project**
+  - [x] **Copy path**
+  - [x] **Delete**
+  - [x] **Reveal in Finder**
+  - [x] There is no Duplicate and no color list.
+- [x] Right-clicking a file or folder row in the side bar opens the row menu.
 
 ### UX
 

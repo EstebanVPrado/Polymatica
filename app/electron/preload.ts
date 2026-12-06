@@ -76,6 +76,7 @@ const api = {
     ipcRenderer.invoke(IPC.filePreview, fileId),
   readFileBytes: (fileId: string): Promise<Uint8Array> =>
     ipcRenderer.invoke(IPC.fileReadBytes, fileId),
+  revealFile: (fileId: string): Promise<void> => ipcRenderer.invoke(IPC.fileReveal, fileId),
   deleteFile: (fileId: string) => ipcRenderer.invoke(IPC.fileDelete, fileId),
   renameFile: (fileId: string, newName: string, displayTitle?: string) =>
     ipcRenderer.invoke(IPC.fileRename, fileId, newName, displayTitle),

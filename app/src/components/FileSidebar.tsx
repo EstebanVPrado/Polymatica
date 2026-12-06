@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Copy,
+  FolderOpen,
   Link2,
   Mail,
   PanelRight,
@@ -134,6 +135,7 @@ export interface FileSidebarProps {
   onNoteReorder?: (childId: string, order: number) => void;
   onCreateChildNote?: (parentId: string) => void;
   onCopyNotePath?: (rel: string) => void;
+  onRevealFile?: (fileId: string) => void;
   onOpenNoteInSplit?: (fileId: string) => void;
   modulesCollapsed?: Record<SidebarModule, boolean>;
   onModulesCollapsedChange?: (next: Record<SidebarModule, boolean>) => void;
@@ -185,6 +187,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   onNoteReorder,
   onCreateChildNote,
   onCopyNotePath,
+  onRevealFile,
   onOpenNoteInSplit,
   modulesCollapsed: modulesCollapsedProp,
   onModulesCollapsedChange,
@@ -845,6 +848,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     projectList,
     projectFolders,
     onCopyNotePath,
+    onRevealFile,
     onDeleteFile,
     setOpenMenuId,
     setMenuAnchor,
@@ -1366,6 +1370,20 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
             >
               <Link2 className="w-3 h-3 text-zinc-400" />
               <span>Copy path</span>
+            </button>
+          )}
+          {onRevealFile &&
+            (moduleMenuFile.type === 'file' || moduleMenuFile.type === 'folder') && (
+            <button
+              type="button"
+              onClick={() => {
+                onRevealFile(moduleMenuFile.id);
+                closeRowMenu();
+              }}
+              className={MENU_ITEM_CLASS}
+            >
+              <FolderOpen className="w-3 h-3 text-zinc-400" />
+              <span>Reveal in Finder</span>
             </button>
           )}
           {moduleMenuFile.type === 'note' && onOpenNoteInSplit && (

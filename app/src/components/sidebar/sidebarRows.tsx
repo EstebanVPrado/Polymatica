@@ -89,6 +89,7 @@ export interface SidebarRowsApi {
   projectList: UserProject[];
   projectFolders: Set<string>;
   onCopyNotePath?: (rel: string) => void;
+  onRevealFile?: (fileId: string) => void;
   onDeleteFile?: (fileId: string) => void;
   setOpenMenuId: Dispatch<SetStateAction<string | null>>;
   setMenuAnchor: Dispatch<SetStateAction<HTMLElement | null>>;
@@ -157,6 +158,7 @@ export function sidebarRows(api: SidebarRowsApi) {
     projectList,
     projectFolders,
     onCopyNotePath,
+    onRevealFile,
     onDeleteFile,
     setOpenMenuId,
     setMenuAnchor,
@@ -491,6 +493,19 @@ export function sidebarRows(api: SidebarRowsApi) {
                 >
                   <Link2 className="w-3 h-3 text-zinc-400" />
                   <span>Copy path</span>
+                </button>
+              )}
+              {onRevealFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRevealFile(entry.id);
+                    setOpenMenuId(null);
+                  }}
+                  className={MENU_ITEM_CLASS}
+                >
+                  <FolderOpen className="w-3 h-3 text-zinc-400" />
+                  <span>Reveal in Finder</span>
                 </button>
               )}
               {onDeleteFile && (

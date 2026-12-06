@@ -641,6 +641,12 @@ function registerIpc() {
 
   ipcMain.handle(IPC.fileReadBytes, (_e, fileId: string) => projectStore.readBytes(fileId))
 
+  ipcMain.handle(IPC.fileReveal, (_e, fileId: string) => {
+    const abs = projectStore.resolve(fileId)
+    if (!fs.existsSync(abs)) throw new Error('That item is no longer in the workspace')
+    shell.showItemInFolder(abs)
+  })
+
   ipcMain.handle(IPC.fileDelete, (_e, fileId: string) => {
     projectStore.deleteFile(fileId)
     return projectStore.listFiles()

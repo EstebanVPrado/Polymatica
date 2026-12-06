@@ -3524,6 +3524,11 @@ export function App() {
     await window.polymatica.writeClipboard(rel);
   };
 
+  const handleRevealFile = async (fileId: string) => {
+    if (!window.polymatica) return;
+    await window.polymatica.revealFile(fileId).catch(() => {});
+  };
+
   const handleOpenNoteInSplit = (fileId: string) => {
     setLayout((prev) => {
       const next = openNoteInSplitLayout(prev, fileId);
@@ -4834,6 +4839,7 @@ export function App() {
     onNoteReorder: handleNoteReorder,
     onCreateChildNote: handleCreateChildNote,
     onCopyNotePath: handleCopyNotePath,
+    onRevealFile: handleRevealFile,
     onOpenNoteInSplit: handleOpenNoteInSplit,
     modulesCollapsed,
     onModulesCollapsedChange: setModulesCollapsed,

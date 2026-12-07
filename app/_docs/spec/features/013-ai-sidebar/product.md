@@ -29,4 +29,4 @@ The AI sidebar is a panel on the right of the canvas that holds chat tabs. It re
   - [x] command-t: open new tab
   - [x] command-r: close active tab, open new tab
 
-- [x] At the request or permission of the user, the ai chat can make suggestions using the suggestion mode of the note editor ([Suggestion mode](../006-notes/006-01-suggestion-mode/product.md))
+- [x] At the request or permission of the user, the ai chat can make suggestions using the suggestion mode of the note editor ([Suggestion mode](../006-notes/006-03-suggestion/product.md))

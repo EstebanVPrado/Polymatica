@@ -101,6 +101,16 @@ interface BlockNoteEditorProps {
 /** The note whose block edits Command-Z should undo when focus is not in a text field. */
 let noteHistoryOwner = '';
 
+/** Longest name shown in the header breadcrumb before the trail adds `...`. */
+const BREADCRUMB_NAME_MAX = 30;
+
+function breadcrumbLabel(name: string): string {
+  const chars = Array.from(name);
+  return chars.length > BREADCRUMB_NAME_MAX
+    ? `${chars.slice(0, BREADCRUMB_NAME_MAX).join('')}...`
+    : name;
+}
+
 export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   file,
   editorKey,
@@ -1283,10 +1293,10 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                   type="button"
                   onClick={() => onOpenBreadcrumb?.(crumb.id)}
                   title={noteDisplayTitle(crumb)}
-                  className="inline-flex min-w-0 max-w-[min(100%,14rem)] items-center gap-1.5 rounded-md py-0.5 hover:bg-zinc-100 cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md py-0.5 hover:bg-zinc-100 cursor-pointer"
                 >
                   <BreadcrumbIcon icon={crumb.icon} />
-                  <span className="truncate">{noteDisplayTitle(crumb)}</span>
+                  <span className="whitespace-nowrap">{breadcrumbLabel(noteDisplayTitle(crumb))}</span>
                 </button>
               </React.Fragment>
             ))}
@@ -1300,7 +1310,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
               aria-current="page"
             >
               <BreadcrumbIcon icon={file.icon} />
-              <span className="truncate">{breadcrumbCurrentTitle}</span>
+              <span className="truncate">{breadcrumbLabel(breadcrumbCurrentTitle)}</span>
             </span>
           </nav>
           <CanvasHeaderActions

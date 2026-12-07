@@ -1,0 +1,114 @@
+# Canvas Note Editor
+
+The note editor on the canvas. The side bar note tree is in [Side Bar Note Module](../006-01-sidebar-note-module/product.md); behavior shared by both is in [Notes](../product.md).
+
+## Canvas: Note Editor
+
+### UI
+
+Note editor header bar:
+
+- [x] When a note is open, a bar spans the top of the note pane, under the canvas tab strip and above the note column. 
+  - [x] It stays put when the note scrolls.
+
+The note editor header bar, from left to right has: 
+- [x] Breadcrumbs:
+  - [x] The note’s breadcrumb trail is on the left of the header bar.
+  - [x] The trail lists each ancestor as its icon and name (char limit of 30, followed by `...`), separated by `/`, then the open note’s icon and title.
+  - [x] The title matches the title field. 
+  - [x] A top-level note shows only its own icon and title.
+  - [x] Clicking an ancestor in the breadcrumb opens that ancestor.
+- [x] "Edited …" text
+- [x] The favorite star button
+  - [x] Hovering it says “Add to favorites” or “Remove from favorites”.
+- [x] **Add to chat** button.
+  - [x] Hotkey: ⌘⇧L.
+  - [x] It attaches this note to the AI sidebar chat [AI sidebar](../../013-ai-sidebar/product.md) chat ([AI Chat UI](../../007-ai-chat/product.md#ui)). 
+
+Note Title:
+
+- [x] Title field: a text field at the top of the note column that grows with the title. A long title wraps inside the column ([Design System](../../../design-system.md#typography)).
+
+Note Body:
+
+- [x] Page: When a note is open, everything below the header sits on the note page ([Design System](../../../design-system.md#material)), edge to edge and top to bottom. The title, body, and side gutters share this background.
+- [x] Heading and text size: Headings and body text follow [Typography](../../../design-system.md#typography).
+- [x] Paragraph spacing: Consecutive paragraphs in the note body have more space between them than the lines inside one paragraph ([Typography](../../../foundation/design-system.md#typography)).
+- [x] Note body: A new note opens with one empty paragraph under the title, with no heading and no starter text. A note is empty while its title is **New note** and its body contains only empty paragraphs, and it stays saved and listed.
+- [x] Title and body alignment: When a note is open, the title and body text share the same left edge.
+
+Tables:
+
+- [x] Table: In the note column, cell text wraps inside the borders, rows grow to fit their content, and columns size to their content.
+
+### UX
+
+#### Note Icon and Cover
+
+- [x] Add an icon: When a note has no icon, hovering the title shows an **Add icon** button over the title. Clicking it opens a menu for choosing an icon.
+- [x] Add cover: When a note has no cover, hovering the title shows an **Add cover** button beside **Add icon**. Clicking it adds a gradient preset cover.
+  - [x] If the note has a cover, show **Remove** and **Upload Image**.
+    - [x] **Remove** removes the cover.
+    - [x] **Upload Image** opens the file picker and uses the chosen image as the cover.
+
+#### Note Title
+
+- [x] New note title: A new note has no icon, and its title field is empty with the placeholder **New note**.
+- [x] Rename from the title: See **Rename a note** ([Side Bar: Note Tree](../006-01-sidebar-note-module/product.md#side-bar-note-tree)) for the commit and naming rules.
+- [x] Enter in the title: Enter keeps the title text and does not insert a line break or flash the block highlight. The caret moves to a new block at the start of the body.
+
+#### Typing in the Note Editor
+
+- [x] Markdown shortcuts: Typing `#`, `##`, `###`, `-`, `1.`, `[]`, `>`, or three backticks at the start of a block converts it.
+- [x] Keep the caret stable: The caret stays in the block while the user types.
+- [x] Block controls: Hovering a block shows `+` and a drag handle. They sit left of the body, so the body text stays aligned with the title. While the block holds the caret, it shows the active block state from the [Design System](../../../design-system.md#accent-and-interactive-states) and keeps `+` and the handle visible.
+- [x] Use the slash menu:
+  - [x] Typing `/` at the start of a block or after a space opens the slash menu.
+  - [x] Options: BlockNote defaults plus the custom blocks ([Custom Blocks](#custom-blocks)).
+  - [x] The menu stays closed when `/` is typed in the middle of a word.
+  - [x] Typing after the slash filters the menu.
+  - [x] Typing inside a code block does not open the menu.
+
+#### Undo and Redo
+
+- [ ] Undo: In the note editor, ⌘Z undoes the last change to the title or body, and the caret returns to that change.
+- [ ] Redo: ⌘⇧Z reapplies the last undone change.
+- [ ] A run of typing is one undo step, so one ⌘Z removes the whole run.
+- [ ] Making a new change after undoing clears the redo history.
+- [ ] With the caret outside a text field, ⌘Z and ⌘⇧Z follow **Delete a note** ([Side Bar: Note Tree](../006-01-sidebar-note-module/product.md#side-bar-note-tree)).
+
+#### Custom Blocks
+
+- [x] Backspace to text: At the start of a callout or toggle, Backspace turns the block into text.
+
+##### Callout
+
+- [x] Implement the callout to match `/docs/callout.png`.
+- [x] Callout block keystroke behavior:
+  - [x] Shift+Enter always inserts a line break. Enter inserts a line break on a non-empty line; on an empty line, it moves the caret to the next block.
+
+##### Toggle
+
+Toggle (modeled on Notion):
+
+- [x] A toggle has a chevron, a title, and nested blocks underneath. The chevron shows or hides the nested blocks. New toggles start open.
+- [x] Toggle keyboard behavior:
+  - [x] Enter:
+    - [x] Collapsed and empty: move the caret to the next empty block below.
+    - [x] Collapsed with content: create a new toggle below.
+    - [x] Expanded: move the caret to the first nested block.
+
+##### Divider
+
+- [x] A divider is a horizontal line.
+
+##### Subpage
+
+- [x] Subpage row: A subpage row in the parent note shows the child note and an open-in-tab control ([Tabs](../../003-canvas/product.md#tab-strip)). Clicking the row opens the child note inline; the open-in-tab control opens it in a tab.
+- [x] Subpage link: Any link to a note shows the note’s emoji followed by its underlined title, including links inside a block.
+
+## Interactions Between Note Editor and Chat
+
+- [x] Add highlighted text to chat:
+  - [x] When the user selects text, an **Add to chat** button appears with the text-editing options.
+  - [x] Clicking it or pressing ⌘L opens a chat pane in the right split pane. The composer has the note's `.md` file attached and an inline chip linking the highlighted text (`title:12-18`), matching Cursor's highlight → **Add to chat** behavior.

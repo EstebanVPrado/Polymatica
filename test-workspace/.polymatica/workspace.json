@@ -1,0 +1,40 @@
+{
+  "schema": "polymatica.workspace.v1",
+  "activeId": "test-workspace",
+  "workspaces": [
+    {
+      "id": "test-workspace",
+      "name": "Test Workspace",
+      "emoji": "🧪"
+    }
+  ],
+  "sidebar": {
+    "moduleOrder": [
+      "favorites",
+      "notes",
+      "chat",
+      "files"
+    ]
+  },
+  "workstation": {
+    "sidebarOpen": true,
+    "sidebarWidth": 240,
+    "splitRatio": 0.52,
+    "focused": "main",
+    "main": {
+      "tabs": [
+        "notes/ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 Parent.md"
+      ],
+      "activeIndex": 0
+    },
+    "split": null,
+    "modulesCollapsed": {
+      "favorites": false,
+      "notes": false,
+      "chat": false,
+      "files": false
+    },
+    "aiSidebarOpen": false,
+    "aiSidebarWidth": 380
+  }
+}

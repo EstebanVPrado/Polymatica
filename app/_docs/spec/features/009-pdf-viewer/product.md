@@ -14,8 +14,10 @@ The shared viewer shell — the tab, the scroll memory, pinch zoom, and the **Ad
 ## UX
 
 - [x] PDF zoom: at 100% the page fits the pane width. **Zoom out** and **Zoom in** change the zoom by 25 percentage points, between 50% and 300%. Clicking the percentage resets it to 100%.
+- [x] The page counter follows the scroll. **Previous page** and **Next page** move the reader one page at a time.
+- [x] A PDF opened in a tab starts at fit width; zoom is not remembered.
 
-- [x] PDF reader:
-  - [x] The page counter follows the scroll. **Previous page** and **Next page** move the reader one page at a time.
-  - [x] A PDF opened in a tab starts at fit width; zoom is not remembered.
-  - [x] Selecting PDF text shows **Add to chat** with ⌘L, which sends the selection to the [AI sidebar](../013-ai-sidebar/product.md) chat. With the PDF focused and nothing selected, ⌘L attaches the whole PDF as a file card in the sidebar chat. [AI Chat](../007-ai-chat/product.md#ai-chat) owns the chat UI, the card, and the pill.
+Interactions
+- [] Selecting PDF text shows menu card with options:
+  - [x] **Add to chat** (hotkey ⌘L) which sends the selection to the [AI sidebar](../013-ai-sidebar/product.md) chat. 
+- [x] With the PDF focused and nothing selected, ⌘L attaches the whole PDF as a file card in the sidebar chat. [AI Chat](../007-ai-chat/product.md#ai-chat) owns the chat UI, the card, and the pill.

@@ -965,7 +965,16 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     const onPaste = (event: ClipboardEvent) => {
       // The BlockNote canvas inserts pasted images itself, through its own
       // uploadFile. Handling the same paste here would add the picture twice.
-      if (inBlockNoteCanvas(event.target)) return;
+      // BlockNote can re-render the canvas before this handler runs, which
+      // detaches the event target; the dispatch path still names the canvas.
+      const fromCanvas =
+        inBlockNoteCanvas(event.target) ||
+        event
+          .composedPath()
+          .some(
+            (node) => node instanceof Element && node.hasAttribute('data-polymatica-blocknote')
+          );
+      if (fromCanvas) return;
       const items = event.clipboardData?.items;
       if (!items) return;
       for (const item of items) {

@@ -39,6 +39,7 @@ import {
   dragKindForFile,
   dragNameForFile,
   isPdfFile,
+  LIBRARY_MOVE_MIME,
   MODULE_META,
   moduleFileName,
   type ModuleDropEdge,
@@ -122,6 +123,9 @@ export interface SidebarRowsApi {
   ) => void | Promise<{ id: string; name: string } | null | void>;
   onImport?: (kind: 'file' | 'folder', parent?: string) => void;
   onTagFile?: (fileId: string, destFolder: string) => void;
+  onMoveFile?: (fileId: string, destFolder: string) => void;
+  moveDropTargetId: string | null;
+  setMoveDropTargetId: Dispatch<SetStateAction<string | null>>;
   moduleMenuOpen: SidebarModule | null;
   onOpenModuleMenu: (moduleId: SidebarModule, anchor: HTMLElement) => void;
   reorder: SidebarReorderApi;
@@ -185,6 +189,9 @@ export function sidebarRows(api: SidebarRowsApi) {
     onCreatePlainFile,
     onImport,
     onTagFile,
+    onMoveFile,
+    moveDropTargetId,
+    setMoveDropTargetId,
     moduleMenuOpen,
     onOpenModuleMenu,
     reorder,
@@ -364,7 +371,7 @@ export function sidebarRows(api: SidebarRowsApi) {
           {...(renameKey === `entry:${entry.id}`
             ? {}
             : isFolder
-              ? reorderRowProps('files', entry.id)
+              ? libraryFolderDragProps(entry.id)
               : itemDragProps(
                   {
                     id: entry.id,
@@ -374,7 +381,7 @@ export function sidebarRows(api: SidebarRowsApi) {
                   },
                   'files'
                 ))}
-          {...rowDropProps('files', entry.id)}
+          {...filesRowDropProps(entry)}
           onClick={() => {
             if (renameKey === `entry:${entry.id}`) return;
             if (isFolder) toggleFolder(pathKey);
@@ -389,6 +396,10 @@ export function sidebarRows(api: SidebarRowsApi) {
           className={`group relative flex items-center justify-between transition cursor-pointer ${rowSize} ${
             isFolder ? '' : 'active:cursor-grabbing'
           } ${draggingItemId === entry.id ? 'opacity-40' : ''} ${
+            isFolder && moveDropTargetId === entry.id
+              ? 'bg-white/75 ring-1 ring-inset ring-indigo-400'
+              : ''
+          } ${
             isMenuOpen
               ? 'bg-white/75 text-zinc-900'
               : 'text-zinc-600 hover:bg-white/55 hover:text-zinc-900'
@@ -492,9 +503,12 @@ export function sidebarRows(api: SidebarRowsApi) {
     if (reorder.begin(event, moduleId, item.id)) return;
     event.stopPropagation();
     const payload = serializeChatDrop(item);
-    event.dataTransfer.effectAllowed = 'copy';
+    event.dataTransfer.effectAllowed = moduleId === 'files' ? 'copyMove' : 'copy';
     event.dataTransfer.setData(CHAT_DROP_MIME, payload);
     event.dataTransfer.setData('text/plain', `${CHAT_DROP_TEXT_PREFIX}${payload}`);
+    if (moduleId === 'files') {
+      event.dataTransfer.setData(LIBRARY_MOVE_MIME, item.id);
+    }
     const row = event.currentTarget.closest('[data-chat-drag-row]') ?? event.currentTarget;
     event.dataTransfer.setDragImage(row, 12, 14);
     setDraggingItemId(item.id);
@@ -505,11 +519,15 @@ export function sidebarRows(api: SidebarRowsApi) {
     moduleId: SidebarModule
   ) => ({
     draggable: true as const,
-    title: 'Drag into a note or chat',
+    title:
+      moduleId === 'files'
+        ? 'Drag to move, or into a note or chat'
+        : 'Drag into a note or chat',
     onDragStart: (event: React.DragEvent<HTMLElement>) =>
       beginItemDrag(event, item, moduleId),
     onDragEnd: () => {
       setDraggingItemId((current) => (current === item.id ? null : current));
+      setMoveDropTargetId(null);
       reorder.end();
     },
   });
@@ -532,6 +550,86 @@ export function sidebarRows(api: SidebarRowsApi) {
     onDragLeave: () => reorder.leaveRow(),
     onDrop: (event: React.DragEvent<HTMLElement>) => reorder.dropRow(event, moduleId, id),
   });
+
+  const isLibraryMoveDrag = (event: React.DragEvent<HTMLElement>) =>
+    event.dataTransfer.types.includes(LIBRARY_MOVE_MIME);
+
+  /** Files folder rows are draggable for a move; ⌥-drag still reorders under Manual. */
+  const libraryFolderDragProps = (id: string) => ({
+    draggable: true as const,
+    title: reorder.canReorder('files') ? 'Drag to move, or ⌥-drag to reorder' : 'Drag to move',
+    onDragStart: (event: React.DragEvent<HTMLElement>) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-row-menu]')) {
+        event.preventDefault();
+        return;
+      }
+      if (reorder.begin(event, 'files', id)) return;
+      event.stopPropagation();
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData(LIBRARY_MOVE_MIME, id);
+      event.dataTransfer.setDragImage(event.currentTarget, 12, 14);
+      setDraggingItemId(id);
+    },
+    onDragEnd: () => {
+      setDraggingItemId((current) => (current === id ? null : current));
+      setMoveDropTargetId(null);
+      reorder.end();
+    },
+  });
+
+  const filesRowDropProps = (entry: WorkspaceFile) => {
+    const isFolder = entry.type === 'folder';
+    const entryPath = projectPathOf(entry);
+    return {
+      onDragOver: (event: React.DragEvent<HTMLElement>) => {
+        if (!isLibraryMoveDrag(event)) {
+          reorder.overRow(event, 'files', entry.id);
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const source = draggingItemId
+          ? files.find((file) => file.id === draggingItemId)
+          : undefined;
+        const sourcePath = source ? projectPathOf(source) : '';
+        const invalid =
+          !source ||
+          source.folder === entryPath ||
+          (source.type === 'folder' &&
+            (entryPath === sourcePath || entryPath.startsWith(`${sourcePath}/`)));
+        event.dataTransfer.dropEffect = isFolder && !invalid ? 'move' : 'none';
+        setMoveDropTargetId(isFolder && !invalid ? entry.id : null);
+      },
+      onDragLeave: (event: React.DragEvent<HTMLElement>) => {
+        if (!isLibraryMoveDrag(event)) {
+          reorder.leaveRow();
+          return;
+        }
+        const next = event.relatedTarget as Node | null;
+        if (!next || !event.currentTarget.contains(next)) {
+          setMoveDropTargetId((current) => (current === entry.id ? null : current));
+        }
+      },
+      onDrop: (event: React.DragEvent<HTMLElement>) => {
+        if (!isLibraryMoveDrag(event)) {
+          reorder.dropRow(event, 'files', entry.id);
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const sourceId = event.dataTransfer.getData(LIBRARY_MOVE_MIME);
+        setMoveDropTargetId(null);
+        if (!isFolder || !sourceId || sourceId === entry.id) return;
+        const source = files.find((file) => file.id === sourceId);
+        if (!source || source.folder === entryPath) return;
+        const sourcePath = projectPathOf(source);
+        if (source.type === 'folder' && entryPath.startsWith(`${sourcePath}/`)) return;
+        ensureFolderExpanded(entryPath);
+        onMoveFile?.(sourceId, entryPath);
+      },
+    };
+  };
 
   const reorderLine = (moduleId: SidebarModule, id: string) => {
     if (reorder.dragging?.moduleId !== moduleId || reorder.over?.id !== id) return null;

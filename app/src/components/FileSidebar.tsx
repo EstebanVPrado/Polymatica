@@ -57,6 +57,7 @@ import { FloatingRowMenu } from './sidebar/sidebarMenus';
 import { ModuleOptionsMenu } from './sidebar/ModuleOptionsMenu';
 import { sidebarRows } from './sidebar/sidebarRows';
 import {
+  LIBRARY_MOVE_MIME,
   MODULE_META,
   compareSidebarItems,
   defaultCollapsedModules,
@@ -110,6 +111,7 @@ export interface FileSidebarProps {
     emoji?: string
   ) => Promise<{ id: string; name: string; folder: string } | null>;
   onTagFile?: (fileId: string, destFolder: string) => void;
+  onMoveFile?: (fileId: string, destFolder: string) => void;
   onOpenApiKeyModal: () => void;
   onRenameFile?: (fileId: string, newName: string) => void;
   onDuplicateFile?: (fileId: string) => void;
@@ -168,6 +170,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
   onCreateFile,
   onCreateProject,
   onTagFile,
+  onMoveFile,
   onOpenApiKeyModal,
   onRenameFile,
   onDuplicateFile,
@@ -276,6 +279,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     edge: ModuleDropEdge;
   } | null>(null);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
+  const [moveDropTargetId, setMoveDropTargetId] = useState<string | null>(null);
   const [moduleMenu, setModuleMenu] = useState<{
     moduleId: SidebarModule;
     anchor: HTMLElement;
@@ -879,6 +883,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     onCreatePlainFile,
     onImport,
     onTagFile,
+    onMoveFile,
+    moveDropTargetId,
+    setMoveDropTargetId,
     moduleMenuOpen: moduleMenu?.moduleId ?? null,
     onOpenModuleMenu: openModuleMenu,
     reorder,
@@ -909,6 +916,41 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     : moduleOrder.filter((moduleId) => showFileSystem || moduleId !== 'files');
   const lastVisibleModule = visibleModules[visibleModules.length - 1] ?? null;
 
+  const isLibraryMoveDrag = (event: React.DragEvent<HTMLElement>) =>
+    event.dataTransfer.types.includes(LIBRARY_MOVE_MIME);
+
+  const filesRootDropProps = {
+    onDragOver: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!isLibraryMoveDrag(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const source = draggingItemId
+        ? files.find((file) => file.id === draggingItemId)
+        : undefined;
+      const valid = Boolean(source && source.folder !== FILES_FOLDER);
+      event.dataTransfer.dropEffect = valid ? 'move' : 'none';
+      setMoveDropTargetId(valid ? FILES_FOLDER : null);
+    },
+    onDragLeave: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!isLibraryMoveDrag(event)) return;
+      const next = event.relatedTarget as Node | null;
+      if (!next || !event.currentTarget.contains(next)) {
+        setMoveDropTargetId((current) => (current === FILES_FOLDER ? null : current));
+      }
+    },
+    onDrop: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!isLibraryMoveDrag(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const fileId = event.dataTransfer.getData(LIBRARY_MOVE_MIME);
+      setMoveDropTargetId(null);
+      const source = files.find((file) => file.id === fileId);
+      if (fileId && source && source.folder !== FILES_FOLDER) {
+        onMoveFile?.(fileId, FILES_FOLDER);
+      }
+    },
+  };
+
   const renderModuleBody = (moduleId: SidebarModule) => {
     const bodyClass = isViewAll
       ? 'min-h-0 overflow-y-auto overscroll-contain rounded-xl border border-white/60 divide-y divide-white/50'
@@ -916,8 +958,13 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     const emptyClass = isViewAll ? VIEW_ALL_EMPTY_CLASS : EMPTY_ROW_CLASS;
 
     if (moduleId === 'files') {
+      const filesBodyClass = `${bodyClass} ${
+        moveDropTargetId === FILES_FOLDER
+          ? 'rounded-md bg-white/30 ring-1 ring-inset ring-indigo-300/80'
+          : ''
+      }`;
       return (
-        <div className={bodyClass}>
+        <div className={filesBodyClass} {...filesRootDropProps}>
           {visibleTopFileEntries.length > 0 ? (
             visibleTopFileEntries.map((entry) => renderProjectEntry(entry))
           ) : (

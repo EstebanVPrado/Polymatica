@@ -117,6 +117,28 @@ export async function downloadPdfToTemp(input: {
   }
 }
 
+/**
+ * Fetch one PDF for the reader rather than the library.
+ *
+ * The checks are the same as a library download, but the file stays in the OS
+ * temp folder under a `.pdf` name. The caller keeps it until the app quits and
+ * removes it then.
+ */
+export async function downloadPdfForViewing(input: {
+  url: string
+  fallbackName?: string
+}): Promise<PreparedDownload> {
+  const prepared = await downloadPdfToTemp(input)
+  const target = path.join(os.tmpdir(), `polymatica-view-${randomUUID()}.pdf`)
+  try {
+    await fs.promises.rename(prepared.tempPath, target)
+  } catch (error) {
+    await fs.promises.rm(prepared.tempPath, { force: true }).catch(() => {})
+    throw error
+  }
+  return { ...prepared, tempPath: target }
+}
+
 function parseDownloadUrl(raw: string): URL {
   let url: URL
   try {

@@ -431,6 +431,18 @@ export type DocumentDownloadResponse =
   | { ok: true; file: WorkspaceFile }
   | { ok: false; error: string };
 
+/** One PDF from a chat's document card, opened in the reader from a temp folder. */
+export interface DocumentOpenRequest {
+  url: string;
+  /** Card title. The main process turns it into a file name. */
+  name?: string;
+}
+
+/** The transient file entry the reader opens. It is not written to the library. */
+export type DocumentOpenResponse =
+  | { ok: true; file: WorkspaceFile }
+  | { ok: false; error: string };
+
 export const POLYMATICA_FOLDER = '.polymatica';
 /** Metadata folder used before the Polymatica rename. Read once, then moved into POLYMATICA_FOLDER. */
 export const LEGACY_POLYMATICA_FOLDER = '.daedalus';
@@ -472,8 +484,15 @@ export const PROJECT_MARKER_SCHEMA = 'polymatica.project.v1';
 /** In-memory note or chat. It is not a file until the user writes or sends. */
 export const DRAFT_FILE_PREFIX = '__draft__:';
 
+/** A PDF opened from a chat card out of the temp folder. It is not in the workspace. */
+export const TEMP_FILE_PREFIX = '__temp__:';
+
 export function isDraftFileId(id: string | null | undefined): boolean {
   return typeof id === 'string' && id.startsWith(DRAFT_FILE_PREFIX);
+}
+
+export function isTemporaryFileId(id: string | null | undefined): boolean {
+  return typeof id === 'string' && id.startsWith(TEMP_FILE_PREFIX);
 }
 
 /** Stable id for a workspace-relative path. Slashes become hyphens. */

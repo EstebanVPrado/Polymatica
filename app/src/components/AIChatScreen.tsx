@@ -76,6 +76,8 @@ interface AIChatScreenProps {
   files?: WorkspaceFile[];
   /** Saves a PDF a reply found into a folder in the Files library. */
   onDownloadDocument?: (document: FoundDocument, folder: string) => Promise<WorkspaceFile>;
+  /** Opens a PDF a reply found in the reader from a temp folder. */
+  onOpenDocument?: (document: FoundDocument) => Promise<void>;
   onCreateFolder?: (name: string, parent: string) => Promise<string | null>;
   onSendMessage: (
     chatFileId: string,
@@ -135,6 +137,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
   pdfs,
   files,
   onDownloadDocument,
+  onOpenDocument,
   onCreateFolder,
   onSendMessage,
   onChangeModel,
@@ -1153,6 +1156,7 @@ export const AIChatScreen: React.FC<AIChatScreenProps> = ({
                               documents={msg.documents}
                               files={files}
                               onDownloadDocument={onDownloadDocument}
+                              onOpenDocument={onOpenDocument}
                               onCreateFolder={onCreateFolder}
                             />
                           )}

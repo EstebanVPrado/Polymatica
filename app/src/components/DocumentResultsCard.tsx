@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { Check, Download, ExternalLink, Loader2, TriangleAlert } from 'lucide-react';
+import { BookOpen, Check, Download, ExternalLink, Loader2, TriangleAlert } from 'lucide-react';
 import { PdfPageIcon } from './PdfPageIcon';
 import { documentSubtitle, type FoundDocument } from '@shared/documents';
 import { FILES_FOLDER, type WorkspaceFile } from '@shared/types';
 import { FolderPickerDialog } from './FolderPickerDialog';
 
 type RowStatus = 'downloading' | 'saved' | 'failed';
+type OpenStatus = 'opening' | 'failed';
 
 /** A batch saves a few at a time; a dozen parallel archive downloads stall. */
 const DOWNLOAD_CONCURRENCY = 3;
 
-/** The row's browser control and download control share one 28 px button box. */
+/** The row's open control and download control share one 28 px button box. */
 const ROW_ACTION_CLASS =
   'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors group-hover/row:text-indigo-600 hover:bg-white hover:text-indigo-600 focus-visible:bg-white focus-visible:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400 disabled:cursor-default';
 
@@ -23,11 +24,12 @@ function folderLabel(folder: string): string {
 /**
  * PDFs the assistant found online, one row per document.
  *
- * The card is centered in the thread under the reply. Each row is a link to the
- * file itself; the window opens external links in the browser, so clicking a row
- * leaves the note or chat in place. When the app passes `onDownloadDocument`,
- * every row also saves the PDF into a folder the user picks in the Files tree,
- * and the header offers the same for the whole card.
+ * The card is centered in the thread under the reply. Clicking a row, or its
+ * open control, fetches the PDF into the OS temp folder and opens it in the PDF
+ * reader. Without that handler the row stays a link the window opens in the
+ * browser. When the app passes `onDownloadDocument`, every row also saves the
+ * PDF into a folder the user picks in the Files tree, and the header offers the
+ * same for the whole card.
  *
  * Hover and keyboard focus tint the row and underline the title. Type color
  * stays put, the same as the note card the model creates, so a passing pointer
@@ -41,12 +43,16 @@ export const DocumentResultsCard: React.FC<{
   files?: WorkspaceFile[];
   /** Saves one PDF into a `files/…` folder. Rejects with a message on failure. */
   onDownloadDocument?: (document: FoundDocument, folder: string) => Promise<WorkspaceFile>;
+  /** Opens one PDF in the reader from a temp folder. Rejects with a message on failure. */
+  onOpenDocument?: (document: FoundDocument) => Promise<void>;
   onCreateFolder?: (name: string, parent: string) => Promise<string | null>;
-}> = ({ documents, files = [], onDownloadDocument, onCreateFolder }) => {
+}> = ({ documents, files = [], onDownloadDocument, onOpenDocument, onCreateFolder }) => {
   const [picker, setPicker] = useState<FoundDocument[] | null>(null);
   const [status, setStatus] = useState<Record<string, RowStatus>>({});
   const [savedNames, setSavedNames] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [openStatus, setOpenStatus] = useState<Record<string, OpenStatus>>({});
+  const [openErrors, setOpenErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<string | null>(null);
 
   if (documents.length === 0) return null;
@@ -98,7 +104,7 @@ export const DocumentResultsCard: React.FC<{
       setSummary(
         `${
           failed === 1 ? 'That PDF could not be' : `Those ${failed} PDFs could not be`
-        } downloaded. The rows still open in the browser.`
+        } downloaded. The rows can still be opened.`
       );
     } else {
       setSummary(`${saved} saved to ${where}; ${failed} could not be downloaded.`);
@@ -120,6 +126,70 @@ export const DocumentResultsCard: React.FC<{
       return;
     }
     setPicker(pending);
+  };
+
+  const openDocument = async (doc: FoundDocument) => {
+    if (!onOpenDocument || openStatus[doc.url] === 'opening') return;
+    setOpenStatus((prev) => ({ ...prev, [doc.url]: 'opening' }));
+    setOpenErrors((prev) => {
+      const next = { ...prev };
+      delete next[doc.url];
+      return next;
+    });
+    try {
+      await onOpenDocument(doc);
+      setOpenStatus((prev) => {
+        const next = { ...prev };
+        delete next[doc.url];
+        return next;
+      });
+    } catch (error) {
+      setOpenStatus((prev) => ({ ...prev, [doc.url]: 'failed' }));
+      setOpenErrors((prev) => ({
+        ...prev,
+        [doc.url]: error instanceof Error ? error.message : 'The document could not be opened.',
+      }));
+    }
+  };
+
+  const openAction = (doc: FoundDocument) => {
+    if (!onOpenDocument) {
+      return (
+        <a
+          href={doc.url}
+          target="_blank"
+          rel="noreferrer"
+          title="Open in your browser"
+          aria-label={`Open ${doc.title} in your browser`}
+          className={`${ROW_ACTION_CLASS} no-underline`}
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+        </a>
+      );
+    }
+    const state = openStatus[doc.url];
+    return (
+      <button
+        type="button"
+        disabled={state === 'opening'}
+        onClick={() => void openDocument(doc)}
+        title={
+          state === 'failed'
+            ? `Open failed. ${openErrors[doc.url] ?? ''}`
+            : 'Open in Polymatica'
+        }
+        aria-label={`Open ${doc.title} in Polymatica`}
+        className={ROW_ACTION_CLASS}
+      >
+        {state === 'opening' ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+        ) : state === 'failed' ? (
+          <TriangleAlert className="h-3.5 w-3.5 text-rose-600" />
+        ) : (
+          <BookOpen className="h-3.5 w-3.5" />
+        )}
+      </button>
+    );
   };
 
   const rowAction = (doc: FoundDocument) => {
@@ -185,55 +255,71 @@ export const DocumentResultsCard: React.FC<{
             {busy ? 'Downloading…' : 'Download all'}
           </button>
         ) : (
-          <span className="shrink-0 text-[11px] text-zinc-400">Opens in your browser</span>
+          <span className="shrink-0 text-[11px] text-zinc-400">
+            {onOpenDocument ? 'Opens in Polymatica' : 'Opens in your browser'}
+          </span>
         )}
       </div>
       <ul className="divide-y divide-white/50">
         {documents.map((doc) => {
           const state = status[doc.url];
+          const opening = openStatus[doc.url] === 'opening';
+          const body = (
+            <>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/70 bg-white/80">
+                <PdfPageIcon className="h-4 w-4 text-rose-600" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-zinc-900 decoration-zinc-400 underline-offset-2 group-hover/row:underline group-focus-within/row:underline">
+                  {doc.title}
+                </span>
+                <span className="block truncate text-[11px] text-zinc-500">
+                  {documentSubtitle(doc)}
+                </span>
+                {doc.description ? (
+                  <span className="mt-1 line-clamp-2 block text-[11px] leading-snug text-zinc-500">
+                    {doc.description}
+                  </span>
+                ) : null}
+                {state === 'failed' && errors[doc.url] ? (
+                  <span className="mt-1 block text-[11px] leading-snug text-rose-600">
+                    {errors[doc.url]}
+                  </span>
+                ) : null}
+                {openStatus[doc.url] === 'failed' && openErrors[doc.url] ? (
+                  <span className="mt-1 block text-[11px] leading-snug text-rose-600">
+                    {openErrors[doc.url]}
+                  </span>
+                ) : null}
+              </span>
+            </>
+          );
           return (
             <li key={doc.id} className="list-none">
               <div className="group/row flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-white/70">
-                <a
-                  href={doc.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={doc.url}
-                  className="flex min-w-0 flex-1 items-start gap-3 rounded no-underline focus-visible:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
-                >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/70 bg-white/80">
-                    <PdfPageIcon className="h-4 w-4 text-rose-600" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-zinc-900 decoration-zinc-400 underline-offset-2 group-hover/row:underline group-focus-within/row:underline">
-                      {doc.title}
-                    </span>
-                    <span className="block truncate text-[11px] text-zinc-500">
-                      {documentSubtitle(doc)}
-                    </span>
-                    {doc.description ? (
-                      <span className="mt-1 line-clamp-2 block text-[11px] leading-snug text-zinc-500">
-                        {doc.description}
-                      </span>
-                    ) : null}
-                    {state === 'failed' && errors[doc.url] ? (
-                      <span className="mt-1 block text-[11px] leading-snug text-rose-600">
-                        {errors[doc.url]}
-                      </span>
-                    ) : null}
-                  </span>
-                </a>
-                <div className="mt-0.5 flex shrink-0 items-center gap-0.5">
+                {onOpenDocument ? (
+                  <button
+                    type="button"
+                    disabled={opening}
+                    onClick={() => void openDocument(doc)}
+                    title={doc.url}
+                    className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded p-0 text-left no-underline focus-visible:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400 disabled:cursor-default"
+                  >
+                    {body}
+                  </button>
+                ) : (
                   <a
                     href={doc.url}
                     target="_blank"
                     rel="noreferrer"
-                    title="Open in your browser"
-                    aria-label={`Open ${doc.title} in your browser`}
-                    className={`${ROW_ACTION_CLASS} no-underline`}
+                    title={doc.url}
+                    className="flex min-w-0 flex-1 items-start gap-3 rounded no-underline focus-visible:bg-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
                   >
-                    <ExternalLink className="h-3.5 w-3.5" />
+                    {body}
                   </a>
+                )}
+                <div className="mt-0.5 flex shrink-0 items-center gap-0.5">
+                  {openAction(doc)}
                   {rowAction(doc)}
                 </div>
               </div>

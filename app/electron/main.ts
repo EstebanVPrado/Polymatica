@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, ipcMain, Menu, dialog, shell, globalShor
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { randomUUID } from 'node:crypto'
 import { IPC } from '../shared/ipc'
 import { ProjectStore } from './project'
 import { clearActiveProject, forgetProject, projectSnapshot, rememberProject } from './catalog'
@@ -15,8 +16,8 @@ import {
 } from './env'
 import { runAgentCompletion } from './chat'
 import { readPdfFile } from './pdfText'
-import { downloadPdfToTemp } from './documentDownload'
-import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentSources, NoteBlock, WorkspaceFile, WorkstationState } from '../shared/types'
+import { downloadPdfForViewing, downloadPdfToTemp } from './documentDownload'
+import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentOpenRequest, DocumentSources, NoteBlock, WorkspaceFile, WorkstationState } from '../shared/types'
 import {
   POLYMATICA_FOLDER,
   FILES_FOLDER,
@@ -26,6 +27,7 @@ import {
   documentSourcesFrom,
   isDraftFileId,
   parseWorkstationState,
+  TEMP_FILE_PREFIX,
 } from '../shared/types'
 import { serializeBlocksToMarkdown } from '../shared/markdown'
 import type { NewNotePosition } from '../shared/notePosition'
@@ -34,6 +36,26 @@ const isDev = !app.isPackaged && Boolean(process.env.ELECTRON_START_URL)
 const MODE_SWITCH_ACCELERATOR = 'CommandOrControl+Tab'
 let mainWindow: BrowserWindow | null = null
 let projectStore: ProjectStore
+/**
+ * PDFs the reader opened from a chat card. Each one lives in the OS temp
+ * folder, keyed by its transient file id and by the link it came from so a
+ * second click reuses the download.
+ */
+const openDocuments = new Map<string, WorkspaceFile>()
+const openDocumentsByUrl = new Map<string, WorkspaceFile>()
+
+/** The workspace path for a file id, or the temp path of an opened document. */
+function readablePath(fileId: string): string {
+  return openDocuments.get(fileId)?.localPath ?? projectStore.resolve(fileId)
+}
+
+function clearOpenDocuments() {
+  for (const file of openDocuments.values()) {
+    fs.rmSync(file.localPath, { force: true })
+  }
+  openDocuments.clear()
+  openDocumentsByUrl.clear()
+}
 let modeShortcutWanted = false
 let aiSidebarShortcutWanted = false
 /** Latest workstation session for the open workspace. Flushed before a switch, close, or quit. */
@@ -422,6 +444,7 @@ app.whenReady().then(async () => {
 app.on('will-quit', () => {
   flushWindowState(mainWindow)
   dropRememberedWorkstation()
+  clearOpenDocuments()
   globalShortcut.unregisterAll()
 })
 
@@ -637,9 +660,58 @@ function registerIpc() {
     }
   )
 
+  /**
+   * Open one PDF from the chat's document card in the reader.
+   *
+   * The link is fetched with the same checks as a library download, but the
+   * file stays in the OS temp folder and is never written to the workspace. The
+   * renderer gets a transient file entry; `file:readBytes` resolves its id from
+   * the map below. A second click on the same link reuses the finished copy.
+   */
+  ipcMain.handle(IPC.fileOpenDocument, async (_e, request: DocumentOpenRequest) => {
+    const url = typeof request?.url === 'string' ? request.url.trim() : ''
+    if (!url) return { ok: false, error: 'That document has no link.' }
+    const cached = openDocumentsByUrl.get(url)
+    if (cached) {
+      if (fs.existsSync(cached.localPath)) return { ok: true, file: cached }
+      openDocuments.delete(cached.id)
+      openDocumentsByUrl.delete(url)
+    }
+    const fallbackName =
+      typeof request?.name === 'string' ? request.name.trim().slice(0, 300) : undefined
+    try {
+      const prepared = await downloadPdfForViewing({ url, fallbackName })
+      const file: WorkspaceFile = {
+        id: `${TEMP_FILE_PREFIX}${randomUUID()}`,
+        name: prepared.fileName,
+        folder: '',
+        type: 'file',
+        extension: '.pdf',
+        icon: '',
+        updatedAt: 'Just now',
+        updatedAtMs: Date.now(),
+        localPath: prepared.tempPath,
+      }
+      openDocuments.set(file.id, file)
+      openDocumentsByUrl.set(url, file)
+      return { ok: true, file }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'The download failed.',
+      }
+    }
+  })
+
   ipcMain.handle(IPC.filePreview, (_e, fileId: string) => projectStore.preview(fileId))
 
-  ipcMain.handle(IPC.fileReadBytes, (_e, fileId: string) => projectStore.readBytes(fileId))
+  ipcMain.handle(IPC.fileReadBytes, (_e, fileId: string) => {
+    const opened = openDocuments.get(fileId)
+    if (!opened) return projectStore.readBytes(fileId)
+    const stat = fs.statSync(opened.localPath)
+    if (stat.size > 64 * 1024 * 1024) throw new Error('This PDF is larger than 64 MB.')
+    return fs.readFileSync(opened.localPath)
+  })
 
   ipcMain.handle(IPC.fileReveal, (_e, fileId: string) => {
     const abs = projectStore.resolve(fileId)
@@ -756,8 +828,8 @@ function registerIpc() {
         documentSources: documentSourcesFrom(payload.documentSources),
         pdfs,
         readPdfText: async (fileId, maxChars) =>
-          readPdfFile(projectStore.resolve(fileId), maxChars),
-        readPdfBytes: async (fileId) => fs.readFileSync(projectStore.resolve(fileId)),
+          readPdfFile(readablePath(fileId), maxChars),
+        readPdfBytes: async (fileId) => fs.readFileSync(readablePath(fileId)),
         createNote: ({ title, markdown, project }) => {
           const note = projectStore.createNoteDocument(title, markdown, project, newNotePosition)
           return { id: note.id, name: note.name.replace(/\.md$/i, '') }

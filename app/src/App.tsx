@@ -51,6 +51,7 @@ import {
   type ProjectsUiConfig,
   isUserProjectTab,
   isDraftFileId,
+  isTemporaryFileId,
   isSidebarChat,
   compareChatsNewestFirst,
   matchesProjectFilter,
@@ -965,8 +966,11 @@ function mergeDiskFiles(
     };
   });
   const stored = new Set(merged.map((file) => file.id));
-  const drafts = prev.filter((file) => isDraftFileId(file.id) && !stored.has(file.id));
-  return drafts.length > 0 ? [...merged, ...drafts] : merged;
+  const carried = prev.filter(
+    (file) =>
+      !stored.has(file.id) && (isDraftFileId(file.id) || isTemporaryFileId(file.id))
+  );
+  return carried.length > 0 ? [...merged, ...carried] : merged;
 }
 
 function noteBesideChat(
@@ -1020,7 +1024,7 @@ function collapsedFromSession(
 }
 
 function tabToken(id: string, workspaceFiles: WorkspaceFile[]): string | null {
-  if (isDraftFileId(id)) return null;
+  if (isDraftFileId(id) || isTemporaryFileId(id)) return null;
   if (isNewTab(id)) return WORKSTATION_LAUNCHER;
   if (isSidebarViewAllTab(id)) return id;
   if (isUserProjectTab(id)) {
@@ -1238,6 +1242,7 @@ export function App() {
   /** Stable editor identity for a file whose id was retargeted while open. */
   const editorKeyByFile = useRef(new Map<string, string>());
   const duplicateFlight = useRef(false);
+  const moveFlight = useRef(false);
   const layoutRef = useRef<WorkspaceLayout>({
     main: { tabs: [], activeTabId: '' },
     split: null,
@@ -3270,6 +3275,32 @@ export function App() {
     }
   };
 
+  const handleMoveFile = async (fileId: string, destFolder: string) => {
+    if (!window.polymatica || moveFlight.current) return;
+    const existing = filesRef.current.find((file) => file.id === fileId);
+    if (!existing || isDraftFileId(fileId)) return;
+    const fromRel = relativePathOf(existing);
+    if (!fromRel.startsWith(`${FILES_FOLDER}/`)) return;
+    moveFlight.current = true;
+    try {
+      const moved = (await window.polymatica.moveFile(fileId, destFolder)) as WorkspaceFile;
+      if (!moved?.id) return;
+      if (existing.type === 'folder') {
+        const pairs = idsAfterFolderRename(filesRef.current, fromRel, relativePathOf(moved));
+        for (const [fromId, toId] of pairs) retargetOpenFile(fromId, toId);
+      } else {
+        retargetOpenFile(fileId, moved.id);
+      }
+      const next = (await window.polymatica.listFiles()) as WorkspaceFile[];
+      adoptDiskFilesRef.current(next);
+      rewriteFavorites(fromRel, relativePathOf(moved));
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not move that item');
+    } finally {
+      moveFlight.current = false;
+    }
+  };
+
   const handleDuplicateFile = async (fileId: string) => {
     if (!window.polymatica || duplicateFlight.current) return;
     const existing = files.find((file) => file.id === fileId);
@@ -3622,6 +3653,31 @@ export function App() {
     );
     if (!response.ok) throw new Error(response.error);
     return response.file;
+  };
+
+  /**
+   * Open a PDF from a reply's document card in the PDF reader.
+   *
+   * The main process fetches the link into the OS temp folder and returns a
+   * transient file entry, so the Files library and its watcher stay untouched.
+   * The entry lives in this session only and is not saved with the workspace.
+   */
+  const handleOpenDocument = async (document: FoundDocument): Promise<void> => {
+    if (!window.polymatica) throw new Error('Opening documents needs the desktop app.');
+    const response = await window.polymatica.openDocument({
+      url: document.url,
+      name: document.title,
+    });
+    if (!response.ok) throw new Error(response.error);
+    const opened = response.file;
+    commitFiles((prev) =>
+      prev.some((file) => file.id === opened.id) ? prev : [...prev, opened]
+    );
+    setLayout((prev) => {
+      const next = openFileInLayout(prev, opened.id);
+      layoutRef.current = next;
+      return next;
+    });
   };
 
   /** Delete a note, every note nested under it, and the subpage cards that open them. */
@@ -4068,6 +4124,7 @@ export function App() {
       pdfs={workspacePdfs}
       files={files}
       onDownloadDocument={handleDownloadDocument}
+      onOpenDocument={handleOpenDocument}
       onCreateFolder={handleCreateFolder}
       onSendMessage={handleSendMessage}
       onChangeModel={handleChangeModel}
@@ -4099,6 +4156,7 @@ export function App() {
       pdfs={workspacePdfs}
       files={files}
       onDownloadDocument={handleDownloadDocument}
+      onOpenDocument={handleOpenDocument}
       onCreateFolder={handleCreateFolder}
       onSendMessage={handleSendMessage}
       onChangeModel={handleChangeModel}
@@ -4223,6 +4281,7 @@ export function App() {
         pdfs={workspacePdfs}
         files={files}
         onDownloadDocument={handleDownloadDocument}
+        onOpenDocument={handleOpenDocument}
         onCreateFolder={handleCreateFolder}
         onSendMessage={handleSendMessage}
         onChangeModel={handleChangeModel}
@@ -4563,7 +4622,9 @@ export function App() {
     );
   };
 
-  const workspacePdfs = files.filter(isWorkspacePdf).sort((a, b) => a.name.localeCompare(b.name));
+  const workspacePdfs = files
+    .filter((file) => isWorkspacePdf(file) && !isTemporaryFileId(file.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const renderLauncher = (paneKey: PaneKey, launcherId: string) => (
     <NewTabLauncher
@@ -4821,6 +4882,7 @@ export function App() {
     onOpenFile: handleOpenFile,
     onCreateFile: handleCreateFile,
     onTagFile: handleTagFile,
+    onMoveFile: handleMoveFile,
     onCreateFolder: handleCreateFolder,
     onCreatePlainFile: handleCreatePlainFile,
     onImport: handleImport,

@@ -13,6 +13,7 @@ The Files module is the workspace library. It holds the files and folders under 
 - [x] A file row shows an empty gap where a folder chevron would sit, an icon, its whole name with the extension, and a hover `…`. A `.pdf` and every other file use their icons from the [Design System](../../design-system.md#components).
 - [x] When **All** is selected, any file or folder that belongs to a project shows the project name beside its own name ([Design System](../../design-system.md#typography)). A file inside a folder that belongs to the same project shows no extra name, as in [What Each View Shows](../005-projects/product.md#what-each-view-shows).
 - [x] The open file’s row shows the active row state from the [Design System](../../design-system.md#accent-and-interactive-states), and keeps it while its `…` menu is open. A row being dragged shows the drag state from the same section.
+- [x] While a file or folder row is dragged over a folder row in the Files module, that folder row highlights as the drop target. Dragging over the module’s empty space highlights the library root.
 - [x] An expanded folder with nothing inside shows an italic **Empty folder** row.
 - [x] An empty library shows **No files yet**. The search empty state stays **No files found** ([Search](../004-search/product.md#search)).
 - [ ] The Files module header has a hover `+` whose menu is **New folder**, a divider, **Add file**, and **Add folder**. The same menu opens on a folder row’s `+` and applies to that folder. There is no **New file**, and no note or chat command.
@@ -47,7 +48,15 @@ Row Menu (`…`):
 - [x] **Add to favorites** / **Remove from favorites** works on a file and on a folder. **Copy path** copies the workspace-relative path (`files/…`).
 - [x] **Add to project** lists the projects, checks the current one, and says **No projects yet** when there are none. **Remove from project** appears when the item belongs to one.
 - [x] A new folder or an added item takes its project from [Projects](../005-projects/product.md#projects).
-- [x] Drag a file row into a chat to attach it as a chip, or onto an open note to insert a link. A folder row does not do that. A file or folder cannot be moved to another folder by dragging.
+- [x] Drag a file row into a chat to attach it as a chip, or onto an open note to insert a link. A folder row does not do that.
+- [x] Move into a folder: drag a file or folder row in the Files module onto a folder row to move it into that folder. Dropping on the module’s empty space moves it into the library root. This is a plain drag; ⌥-drag keeps its manual-reorder meaning.
+  - [x] A drop on a file row, or on the folder that already holds the item, changes nothing.
+  - [x] A folder cannot be moved into itself or into one of its own descendants; such a drop changes nothing.
+  - [x] A move changes the item’s location on disk.
+  - [x] The destination folder expands so the moved item is shown.
+  - [x] A moved item keeps its name unless the destination folder already uses that name; then it takes the next numeric suffix from Naming Rules above.
+  - [x] A moved item keeps its project membership and favorite ([Favorites](../002-sidebar/product.md#favorites), [Projects](../005-projects/product.md#membership)).
+  - [x] Any open tab on a moved item follows it to the new path, and a note link to it still resolves ([Tabs](../003-canvas/product.md#tab-strip)).
 - [x] With the Files module sorted by **Manual**, ⌥-drag a file or folder row to reorder it among its siblings. While sorted by **Last Edited**, a drag cannot change the order; choose **Manual** first ([Module Options](../002-sidebar/product.md#module-options)).
 - [x] A PDF saved from a chat’s document card lands in the chosen folder under `files/` and appears in the tree without a reload; it opens in the PDF reader like any other library PDF ([AI Chat UX](../007-ai-chat/product.md#ux)).
 - [x] Search and the project switcher filter the tree itself; [Search](../004-search/product.md#search) and [Projects](../005-projects/product.md#projects) own those rules.

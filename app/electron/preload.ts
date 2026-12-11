@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { ChatMode, DocumentSources, DocumentDownloadRequest, DocumentDownloadResponse, FilePreview, ProjectState, WorkstationState, WorkspaceFile } from '../shared/types'
+import type { ChatMode, DocumentSources, DocumentDownloadRequest, DocumentDownloadResponse, DocumentOpenRequest, DocumentOpenResponse, FilePreview, ProjectState, WorkstationState, WorkspaceFile } from '../shared/types'
 
 const api = {
   isElectron: true as const,
@@ -72,6 +72,8 @@ const api = {
     projectFolder?: string | null
   ): Promise<DocumentDownloadResponse> =>
     ipcRenderer.invoke(IPC.fileDownload, request, parentRel, projectFolder),
+  openDocument: (request: DocumentOpenRequest): Promise<DocumentOpenResponse> =>
+    ipcRenderer.invoke(IPC.fileOpenDocument, request),
   previewFile: (fileId: string): Promise<FilePreview> =>
     ipcRenderer.invoke(IPC.filePreview, fileId),
   readFileBytes: (fileId: string): Promise<Uint8Array> =>

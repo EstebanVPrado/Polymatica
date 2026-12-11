@@ -13,6 +13,9 @@ import { isPdfName } from '../PdfPageIcon';
 
 export type SidebarModule = SidebarModuleId;
 
+/** Drag payload for moving a Files row into a folder. The value is the item id. */
+export const LIBRARY_MOVE_MIME = 'application/x-polymatica-library-move';
+
 export const MODULE_META: Record<
   SidebarModule,
   {

@@ -624,6 +624,14 @@ export class ProjectStore {
     return this.projectForNewItem(explicit)
   }
 
+  /** Keep the effective project after a move, including one inherited from the old parent. */
+  private preserveLibraryProject(rel: string, projectBefore: string) {
+    const tags = this.readLibraryTags()
+    if (this.inheritedLibraryTag(tags, rel) === projectBefore) return
+    tags[rel] = projectBefore
+    this.writeLibraryTags(tags)
+  }
+
   private retargetLibraryTags(fromRel: string, toRel: string) {
     if (fromRel === toRel) return
     const tags = this.readLibraryTags()
@@ -1122,12 +1130,15 @@ export class ProjectStore {
     if (!this.projectRoot) throw new Error('No project open')
     const abs = this.resolve(fileId)
     const stat = fs.statSync(abs)
+    const currentRel = relativeFromProject(this.projectRoot, abs)
+    if (isLibraryRel(currentRel) && currentRel !== FILES_FOLDER) {
+      return this.moveLibraryItem(abs, stat, currentRel, destFolder)
+    }
     if (stat.isDirectory()) throw new Error('Folders stay where they are')
     const baseName = path.basename(abs)
     if (baseName === PROJECT_MARKER || baseName.startsWith('.')) {
       throw new Error('That file cannot be added to a project')
     }
-    const currentRel = relativeFromProject(this.projectRoot, abs)
     if (
       currentRel === POLYMATICA_FOLDER ||
       currentRel.startsWith(`${POLYMATICA_FOLDER}/`)
@@ -1162,6 +1173,59 @@ export class ProjectStore {
     this.rewriteIdentity(next, fileName)
     const rel = relativeFromProject(this.projectRoot, next)
     return this.fileEntry(rel, next, Date.now())
+  }
+
+  private moveLibraryItem(
+    abs: string,
+    stat: fs.Stats,
+    currentRel: string,
+    destFolder: string
+  ): WorkspaceFile {
+    if (!this.projectRoot) throw new Error('No project open')
+    const destRel = this.libraryParent(destFolder)
+    const destAbs = this.assertInside(path.join(this.projectRoot, destRel))
+    if (!fs.existsSync(destAbs) || !fs.statSync(destAbs).isDirectory()) {
+      throw new Error('That folder is missing')
+    }
+    const currentDir = path.dirname(abs)
+    if (path.resolve(currentDir) === path.resolve(destAbs)) {
+      return this.libraryEntry(currentRel, abs, stat.mtimeMs)
+    }
+    if (stat.isDirectory()) {
+      const sourceAbs = path.resolve(abs)
+      if (destAbs === sourceAbs || destAbs.startsWith(`${sourceAbs}${path.sep}`)) {
+        throw new Error('A folder cannot be moved into itself')
+      }
+    }
+    const before = stat.isDirectory() ? this.listFilesInternal() : []
+    const baseName = path.basename(abs)
+    const fileName = stat.isDirectory()
+      ? unusedFolderName(destAbs, baseName)
+      : unusedName(destAbs, baseName)
+    let next = this.assertInside(path.join(destAbs, fileName))
+    if (stat.isDirectory()) {
+      this.expectOwnWrite(abs)
+      this.expectOwnWrite(next)
+      fs.renameSync(abs, next)
+    } else if (abs.toLowerCase().endsWith('.md')) {
+      fs.mkdirSync(destAbs, { recursive: true })
+      next = this.moveNoteBundle(abs, destAbs, fileName)
+      this.rewriteIdentity(next, path.basename(next))
+    } else {
+      this.expectOwnWrite(abs)
+      this.expectOwnWrite(next)
+      fs.renameSync(abs, next)
+      this.rewriteIdentity(next, fileName)
+    }
+    const nextRel = relativeFromProject(this.projectRoot, next)
+    const projectBefore = this.inheritedLibraryTag(this.readLibraryTags(), currentRel)
+    const pairs = stat.isDirectory()
+      ? idsAfterFolderRename(before, currentRel, nextRel)
+      : ([[fileIdForRelative(currentRel), fileIdForRelative(nextRel)]] as Array<[string, string]>)
+    this.retargetLibraryTags(currentRel, nextRel)
+    this.preserveLibraryProject(nextRel, projectBefore)
+    this.rewritePageLinkIds(pairs)
+    return this.libraryEntry(nextRel, next, Date.now())
   }
 
   /** Parent is a folder inside `files/`. An empty parent is the library root. */
@@ -1554,6 +1618,17 @@ function unusedName(dir: string, name: string): string {
   while (fs.existsSync(path.join(dir, candidate))) {
     n += 1
     candidate = `${stem} ${n}${ext}`
+  }
+  return candidate
+}
+
+function unusedFolderName(dir: string, name: string): string {
+  if (!fs.existsSync(path.join(dir, name))) return name
+  let n = 2
+  let candidate = `${name} ${n}`
+  while (fs.existsSync(path.join(dir, candidate))) {
+    n += 1
+    candidate = `${name} ${n}`
   }
   return candidate
 }

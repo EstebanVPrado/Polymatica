@@ -10,7 +10,7 @@ import {
   type PDFDocumentProxy,
 } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { ChatSelectionRef, WorkspaceFile } from '@shared/types';
+import type { ChatSelectionRef, PdfComment, PdfCommentAnchor, WorkspaceFile } from '@shared/types';
 import { isTemporaryFileId } from '@shared/types';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -23,6 +23,8 @@ import {
   typingOutside,
 } from './pdf/pdfSelection';
 import { readPdfForChat, type PdfChatScope } from './pdf/pdfText';
+import { pdfCommentAnchorFromSelection } from './pdf/pdfCommentAnchors';
+import { PdfCommentsOverlay, type PdfCommentComposerState } from './pdf/PdfComments';
 import {
   clampZoom,
   MAX_ZOOM,
@@ -38,6 +40,14 @@ import {
 
 export type { PdfChatScope } from './pdf/pdfText';
 
+/** Stable empty list, so a PDF without comments does not churn the overlay. */
+const EMPTY_PDF_COMMENTS: PdfComment[] = [];
+
+function newPdfCommentId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return `pdf-comment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export function PdfViewer({
   file,
   viewKey,
@@ -48,6 +58,8 @@ export function PdfViewer({
   onSendPdf,
   isFavorite = false,
   onToggleFavorite,
+  userName = '',
+  onUpdateComments,
 }: {
   file: WorkspaceFile;
   /** Tab identity, so the left and right panes can hold this file apart. */
@@ -62,6 +74,10 @@ export function PdfViewer({
   /** Whether this library PDF is a favorite (§3.0). */
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  /** The user name from Settings, used as a new comment’s author. */
+  userName?: string;
+  /** Save this library PDF’s comments after the user adds, edits, or removes one. */
+  onUpdateComments?: (fileId: string, comments: PdfComment[]) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<{
@@ -69,6 +85,9 @@ export function PdfViewer({
     text: string;
   } | null>(null);
   const saving = saveStatus?.kind === 'saving';
+  const comments = file.pdfComments ?? EMPTY_PDF_COMMENTS;
+  const [commentComposer, setCommentComposer] = useState<PdfCommentComposerState>(null);
+  const canComment = !isTemporaryFileId(file.id) && Boolean(onUpdateComments);
   const rootRef = useRef<HTMLDivElement>(null);
   const sendRef = useRef(onSendSelection);
   const sendPdfRef = useRef(onSendPdf);
@@ -562,6 +581,71 @@ export function PdfViewer({
     );
   };
 
+  const updateComments = (next: PdfComment[]) => {
+    onUpdateComments?.(file.id, next);
+  };
+
+  const patchComment = (id: string, patch: Partial<PdfComment>) => {
+    updateComments(
+      comments.map((comment) => (comment.id === id ? { ...comment, ...patch } : comment))
+    );
+  };
+
+  const startComment = useCallback((anchor: PdfCommentAnchor) => {
+    setCommentComposer({ mode: 'create', anchor });
+  }, []);
+
+  const submitComment = (text: string) => {
+    const value = text.trim();
+    if (!value || !commentComposer) return;
+    if (commentComposer.mode === 'edit') {
+      patchComment(commentComposer.comment.id, { text: value });
+    } else {
+      const comment: PdfComment = {
+        id: newPdfCommentId(),
+        author: userName.trim() || 'You',
+        text: value,
+        createdAt: Date.now(),
+        ...commentComposer.anchor,
+      };
+      updateComments([...comments, comment]);
+    }
+    setCommentComposer(null);
+  };
+
+  const deleteComment = (comment: PdfComment) => {
+    updateComments(comments.filter((item) => item.id !== comment.id));
+    if (commentComposer?.mode === 'edit' && commentComposer.comment.id === comment.id) {
+      setCommentComposer(null);
+    }
+  };
+
+  const toggleReaction = (comment: PdfComment, emoji: string) => {
+    const current = comment.reactions ?? [];
+    const next = current.includes(emoji)
+      ? current.filter((item) => item !== emoji)
+      : [...current, emoji];
+    patchComment(comment.id, { reactions: next });
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'm') return;
+      if (!canComment || typingOutside(rootRef.current)) return;
+      const anchor = pdfCommentAnchorFromSelection(rootRef.current);
+      if (!anchor) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.getSelection()?.removeAllRanges();
+      setMenu(null);
+      startComment(anchor);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [canComment, startComment]);
+
   return (
     <div ref={rootRef} className="pdf-viewer flex h-full min-h-0 flex-col bg-transparent select-text">
       <div className="liquid-glass-chrome flex items-center justify-between gap-3 px-4 py-1.5">
@@ -662,24 +746,42 @@ export function PdfViewer({
         </p>
       ) : null}
 
-      <div ref={setScrollerEl} className="relative min-h-0 flex-1 overflow-auto bg-zinc-100/75">
-        {error && <p className="px-6 py-8 text-sm text-zinc-500">{error}</p>}
-        {!error && !pdf && <p className="px-6 py-8 text-sm text-zinc-400">Opening PDF…</p>}
-        {pdf && pageLayout && pageLayout.boxes.length === pdf.numPages && (
-          <div ref={pagesRef} className="flex flex-col gap-4 px-6 py-5">
-            {pageLayout.boxes.map((box, index) => (
-              <PdfPage
-                key={`${file.id}-${index + 1}`}
-                pdf={pdf}
-                pageNumber={index + 1}
-                scale={pageLayout.scale}
-                width={box.width}
-                height={box.height}
-                scroller={scroller}
-              />
-            ))}
-          </div>
-        )}
+      <div className="relative min-h-0 flex-1">
+        <div ref={setScrollerEl} className="relative h-full overflow-auto bg-zinc-100/75">
+          {error && <p className="px-6 py-8 text-sm text-zinc-500">{error}</p>}
+          {!error && !pdf && <p className="px-6 py-8 text-sm text-zinc-400">Opening PDF…</p>}
+          {pdf && pageLayout && pageLayout.boxes.length === pdf.numPages && (
+            <div ref={pagesRef} className="flex flex-col gap-4 px-6 py-5">
+              {pageLayout.boxes.map((box, index) => (
+                <PdfPage
+                  key={`${file.id}-${index + 1}`}
+                  pdf={pdf}
+                  pageNumber={index + 1}
+                  scale={pageLayout.scale}
+                  width={box.width}
+                  height={box.height}
+                  scroller={scroller}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {canComment && (comments.length > 0 || commentComposer) ? (
+          <PdfCommentsOverlay
+            scrollerRef={scrollerRef}
+            comments={comments}
+            composer={commentComposer}
+            onSubmit={submitComment}
+            onCancel={() => setCommentComposer(null)}
+            onEdit={(comment) => setCommentComposer({ mode: 'edit', comment })}
+            onDelete={deleteComment}
+            onToggleResolved={(comment) =>
+              patchComment(comment.id, { resolved: !comment.resolved })
+            }
+            onReact={toggleReaction}
+          />
+        ) : null}
       </div>
 
       {menu && (
@@ -696,6 +798,20 @@ export function PdfViewer({
                 sendRef.current(selection);
               },
             },
+            ...(canComment
+              ? [
+                  {
+                    label: 'Comment',
+                    shortcut: modShortcut('⇧M'),
+                    onClick: () => {
+                      const anchor = pdfCommentAnchorFromSelection(rootRef.current);
+                      window.getSelection()?.removeAllRanges();
+                      setMenu(null);
+                      if (anchor) startComment(anchor);
+                    },
+                  },
+                ]
+              : []),
           ]}
         />
       )}

@@ -17,6 +17,16 @@ import { DRAFT_COMMENT_ID } from './commentHighlightPlugin';
 
 const REACTIONS = ['👍', '❤️', '🎉', '😄'];
 
+/** The fields a comment card reads. Note and PDF comments both provide them. */
+export type CommentView = {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: number;
+  resolved?: boolean;
+  reactions?: string[];
+};
+
 function formatCommentTime(createdAt: number, now: number): string {
   const delta = Math.max(0, now - createdAt);
   const minutes = Math.floor(delta / 60_000);
@@ -29,7 +39,7 @@ function formatCommentTime(createdAt: number, now: number): string {
   return new Date(createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function useNow() {
+export function useNow() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -38,7 +48,7 @@ function useNow() {
   return now;
 }
 
-function CommentComposer({
+export function CommentComposer({
   initialText = '',
   onSubmit,
   onCancel,
@@ -103,7 +113,7 @@ function CommentComposer({
   );
 }
 
-function CommentCard({
+export function CommentCard({
   comment,
   now,
   focused,
@@ -112,7 +122,7 @@ function CommentCard({
   onToggleResolved,
   onReact,
 }: {
-  comment: NoteComment;
+  comment: CommentView;
   now: number;
   focused: boolean;
   onEdit: () => void;

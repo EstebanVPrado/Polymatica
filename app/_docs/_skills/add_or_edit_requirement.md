@@ -28,10 +28,14 @@ If yes, ask human for clarifications or decisions. Make a list of clarifications
 
 ---
 
-Guidelines: 
+# Guidelines: 
 - Minimalism: Consolidate the requirement into as few lines as possible. If multiple lines are necessary, use indentation whenever appropriate.
+- If the user gives a screenshot or image
+  - Please rename it if necessary.
+  - Place it in the appropriate feature folder.
+  - Reference screenshot in spec.
 
-Rules to add/edit the new feature:
+# Rules to add/edit the new feature:
 - Update the `product.md` files with one testable behavior per checkbox in product language (what, not how).
 -  If the requirement affects the build, update the feature's `tech.md` too.
 - Link behavior owned by another feature to that feature's requirement.

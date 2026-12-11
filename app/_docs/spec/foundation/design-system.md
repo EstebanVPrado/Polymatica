@@ -2,7 +2,17 @@
 
 ## App Style
 
-Polymatica is built on a liquid glass style. The window rests on a light wallpaper, and the shell is a set of translucent panels that float above it: the side bar and the canvas. Every surface shares one material, so the shell reads as a single sheet of glass rather than a set of separately styled components. Content sits on a readable tint that keeps long-form text at full contrast, while controls, bars, and cards step forward through tint and elevation instead of borders. Notes are the exception: their page is opaque white, so the title and the body share one even surface.
+In the default **Glass** UI Mode, Polymatica is built on a liquid glass style. The window rests on a light wallpaper, and the shell is a set of translucent panels that float above it: the side bar and the canvas. Every surface shares one material, so the shell reads as a single sheet of glass rather than a set of separately styled components. Content sits on a readable tint that keeps long-form text at full contrast, while controls, bars, and cards step forward through tint and elevation instead of borders. Notes are the exception: their page is opaque, so the title and the body share one even surface.
+
+## UI Modes
+
+Polymatica has three UI Modes, chosen in [Settings → Appearance](../features/010-settings/product.md#appearance) and remembered on this machine. **Glass** is the default and the style this page describes. **Light** and **Dark** hide the wallpaper and paint opaque surfaces, so the shell reads as one solid sheet instead of glass. The layout, sizes, typography, and accent colors are the same in every mode; only surface fills, borders, and text colors change.
+
+- [ ] **Glass** is the liquid glass shell: the colored wallpaper refracted through translucent panels, as specified in [Implementation](#implementation).
+- [ ] **Light** is the same light palette on opaque surfaces: `#f8fafc` for the shell and bars, `#fff` for canvases and controls, zinc hairlines, and no blur or wallpaper.
+- [ ] **Dark** is an opaque dark shell: `zinc-950` for the shell, `zinc-900` for canvases, bars, and controls, `zinc-100` text, dark hairlines, and the same accent colors.
+- [ ] A note page and a PDF’s surrounding chrome follow the mode; a PDF page keeps its white paper. Menus and dialogs stay solid in every mode.
+- [ ] Reduce Transparency, Increase Contrast, and the no-`backdrop-filter` fallback apply to **Glass**; Light and Dark are already opaque.
 
 ## Design Principles
 
@@ -13,12 +23,14 @@ The style follows three principles:
 
 ## Implementation
 
+The requirements below describe **Glass** mode. In Light and Dark the wallpaper is hidden and every glass surface is opaque, with the fills and text colors in [UI Modes](#ui-modes); layout, sizes, and accents are unchanged.
+
 ### Material
 
 - [x] The window rests on the app wallpaper: a light desk color with four soft color fields (indigo, pink, teal, amber) for the glass to refract. It is one fixed layer behind the shell, takes no pointer events, and never scrolls. The loading window in [App Shell](features/001-app-shell/product.md#app-shell) shows the same wallpaper, and the window and page backgrounds use its desk color so the first paint is not white.
 - [x] A glass rect is a translucent white tint over one `backdrop-filter` blur of 26px with a 180% saturation lift, a 1px specular highlight on its top inner edge, a 1px hairline on its bottom inner edge, a 1px white edge border, and a soft drop shadow. The tint, blur, edge, and shadow read from `--glass-*` custom properties, so the shell has one material, not one per component.
-- [x] A surface that holds content adds the readable modifier: a stronger white tint (78%) that keeps long-form text at full contrast. Chat, project-home, launcher, `.env`, and library-file text sits on that sheet. A note is the exception: its page is opaque white.
-- [x] A note page is opaque white, not glass. Its header and its body sit on one white sheet that fills the tab, so the title, the gutters, and the text share one background. BlockNote paints its own white body, so a translucent page around it would step between the title and the text; the white sheet removes that step and gives typing one even surface.
+- [x] A surface that holds content adds the readable modifier: a stronger white tint (78%) that keeps long-form text at full contrast. Chat, project-home, launcher, `.env`, and library-file text sits on that sheet. A note is the exception: its page is opaque, not the readable tint.
+- [x] A note page is opaque, not glass: white in Glass and Light, dark in Dark. Its header and its body sit on one sheet that fills the tab, so the title, the gutters, and the text share one background. BlockNote paints its own body, so a translucent page around it would step between the title and the text; the opaque sheet removes that step and gives typing one even surface.
 - [x] A control that is raised off a surface uses the control tint (78% white) with a top inner highlight and a close shadow: the search field, the project switcher, the chat composer, and the active tab.
 - [x] A bar inside a panel uses the chrome tint (50% white) and a hairline only. It never adds a second `backdrop-filter`, so a scrolled canvas never runs two blurs over the same pixels.
 

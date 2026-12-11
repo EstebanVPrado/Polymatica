@@ -80,6 +80,29 @@ export interface NoteComment extends CommentAnchor {
   reactions?: string[];
 }
 
+/** Where a PDF comment is anchored on a page. */
+export interface PdfCommentAnchor {
+  /** One-based page number. */
+  page: number;
+  /** The highlighted text. */
+  quote: string;
+  /** Zero-based occurrence of `quote` on that page, used to tell duplicates apart. */
+  occurrence: number;
+  /** Character offset of the quote in the page’s text. */
+  start: number;
+}
+
+/** One comment on a passage in a PDF page. */
+export interface PdfComment extends PdfCommentAnchor {
+  id: string;
+  author: string;
+  text: string;
+  /** Milliseconds since epoch. */
+  createdAt: number;
+  resolved?: boolean;
+  reactions?: string[];
+}
+
 /**
  * What a chat does with the prompt. Agent is the default: the model answers and
  * may call its tools. Document Search searches the chosen sources first, and the
@@ -433,6 +456,8 @@ export interface WorkspaceFile {
   documentSources?: DocumentSources;
   /** Comments anchored to passages in the note. */
   comments?: NoteComment[];
+  /** Comments anchored to passages in a library PDF. */
+  pdfComments?: PdfComment[];
   /** Plain text for .polymatica/.env and .polymatica/workspace.json */
   textContent?: string;
 }
@@ -493,6 +518,9 @@ export const FILES_FOLDER = 'files';
 /** Tag map for the Files library, stored at `.polymatica/files.json`. */
 export const FILES_INDEX = 'files.json';
 export const FILES_INDEX_SCHEMA = 'polymatica.files.v1';
+/** Comment map for library PDFs, stored at `.polymatica/pdf-comments.json`. */
+export const PDF_COMMENTS_INDEX = 'pdf-comments.json';
+export const PDF_COMMENTS_INDEX_SCHEMA = 'polymatica.pdfComments.v1';
 /** Every user project lives under this folder, as `projects/<slug>`. */
 export const PROJECTS_FOLDER = 'projects';
 

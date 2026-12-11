@@ -17,7 +17,7 @@ import {
 import { runAgentCompletion } from './chat'
 import { readPdfFile } from './pdfText'
 import { downloadPdfForViewing, downloadPdfToTemp } from './documentDownload'
-import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentOpenRequest, DocumentSaveRequest, DocumentSources, NoteBlock, WorkspaceFile, WorkstationState } from '../shared/types'
+import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentOpenRequest, DocumentSaveRequest, DocumentSources, NoteBlock, PdfComment, WorkspaceFile, WorkstationState } from '../shared/types'
 import {
   POLYMATICA_FOLDER,
   FILES_FOLDER,
@@ -600,6 +600,11 @@ function registerIpc() {
     const abs = projectStore.resolve(fileId)
     fs.writeFileSync(abs, JSON.stringify(payload, null, 2) + '\n')
     return projectStore.listFiles()
+  })
+
+  ipcMain.handle(IPC.fileWritePdfComments, (_e, fileId: string, comments: PdfComment[]) => {
+    if (!Array.isArray(comments)) throw new Error('Invalid comments')
+    return projectStore.setPdfComments(fileId, comments)
   })
 
   /**

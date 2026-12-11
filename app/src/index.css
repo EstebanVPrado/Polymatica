@@ -431,6 +431,14 @@
   cursor: pointer;
 }
 
+::highlight(polymatica-pdf-comment) {
+  background-color: rgba(253, 230, 138, 0.6);
+}
+
+::highlight(polymatica-pdf-comment-draft) {
+  background-color: rgba(253, 230, 138, 0.45);
+}
+
 .composer-input[data-empty]::before {
   content: attr(data-placeholder);
   color: #71717a;

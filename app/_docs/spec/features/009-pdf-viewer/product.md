@@ -29,4 +29,11 @@ The shared viewer shell — the tab, the scroll memory, pinch zoom, and the **Ad
 Interactions
 - [] Selecting PDF text shows menu card with options:
   - [x] **Add to chat** (hotkey ⌘L) which sends the selection to the [AI sidebar](../013-ai-sidebar/product.md) chat. 
+  - [x] **Comment** (hotkey ⌘⇧M) opens the write comment card ([Comments](#comments)).
 - [x] With the PDF focused and nothing selected, ⌘L attaches the whole PDF as a file card in the sidebar chat. [AI Chat](../007-ai-chat/product.md#ai-chat) owns the chat UI, the card, and the pill.
+
+## Comments
+
+- [x] Comments in the PDF reader match note comments ([Notes: Comments](../006-notes/006-02-canvas-note-editor/product.md#comments)): the comment floats as a card on the side, at the height of its highlighted text.
+- [x] The selected text stays highlighted while its comment exists, after the comment is sent and on reopening the PDF.
+- [x] Comments are saved with a library PDF and remain after reopening it, and they follow a rename or move of the file.

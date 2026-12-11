@@ -1,7 +1,7 @@
 # Settings
 
 The gear in the footer and ⌘, open this dialog over the app. It is not a tab. The X, the dimmed backdrop, and Escape close it. Pressing ⌘, again or clicking the gear also closes it. The dialog is a solid surface on a dimmed backdrop ([Design System](../../design-system.md#accessibility-and-fallbacks)); its rail, model panels, fields, toggles, and emoji picker follow the same system. It is portaled to the document body, so it never sits inside a shell panel.
-- [x] The left rail is headed **Workspace** and lists General, Models, Search, Notes, and Chat.
+- [x] The left rail is headed **Workspace** and lists General, Appearance, Models, Search, Notes, and Chat.
 
 ## General
 
@@ -9,6 +9,15 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 - [x] **Workspace Name** is the name on the sidebar profile button. Pressing Enter, leaving the field, or closing the dialog saves the trimmed name to `.polymatica/workspace.json`. A blank name is ignored, and the field returns to the stored name. The workspace name’s first letter is stored as the initial.
 - [x] **User Name** is the person’s name, stored in `.polymatica/workspace.json` and shown nowhere else in the app. Pressing Enter, leaving the field, or closing the dialog saves the trimmed name; a blank name is ignored, and the field returns to the stored name. The field may stay empty and shows the placeholder **User name**.
 - [x] **Icon** shows the workspace emoji, or the workspace name’s initial when there is no emoji. The button opens the emoji picker. A choice is written to the workspace at once. **Remove** clears the emoji. **Random** picks one and leaves the picker open. Escape, or a click outside the picker, closes the picker and leaves the dialog open.
+
+## Appearance
+
+- [ ] **Appearance** chooses the UI Mode for this machine: **Glass** (default), **Light**, or **Dark**.
+- [ ] **UI Mode** is stored as `polymatica.uiMode` in `localStorage` on this machine, not in the workspace; a missing or unrecognized value means **Glass**.
+- [ ] **Glass** is the liquid glass shell: the colored wallpaper shows through translucent panels ([Design System](../../foundation/design-system.md#ui-modes)).
+- [ ] **Light** replaces the glass with opaque light surfaces, with no wallpaper and no blur.
+- [ ] **Dark** is an opaque dark shell with light text and dark hairlines, with no wallpaper and no blur; the accent colors stay.
+- [ ] A chosen mode applies at once to the shell, dialogs, menus, fields, notes, and file previews, without restarting the app. A PDF page keeps its white paper.
 
 ## Models
 

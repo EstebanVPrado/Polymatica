@@ -9,6 +9,8 @@ import {
   FILES_FOLDER,
   FILES_INDEX,
   FILES_INDEX_SCHEMA,
+  PDF_COMMENTS_INDEX,
+  PDF_COMMENTS_INDEX_SCHEMA,
   NOTES_FOLDER,
   REFS_FOLDER,
   PROJECT_MARKER,
@@ -25,6 +27,7 @@ import {
   sanitizeProjectName,
   serializeWorkspaceMetadata,
   type NoteBlock,
+  type PdfComment,
   type WorkspaceFile,
 } from '../shared/types'
 import { noteBlocksFromMarkdown, noteFileTitle } from '../shared/chatNote'
@@ -226,6 +229,10 @@ export class ProjectStore {
       if (fm.project) base.project = fm.project
       if (fm.comments) base.comments = fm.comments
       base.blocks = parseMarkdownToBlocks(md)
+    }
+    if (type === 'file' && abs.toLowerCase().endsWith('.pdf')) {
+      const pdfComments = this.pdfCommentsFor(rel)
+      if (pdfComments) base.pdfComments = pdfComments
     }
     if (type === 'chat' && fs.existsSync(abs)) {
       try {
@@ -682,6 +689,89 @@ export class ProjectStore {
       changed = true
     }
     if (changed) this.writeLibraryTags(tags)
+  }
+
+  private pdfCommentsIndexPath(): string {
+    return path.join(this.projectRoot!, POLYMATICA_FOLDER, PDF_COMMENTS_INDEX)
+  }
+
+  private readPdfCommentsIndex(): Record<string, PdfComment[]> {
+    if (!this.projectRoot) return {}
+    const abs = this.pdfCommentsIndexPath()
+    if (!fs.existsSync(abs)) return {}
+    try {
+      const data = JSON.parse(fs.readFileSync(abs, 'utf8')) as { comments?: unknown }
+      if (!data.comments || typeof data.comments !== 'object') return {}
+      const out: Record<string, PdfComment[]> = {}
+      for (const [key, value] of Object.entries(data.comments as Record<string, unknown>)) {
+        if (!Array.isArray(value)) continue
+        const rel = key.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+        if (!isLibraryRel(rel)) continue
+        out[rel] = value as PdfComment[]
+      }
+      return out
+    } catch {
+      return {}
+    }
+  }
+
+  private writePdfCommentsIndex(comments: Record<string, PdfComment[]>) {
+    if (!this.projectRoot) return
+    const abs = this.pdfCommentsIndexPath()
+    this.expectOwnWrite(abs)
+    fs.mkdirSync(path.dirname(abs), { recursive: true })
+    fs.writeFileSync(
+      abs,
+      JSON.stringify({ schema: PDF_COMMENTS_INDEX_SCHEMA, comments }, null, 2) + '\n'
+    )
+  }
+
+  private pdfCommentsFor(rel: string): PdfComment[] | undefined {
+    const comments = this.readPdfCommentsIndex()[rel]
+    return comments && comments.length > 0 ? comments : undefined
+  }
+
+  /** Save the comments anchored in one library PDF. */
+  setPdfComments(fileId: string, comments: PdfComment[]): WorkspaceFile {
+    if (!this.projectRoot) throw new Error('No project open')
+    const abs = this.resolve(fileId)
+    const rel = relativeFromProject(this.projectRoot, abs)
+    if (!isLibraryRel(rel) || !abs.toLowerCase().endsWith('.pdf')) {
+      throw new Error('Comments belong to a library PDF')
+    }
+    const all = this.readPdfCommentsIndex()
+    if (comments.length > 0) all[rel] = comments
+    else delete all[rel]
+    this.writePdfCommentsIndex(all)
+    return this.fileEntry(rel, abs, fs.statSync(abs).mtimeMs)
+  }
+
+  private retargetPdfComments(fromRel: string, toRel: string) {
+    if (fromRel === toRel) return
+    const all = this.readPdfCommentsIndex()
+    const next: Record<string, PdfComment[]> = {}
+    let changed = false
+    for (const [key, value] of Object.entries(all)) {
+      if (key === fromRel || key.startsWith(`${fromRel}/`)) {
+        next[toRel + key.slice(fromRel.length)] = value
+        changed = true
+      } else {
+        next[key] = value
+      }
+    }
+    if (changed) this.writePdfCommentsIndex(next)
+  }
+
+  private dropPdfCommentsUnder(rel: string) {
+    const all = this.readPdfCommentsIndex()
+    let changed = false
+    for (const key of Object.keys(all)) {
+      if (key === rel || key.startsWith(`${rel}/`)) {
+        delete all[key]
+        changed = true
+      }
+    }
+    if (changed) this.writePdfCommentsIndex(all)
   }
 
   private collectTree(abs: string, rel: string): string[] {
@@ -1226,6 +1316,7 @@ export class ProjectStore {
       ? idsAfterFolderRename(before, currentRel, nextRel)
       : ([[fileIdForRelative(currentRel), fileIdForRelative(nextRel)]] as Array<[string, string]>)
     this.retargetLibraryTags(currentRel, nextRel)
+    this.retargetPdfComments(currentRel, nextRel)
     this.preserveLibraryProject(nextRel, projectBefore)
     this.rewritePageLinkIds(pairs)
     return this.libraryEntry(nextRel, next, Date.now())
@@ -1486,6 +1577,7 @@ export class ProjectStore {
     }
     if (POLYMATICA_META_FILES.has(path.basename(abs))) return
     if (isLibraryRel(rel)) this.dropLibraryTagsUnder(rel)
+    if (isLibraryRel(rel)) this.dropPdfCommentsUnder(rel)
     const stat = fs.statSync(abs)
     if (stat.isDirectory()) {
       fs.rmSync(abs, { recursive: true, force: true })
@@ -1542,6 +1634,7 @@ export class ProjectStore {
         ? idsAfterFolderRename(before, currentRel, rel)
         : ([[fileIdForRelative(currentRel), fileIdForRelative(rel)]] as Array<[string, string]>)
       this.retargetLibraryTags(currentRel, rel)
+      this.retargetPdfComments(currentRel, rel)
       this.rewritePageLinkIds(pairs)
     }
     return this.libraryEntry(rel, next, Date.now())

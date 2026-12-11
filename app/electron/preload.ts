@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { ChatMode, DocumentSources, DocumentDownloadRequest, DocumentDownloadResponse, DocumentOpenRequest, DocumentOpenResponse, DocumentSaveRequest, DocumentSaveResponse, FilePreview, ProjectState, WorkstationState, WorkspaceFile } from '../shared/types'
+import type { ChatMode, DocumentSources, DocumentDownloadRequest, DocumentDownloadResponse, DocumentOpenRequest, DocumentOpenResponse, DocumentSaveRequest, DocumentSaveResponse, FilePreview, PdfComment, ProjectState, WorkstationState, WorkspaceFile } from '../shared/types'
 
 type SpellcheckSuggestions = {
   word: string
@@ -32,6 +32,8 @@ const api = {
     ipcRenderer.invoke(IPC.fileWriteNote, fileId, file),
   writeChat: (fileId: string, payload: unknown) =>
     ipcRenderer.invoke(IPC.fileWriteChat, fileId, payload),
+  writePdfComments: (fileId: string, comments: PdfComment[]): Promise<WorkspaceFile> =>
+    ipcRenderer.invoke(IPC.fileWritePdfComments, fileId, comments),
   createFile: (
     type: 'note' | 'chat',
     name: string,

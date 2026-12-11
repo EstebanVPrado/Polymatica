@@ -66,6 +66,7 @@ import {
   ProjectState,
   ProjectSummary,
   WorkspaceFile,
+  type PdfComment,
   type SidebarConfig,
   type WorkstationPaneState,
   type WorkstationState,
@@ -3408,6 +3409,18 @@ export function App() {
     void persistNote(resolved, updated);
   };
 
+  const handleUpdatePdfComments = (fileId: string, comments: PdfComment[]) => {
+    if (!window.polymatica) return;
+    const existing = filesRef.current.find((file) => file.id === fileId);
+    if (!existing) return;
+    const updated = {
+      ...existing,
+      pdfComments: comments.length > 0 ? comments : undefined,
+    };
+    commitFiles((prev) => prev.map((file) => (file.id === fileId ? updated : file)));
+    void window.polymatica.writePdfComments(fileId, comments).catch(() => {});
+  };
+
   const handleToggleFavorite = useCallback(
     (rel: string) => {
       const matches = filesRef.current.filter((file) => relativePathOf(file) === rel);
@@ -4279,6 +4292,8 @@ export function App() {
           onSendPdf={(payload) => handleSendPdfToChat(paneFile, payload)}
           isFavorite={sidebarFavoritePaths(workspaceMeta).includes(relativePathOf(paneFile))}
           onToggleFavorite={() => handleToggleFavorite(relativePathOf(paneFile))}
+          userName={workspaceMeta.userName ?? ''}
+          onUpdateComments={handleUpdatePdfComments}
         />
       );
     }

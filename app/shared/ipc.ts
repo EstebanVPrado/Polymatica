@@ -32,6 +32,7 @@ export const IPC = {
   fileDownload: 'file:download',
   fileOpenDocument: 'file:openDocument',
   fileSaveOpenDocument: 'file:saveOpenDocument',
+  fileWritePdfComments: 'file:writePdfComments',
   fileCopyAsset: 'file:copyAsset',
   fileReadAsset: 'file:readAsset',
   fileWriteAsset: 'file:writeAsset',

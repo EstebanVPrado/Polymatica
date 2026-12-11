@@ -1392,6 +1392,13 @@ export function App() {
     });
     commitWorkspaceMetadata({ ...current, workspaces });
   }, [commitWorkspaceMetadata]);
+  const updateUserName = useCallback((name: string) => {
+    const current = readWorkspaceMetadata();
+    if (!current) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    commitWorkspaceMetadata({ ...current, userName: trimmed });
+  }, [commitWorkspaceMetadata]);
   const availableModels: ModelOption[] = modelsForWorkspace(
     configuredProviders,
     activeModelIds
@@ -3380,7 +3387,7 @@ export function App() {
 
   const handleUpdateNoteMeta = (
     fileId: string,
-    patch: Partial<Pick<WorkspaceFile, 'cover' | 'color' | 'order'>>
+    patch: Partial<Pick<WorkspaceFile, 'cover' | 'color' | 'order' | 'comments'>>
   ) => {
     if (!window.polymatica) return;
     const resolved = draftRealId.current.get(fileId) ?? fileId;
@@ -4302,6 +4309,8 @@ export function App() {
           onUpdateBlocks={handleUpdateBlocks}
           onUpdateTitle={handleUpdateTitle}
           onUpdateIcon={handleUpdateIcon}
+          onUpdateComments={(fileId, comments) => handleUpdateNoteMeta(fileId, { comments })}
+          userName={noteWorkspaceMeta.userName ?? ''}
           onOpenLinkedFile={(targetId) => handleOpenFile(targetId)}
           onSendToChat={(text, options) => handleSendSelectionToChat(paneFile, text, options)}
           onAddNoteToChat={(payload) => handleAddNoteToChat(paneFile, payload)}
@@ -5181,7 +5190,9 @@ export function App() {
           onSectionChange={setSettingsSection}
           workspaceName={activeWorkspace.name}
           workspaceEmoji={activeWorkspace.emoji}
+          userName={workspaceMeta.userName ?? ''}
           onUpdateWorkspace={updateActiveWorkspace}
+          onUpdateUserName={updateUserName}
           onCloseSettings={() => setSettingsOpen(false)}
         />
       )}

@@ -8,6 +8,9 @@ export function GeneralSection({
   commitName,
   workspaceName,
   workspaceEmoji,
+  userNameDraft,
+  setUserNameDraft,
+  commitUserName,
   onUpdateWorkspace,
   emojiOpen,
   setEmojiOpen,
@@ -18,6 +21,9 @@ export function GeneralSection({
   commitName: () => void;
   workspaceName: string;
   workspaceEmoji?: string;
+  userNameDraft: string;
+  setUserNameDraft: Dispatch<SetStateAction<string>>;
+  commitUserName: () => void;
   onUpdateWorkspace: (patch: { name?: string; emoji?: string }) => void;
   emojiOpen: boolean;
   setEmojiOpen: Dispatch<SetStateAction<boolean>>;
@@ -26,11 +32,11 @@ export function GeneralSection({
   return (
     <>
       <SettingsHeading title="General">
-        Name and icon for this workspace. Stored in workspace.json.
+        Workspace and user names, and the workspace icon. Stored in workspace.json.
       </SettingsHeading>
       <div className="mt-4">
         <SettingsRow
-          label="Name"
+          label="Workspace Name"
           hint="Shown on the sidebar profile button."
           htmlFor="workspace-name"
         >
@@ -51,6 +57,33 @@ export function GeneralSection({
               }
             }}
             placeholder="Workspace name"
+            spellCheck={false}
+            autoComplete="off"
+            className={`${nameFieldClass} min-w-0 flex-1`}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="User Name"
+          hint="Shown as the author of your comments."
+          htmlFor="user-name"
+        >
+          <input
+            id="user-name"
+            aria-label="User name"
+            type="text"
+            value={userNameDraft}
+            onChange={(event) => setUserNameDraft(event.target.value)}
+            onBlur={commitUserName}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitUserName();
+                event.currentTarget.blur();
+              } else if (event.key === 'Escape') {
+                commitUserName();
+              }
+            }}
+            placeholder="User name"
             spellCheck={false}
             autoComplete="off"
             className={`${nameFieldClass} min-w-0 flex-1`}

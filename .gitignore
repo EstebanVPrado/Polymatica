@@ -19,5 +19,9 @@ site/.next/
 # OS and editor noise
 .DS_Store
 *.log
+
+# Random
 polymatica_esteban_main/
 /polymatica_esteban_main
+/.tmp
+.tmp

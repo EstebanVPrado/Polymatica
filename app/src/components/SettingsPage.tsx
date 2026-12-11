@@ -33,7 +33,9 @@ interface SettingsPageProps {
   onSectionChange: (section: SettingsSection) => void;
   workspaceName: string;
   workspaceEmoji?: string;
+  userName: string;
   onUpdateWorkspace: (patch: { name?: string; emoji?: string }) => void;
+  onUpdateUserName: (name: string) => void;
   onCloseSettings?: () => void;
 }
 
@@ -44,12 +46,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSectionChange,
   workspaceName,
   workspaceEmoji,
+  userName,
   onUpdateWorkspace,
+  onUpdateUserName,
   onCloseSettings,
 }) => {
   const [editingProviderId, setEditingProviderId] = useState<string | null>(null);
   const [revealedKeyId, setRevealedKeyId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState(workspaceName);
+  const [userNameDraft, setUserNameDraft] = useState(userName);
   const [showChatCost, setShowChatCost] = useState(readShowConversationCost);
   const [notePosition, setNotePosition] = useState<NewNotePosition>(readNewNotePosition);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -59,14 +64,25 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const nameDraftRef = useRef(nameDraft);
   const workspaceNameRef = useRef(workspaceName);
   const onUpdateWorkspaceRef = useRef(onUpdateWorkspace);
+  const userNameDraftRef = useRef(userNameDraft);
+  const userNameRef = useRef(userName);
+  const onUpdateUserNameRef = useRef(onUpdateUserName);
   nameDraftRef.current = nameDraft;
   workspaceNameRef.current = workspaceName;
   onUpdateWorkspaceRef.current = onUpdateWorkspace;
+  userNameDraftRef.current = userNameDraft;
+  userNameRef.current = userName;
+  onUpdateUserNameRef.current = onUpdateUserName;
 
   useEffect(() => {
     if (document.activeElement?.id === 'workspace-name') return;
     setNameDraft(workspaceName);
   }, [workspaceName]);
+
+  useEffect(() => {
+    if (document.activeElement?.id === 'user-name') return;
+    setUserNameDraft(userName);
+  }, [userName]);
 
   useEffect(() => subscribeShowConversationCost(setShowChatCost), []);
   useEffect(() => subscribeNewNotePosition(setNotePosition), []);
@@ -111,11 +127,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     onUpdateWorkspaceRef.current({ name: trimmed });
   };
 
+  const commitUserName = () => {
+    const trimmed = userNameDraftRef.current.trim();
+    if (!trimmed || trimmed === userNameRef.current) {
+      setUserNameDraft(userNameRef.current);
+      return;
+    }
+    onUpdateUserNameRef.current(trimmed);
+  };
+
   useEffect(() => {
     return () => {
       const trimmed = nameDraftRef.current.trim();
       if (trimmed && trimmed !== workspaceNameRef.current) {
         onUpdateWorkspaceRef.current({ name: trimmed });
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      const trimmed = userNameDraftRef.current.trim();
+      if (trimmed && trimmed !== userNameRef.current) {
+        onUpdateUserNameRef.current(trimmed);
       }
     };
   }, []);
@@ -230,6 +264,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     commitName={commitName}
                     workspaceName={workspaceName}
                     workspaceEmoji={workspaceEmoji}
+                    userNameDraft={userNameDraft}
+                    setUserNameDraft={setUserNameDraft}
+                    commitUserName={commitUserName}
                     onUpdateWorkspace={onUpdateWorkspace}
                     emojiOpen={emojiOpen}
                     setEmojiOpen={setEmojiOpen}

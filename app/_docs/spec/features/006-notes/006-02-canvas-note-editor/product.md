@@ -70,6 +70,17 @@ Tables:
   - [x] Typing after the slash filters the menu.
   - [x] Typing inside a code block does not open the menu.
 
+#### Spell Check
+
+- [x] Spell check: The note title and body check spelling and mark each misspelled word with a red underline.
+- [x] Language: Spelling uses the operating system’s language, and English when the system reports none.
+- [x] Suggestions: Right-clicking a misspelled word shows suggested corrections at the top of the note text menu.
+  - [x] Choosing a suggestion replaces the misspelled word.
+  - [x] **Add to dictionary** stops that word from being marked on this machine.
+- [x] Code: Code blocks and inline code are not checked and never show a misspelling underline.
+- [x] Suggest mode: The editor checks spelling in both **Edit** and **Suggest** modes.
+- [x] Always on: Spell check is on for every note, and no setting turns it off.
+
 #### Undo and Redo
 
 - [ ] Undo: In the note editor, ⌘Z undoes the last change to the title or body, and the caret returns to that change.
@@ -110,8 +121,27 @@ Toggle (modeled on Notion):
 - [x] Subpage row: A subpage row in the parent note shows the child note and an open-in-tab control ([Tabs](../../003-canvas/product.md#tab-strip)). Clicking the row opens the child note inline; the open-in-tab control opens it in a tab.
 - [x] Subpage link: Any link to a note shows the note’s emoji followed by its underlined title, including links inside a block.
 
+## Comments
+
+- [ ] Comment button: When the user selects text in the note body, the selection menu offers **Comment** (⌘⇧M).
+  - [ ] Choosing **Comment** opens the write comment card to the right of the note column (see [comment-composer.png](./comment-composer.png)).
+  - [ ] The selected text stays highlighted while its comment exists.
+- [ ] Write comment card: The card has a text field with the placeholder **Add a comment…** and a send button.
+  - [ ] It has no attachment or mention button.
+- [ ] Send a comment: Sending adds the comment to the right of the note column and clears the composer.
+  - [ ] An empty comment does not send.
+- [ ] Comment author: A new comment shows the user name from Settings as its author.
+  - [ ] When the user name is empty, the author is **You**.
+- [ ] Comment card: The card shows the author’s avatar initial, the author’s name, the relative time, and the comment text (see [comment-card.png](./comment-card.png)).
+  - [ ] The card floats at the same height as its highlighted text, to the right of the note column, with no vertical divider line (see [comment-card-placement.png](./comment-card-placement.png)).
+  - [ ] Hovering or focusing the card shows a reaction button, a resolve checkmark, and a three-dot menu.
+  - [ ] Three-dot menu: **Edit** and **Delete** in the error red (see [comment-card-menu.png](./comment-card-menu.png)).
+- [ ] The note body text stays in place when comments are shown.
+- [ ] Comments are saved with the note and remain after reopening it.
+
 ## Interactions Between Note Editor and Chat
 
 - [x] Add highlighted text to chat:
   - [x] When the user selects text, an **Add to chat** button appears with the text-editing options.
   - [x] Clicking it or pressing ⌘L opens a chat pane in the right split pane. The composer has the note's `.md` file attached and an inline chip linking the highlighted text (`title:12-18`), matching Cursor's highlight → **Add to chat** behavior.
+  - [ ] The selected text stays highlighted in the note editor after it is added to the chat.

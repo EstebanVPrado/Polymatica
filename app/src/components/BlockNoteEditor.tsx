@@ -29,7 +29,7 @@ import {
   setFieldSelection,
   type EditableField,
 } from './noteEditorFields';
-import { ChatSelectionRef, NoteBlock, WorkspaceFile } from '@shared/types';
+import type { ChatSelectionRef, CommentAnchor, NoteBlock, NoteComment, WorkspaceFile } from '@shared/types';
 import { EmojiPicker } from './EmojiPicker';
 import { modShortcut, SelectionToolbar } from './SelectionToolbar';
 import { CanvasHeaderActions } from './canvasHeaderActions';
@@ -67,6 +67,7 @@ import {
 } from './editor/editorSelection';
 import { BreadcrumbIcon, NoteCoverBanner } from './editor/noteChrome';
 import { NoteModeMenu, type NoteCanvasMode } from '../noteEditor/NoteModeMenu';
+import { NoteCommentsOverlay, type CommentComposerState } from '../noteEditor/NoteComments';
 
 interface BlockNoteEditorProps {
   file: WorkspaceFile;
@@ -80,6 +81,10 @@ interface BlockNoteEditorProps {
   onSendToChat?: (selection: ChatSelectionRef, options?: { newChat?: boolean }) => void;
   /** Attach this note from the keyboard shortcut. */
   onAddNoteToChat?: (payload: { text: string; title: string }) => void;
+  /** Save the note’s comments after the user adds, edits, or removes one. */
+  onUpdateComments?: (fileId: string, comments: NoteComment[]) => void;
+  /** The user name from Settings, used as a new comment’s author. */
+  userName?: string;
   /** Place the caret in the title. Set for a note the user just created. */
   autoFocusTitle?: boolean;
   onAutoFocusTitle?: () => void;
@@ -98,8 +103,16 @@ interface BlockNoteEditorProps {
   embedded?: boolean;
 }
 
+/** Stable empty list, so a note without comments does not churn the highlight plugin. */
+const EMPTY_COMMENTS: NoteComment[] = [];
+
 /** The note whose block edits Command-Z should undo when focus is not in a text field. */
 let noteHistoryOwner = '';
+
+function newCommentId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return `comment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 /** Longest name shown in the header breadcrumb before the trail adds `...`. */
 const BREADCRUMB_NAME_MAX = 30;
@@ -120,6 +133,8 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   onOpenLinkedFile,
   onSendToChat,
   onAddNoteToChat,
+  onUpdateComments,
+  userName = '',
   autoFocusTitle = false,
   onAutoFocusTitle,
   titleEnterFocusId = null,
@@ -176,6 +191,9 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const [pinnedChat, setPinnedChat] = useState<PinnedChatSelection | null>(null);
   const [slashSuppressed, setSlashSuppressed] = useState(false);
   const [recentIcons, setRecentIcons] = useState<string[]>([]);
+  const comments = file.comments ?? EMPTY_COMMENTS;
+  const [commentComposer, setCommentComposer] = useState<CommentComposerState>(null);
+  const [focusedCommentId, setFocusedCommentId] = useState<string | null>(null);
   const noteSessionKey = editorKey ?? file.id;
   const [modeSessionKey, setModeSessionKey] = useState(noteSessionKey);
   const [noteMode, setNoteMode] = useState<NoteCanvasMode>('edit');
@@ -239,6 +257,32 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const selectingRef = useRef(false);
   const textMenuStateRef = useRef<TextSelectionMenuState | null>(null);
   textMenuStateRef.current = textMenu;
+  const spellcheckPendingRef = useRef(false);
+  const spellcheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const spellcheckLastRef = useRef<{ word: string; suggestions: string[]; at: number } | null>(null);
+  const clearSpellcheckTimer = () => {
+    if (spellcheckTimerRef.current) clearTimeout(spellcheckTimerRef.current);
+    spellcheckTimerRef.current = null;
+  };
+
+  useEffect(() => {
+    const subscribe = window.polymatica?.onSpellcheckSuggestions;
+    if (!subscribe) return;
+    const off = subscribe((data) => {
+      spellcheckLastRef.current = { ...data, at: Date.now() };
+      spellcheckPendingRef.current = false;
+      clearSpellcheckTimer();
+      setTextMenu((current) =>
+        current && !current.text.trim()
+          ? { ...current, word: data.word, suggestions: data.suggestions }
+          : current
+      );
+    });
+    return () => {
+      off();
+      clearSpellcheckTimer();
+    };
+  }, []);
   const pinnedChatRef = useRef<PinnedChatSelection | null>(null);
   pinnedChatRef.current = pinnedChat;
   addWholeNoteRef.current = () => {
@@ -793,6 +837,63 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     );
   };
 
+  const updateComments = (next: NoteComment[]) => {
+    onUpdateComments?.(file.id, next);
+  };
+
+  const patchComment = (id: string, patch: Partial<NoteComment>) => {
+    updateComments(comments.map((comment) => (comment.id === id ? { ...comment, ...patch } : comment)));
+  };
+
+  const startComment = (anchor: CommentAnchor) => {
+    setFocusedCommentId(null);
+    setCommentComposer({ mode: 'create', anchor });
+  };
+
+  const submitComment = (text: string) => {
+    const value = text.trim();
+    if (!value || !commentComposer) return;
+    if (commentComposer.mode === 'edit') {
+      patchComment(commentComposer.comment.id, { text: value });
+    } else {
+      const comment: NoteComment = {
+        id: newCommentId(),
+        author: userName.trim() || 'You',
+        text: value,
+        createdAt: Date.now(),
+        ...commentComposer.anchor,
+      };
+      updateComments([...comments, comment]);
+    }
+    setCommentComposer(null);
+  };
+
+  const deleteComment = (comment: NoteComment) => {
+    updateComments(comments.filter((item) => item.id !== comment.id));
+    if (commentComposer?.mode === 'edit' && commentComposer.comment.id === comment.id) {
+      setCommentComposer(null);
+    }
+  };
+
+  const toggleReaction = (comment: NoteComment, emoji: string) => {
+    const current = comment.reactions ?? [];
+    const next = current.includes(emoji)
+      ? current.filter((item) => item !== emoji)
+      : [...current, emoji];
+    patchComment(comment.id, { reactions: next });
+  };
+
+
+  useEffect(() => {
+    if (!focusedCommentId) return;
+    const card = editorRootRef.current?.querySelector(
+      `[data-comment-card="${CSS.escape(focusedCommentId)}"]`
+    );
+    card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const timer = window.setTimeout(() => setFocusedCommentId(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [focusedCommentId]);
+
   const suppressSlash = (blockId: string | null) => {
     const block = blocksRef.current.find((item) => item.id === blockId);
     if (block && getSlashCommand(block.content)) setSlashSuppressed(true);
@@ -1020,11 +1121,16 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       if (target === titleRef.current) return true;
       return Object.values(inputRefs.current).includes(target);
     };
-    const hideMenu = () => setTextMenu((current) => (current ? null : current));
+    const hideMenu = () => {
+      spellcheckPendingRef.current = false;
+      clearSpellcheckTimer();
+      setTextMenu((current) => (current ? null : current));
+    };
     const showFromField = () => {
       const scroller = root.querySelector<HTMLElement>('[data-note-scroll]');
       const active = document.activeElement;
       if (!ownsField(active)) {
+        if (spellcheckPendingRef.current || textMenuStateRef.current?.word) return;
         hideMenu();
         return;
       }
@@ -1035,14 +1141,18 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
             ? fieldMenuAnchor(active)
             : null;
       if (!next || !anchorInView(next, active as HTMLElement, scroller)) {
+        if (spellcheckPendingRef.current || textMenuStateRef.current?.word) return;
         hideMenu();
         return;
       }
+      spellcheckPendingRef.current = false;
+      clearSpellcheckTimer();
       menuTargetRef.current = active as EditableField;
       menuRichRef.current = active instanceof HTMLDivElement ? richForTarget(active) : null;
       setTextMenu((current) => {
         if (
           current &&
+          current.word === undefined &&
           current.left === next.left &&
           current.top === next.top &&
           current.bottom === next.bottom &&
@@ -1052,11 +1162,13 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         ) {
           return current;
         }
-        return next;
+        return { ...next };
       });
     };
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
+      spellcheckPendingRef.current = false;
+      clearSpellcheckTimer();
       const target = event.target;
       if (!(target instanceof Node)) return;
       const host = editorHost(target);
@@ -1081,6 +1193,33 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       const target = event.target;
       if (!(target instanceof Node) || !root.contains(target)) return;
       if (target instanceof Element && target.closest('[data-selection-toolbar]')) return;
+      if (target instanceof Element && target.closest('[data-polymatica-blocknote]')) {
+        if (!(target instanceof Element) || !target.closest('[contenteditable="true"]')) return;
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+        const top = Math.round(event.clientY);
+        const left = Math.round(event.clientX);
+        menuTargetRef.current = null;
+        menuRichRef.current = null;
+        spellcheckPendingRef.current = true;
+        clearSpellcheckTimer();
+        spellcheckTimerRef.current = setTimeout(() => {
+          spellcheckPendingRef.current = false;
+          setTextMenu((current) => (current && !current.word ? null : current));
+        }, 800);
+        const recent = spellcheckLastRef.current;
+        const fresh = recent && Date.now() - recent.at < 250 ? recent : null;
+        setTextMenu({
+          left,
+          top,
+          bottom: top + 18,
+          text: '',
+          start: 0,
+          end: 0,
+          ...(fresh ? { word: fresh.word, suggestions: fresh.suggestions } : {}),
+        });
+        return;
+      }
       const active = document.activeElement;
       const field: EditableField | null =
         isEditableField(target) && ownsField(target)
@@ -1095,11 +1234,37 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
           : field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
             ? fieldMenuAnchor(field)
             : null;
-      if (!next) return;
-      event.preventDefault();
       menuTargetRef.current = field;
       menuRichRef.current = field instanceof HTMLDivElement ? richForTarget(field) : null;
-      setTextMenu(next);
+      if (next) {
+        event.preventDefault();
+        spellcheckPendingRef.current = false;
+        clearSpellcheckTimer();
+        setTextMenu({ ...next });
+        return;
+      }
+      // No selection: keep the menu at the click so spelling suggestions can
+      // fill it. Do not preventDefault: Electron reads the misspelled word from
+      // the native context-menu event, which preventDefault would suppress.
+      const top = Math.round(event.clientY);
+      const left = Math.round(event.clientX);
+      spellcheckPendingRef.current = true;
+      clearSpellcheckTimer();
+      spellcheckTimerRef.current = setTimeout(() => {
+        spellcheckPendingRef.current = false;
+        setTextMenu((current) => (current && !current.word ? null : current));
+      }, 800);
+      const recent = spellcheckLastRef.current;
+      const fresh = recent && Date.now() - recent.at < 250 ? recent : null;
+      setTextMenu({
+        left,
+        top,
+        bottom: top + 18,
+        text: '',
+        start: 0,
+        end: 0,
+        ...(fresh ? { word: fresh.word, suggestions: fresh.suggestions } : {}),
+      });
     };
     const onSelectionChange = () => {
       if (selectingRef.current) return;
@@ -1269,9 +1434,73 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       : 'pointer-events-none opacity-0 group-hover/title:pointer-events-auto group-hover/title:opacity-100'
   }`;
   const showAddCover = !embedded && !file.cover && !!onUpdateCover;
+  const showComments = comments.length > 0 || commentComposer !== null;
   const typedTitle = titleDraft.replace(/\s+/g, ' ').trim();
   const breadcrumbCurrentTitle =
     typedTitle && !isGeneratedNoteTitle(typedTitle) ? typedTitle : noteDisplayTitle(file);
+
+  const misspelledWord = textMenu?.word ?? '';
+  const spellingSuggestions = textMenu?.suggestions ?? [];
+  const spellingActions = misspelledWord
+    ? [
+        ...spellingSuggestions.map((suggestion) => ({
+          label: suggestion,
+          onClick: () => {
+            void window.polymatica?.spellcheckReplace?.(suggestion);
+            closeTextMenu();
+          },
+        })),
+        {
+          label: 'Add to dictionary',
+          onClick: () => {
+            void window.polymatica?.spellcheckAddWord?.(misspelledWord);
+            closeTextMenu();
+          },
+        },
+      ]
+    : [];
+  const selectionActions = textMenu && textMenu.text.trim()
+    ? [
+        ...(onSendToChat
+          ? [
+              {
+                label: 'Add to Chat',
+                shortcut: modShortcut('L'),
+                onClick: sendToChatFromMenu,
+              },
+            ]
+          : []),
+        { label: 'Copy', shortcut: modShortcut('C'), onClick: copyFromMenu },
+        { label: 'Cut', shortcut: modShortcut('X'), onClick: cutFromMenu },
+        {
+          label: 'Bold',
+          shortcut: modShortcut('B'),
+          onClick: () => wrapSelectionWith('**'),
+        },
+        {
+          label: 'Italic',
+          shortcut: modShortcut('I'),
+          onClick: () => wrapSelectionWith('*'),
+        },
+        {
+          label: 'Strikethrough',
+          onClick: () => wrapSelectionWith('~~'),
+        },
+        {
+          label: 'Code',
+          onClick: () => wrapSelectionWith('`'),
+        },
+        {
+          label: 'Link',
+          shortcut: modShortcut('K'),
+          onClick: () => {
+            const url = window.prompt('URL');
+            if (!url) return;
+            wrapSelectionWith('[', `](${url})`);
+          },
+        },
+      ]
+    : [];
 
   // §2.4: the note is the one tab that keeps an opaque white sheet. BlockNote
   // paints its own white body, so a translucent page around it would step
@@ -1443,6 +1672,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                     rows={1}
                     data-grow="true"
                     value={titleDraft}
+                    spellCheck
                     autoFocus={autoFocusTitle && !titleEnterFocusId}
                     onChange={(e) => {
                       noteHistory('coalesce', 'type:title');
@@ -1494,55 +1724,37 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                         )
                     : undefined
                 }
+                comments={comments}
+                draftComment={commentComposer?.mode === 'create' ? commentComposer.anchor : null}
+                onStartComment={startComment}
+                onOpenComment={setFocusedCommentId}
                 vaultNotes={vaultNotes}
               />
         </div>
         <div className="min-h-[12vh] flex-1" aria-hidden="true" />
         </div>
       </div>
+      {showComments && (
+        <NoteCommentsOverlay
+          rootRef={editorRootRef}
+          comments={comments}
+          composer={commentComposer}
+          focusedId={focusedCommentId}
+          onSubmit={submitComment}
+          onCancel={() => setCommentComposer(null)}
+          onEdit={(comment) => setCommentComposer({ mode: 'edit', comment })}
+          onDelete={deleteComment}
+          onToggleResolved={(comment) =>
+            patchComment(comment.id, { resolved: !comment.resolved })
+          }
+          onReact={toggleReaction}
+        />
+      )}
       {textMenu && (
         <SelectionToolbar
           anchor={{ left: textMenu.left, top: textMenu.top, bottom: textMenu.bottom }}
-          actions={[
-            ...(onSendToChat
-              ? [
-                  {
-                    label: 'Add to Chat',
-                    shortcut: modShortcut('L'),
-                    onClick: sendToChatFromMenu,
-                  },
-                ]
-              : []),
-            { label: 'Copy', shortcut: modShortcut('C'), onClick: copyFromMenu },
-            { label: 'Cut', shortcut: modShortcut('X'), onClick: cutFromMenu },
-            {
-              label: 'Bold',
-              shortcut: modShortcut('B'),
-              onClick: () => wrapSelectionWith('**'),
-            },
-            {
-              label: 'Italic',
-              shortcut: modShortcut('I'),
-              onClick: () => wrapSelectionWith('*'),
-            },
-            {
-              label: 'Strikethrough',
-              onClick: () => wrapSelectionWith('~~'),
-            },
-            {
-              label: 'Code',
-              onClick: () => wrapSelectionWith('`'),
-            },
-            {
-              label: 'Link',
-              shortcut: modShortcut('K'),
-              onClick: () => {
-                const url = window.prompt('URL');
-                if (!url) return;
-                wrapSelectionWith('[', `](${url})`);
-              },
-            },
-          ]}
+          leading={spellingActions}
+          actions={selectionActions}
         />
       )}
     </div>

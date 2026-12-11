@@ -57,6 +57,29 @@ export interface NoteBlock {
   depth?: number;
 }
 
+/** Where a note comment is anchored in the note body. */
+export interface CommentAnchor {
+  /** The highlighted text. */
+  quote: string;
+  /** Zero-based occurrence of `quote` in the note body, used to tell duplicates apart. */
+  occurrence: number;
+  /** Index of the text block in the note’s flat block list. */
+  blockIndex: number;
+  /** Character offset of the quote inside that block. */
+  start: number;
+}
+
+/** One comment on a passage in a note. */
+export interface NoteComment extends CommentAnchor {
+  id: string;
+  author: string;
+  text: string;
+  /** Milliseconds since epoch. */
+  createdAt: number;
+  resolved?: boolean;
+  reactions?: string[];
+}
+
 /**
  * What a chat does with the prompt. Agent is the default: the model answers and
  * may call its tools. Document Search searches the chosen sources first, and the
@@ -408,7 +431,9 @@ export interface WorkspaceFile {
   chatMode?: ChatMode;
   /** Document Search sources saved on this chat. */
   documentSources?: DocumentSources;
-  // Plain text for .polymatica/.env and .polymatica/workspace.json
+  /** Comments anchored to passages in the note. */
+  comments?: NoteComment[];
+  /** Plain text for .polymatica/.env and .polymatica/workspace.json */
   textContent?: string;
 }
 
@@ -903,6 +928,8 @@ export interface WorkspaceMetadata {
   schema: typeof WORKSPACE_SCHEMA;
   activeId: string;
   workspaces: AccountWorkspace[];
+  /** The person's name. Shown as the author of comments. */
+  userName?: string;
   contactEmail?: string;
   /** True until the first open of a newly scaffolded project has left the home chat. */
   homePending?: boolean;
@@ -1254,6 +1281,10 @@ export function parseWorkspaceMetadata(raw: string | undefined): WorkspaceMetada
         : workspaces[0].id;
     const contactEmail =
       typeof record.contactEmail === 'string' ? record.contactEmail : undefined;
+    const userName =
+      typeof record.userName === 'string' && record.userName.trim()
+        ? record.userName.trim()
+        : undefined;
     const homePending = record.homePending === true ? true : undefined;
     const sidebar =
       record.sidebar !== undefined ? normalizeSidebarConfig(record.sidebar) : undefined;
@@ -1289,6 +1320,7 @@ export function parseWorkspaceMetadata(raw: string | undefined): WorkspaceMetada
       schema: WORKSPACE_SCHEMA,
       activeId,
       workspaces,
+      userName,
       contactEmail,
       homePending,
       sidebar,

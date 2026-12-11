@@ -1,5 +1,9 @@
 # Settings Implementation
 
+## General
+
+- [x] `userName` is an optional field in `workspace.json`, beside `contactEmail`. `parseWorkspaceMetadata` and `serializeWorkspaceMetadata` in `shared/types.ts` carry it, and `App` writes it through `commitWorkspaceMetadata`. The workspace name and emoji stay on the active entry of `workspaces`.
+
 ## Models
 
 - [x] The catalog is `STATIC_MODELS` in `shared/models.ts`. It holds the four Anthropic models and the two DeepSeek models above, and nothing else.

@@ -298,6 +298,19 @@ function createWindow() {
     },
   })
 
+  const spellChecker = mainWindow.webContents.session
+  spellChecker.setSpellCheckerEnabled(true)
+  const locale = app.getLocale()
+  try {
+    spellChecker.setSpellCheckerLanguages(locale ? [locale] : ['en-US'])
+  } catch {
+    try {
+      spellChecker.setSpellCheckerLanguages(['en-US'])
+    } catch {
+      // No dictionary for the system language: keep the platform default.
+    }
+  }
+
   if (isDev && process.env.ELECTRON_START_URL) {
     mainWindow.loadURL(process.env.ELECTRON_START_URL)
   } else {
@@ -320,6 +333,18 @@ function createWindow() {
       const win = BrowserWindow.getFocusedWindow() ?? mainWindow
       if (win && !win.isDestroyed()) win.webContents.send(IPC.aiSidebarShortcut, key)
     }
+  })
+
+  // The renderer opens its own note text menu, so the native suggestions come
+  // through IPC instead. `preventDefault()` on the page's contextmenu event
+  // suppresses this event, so the note editor no longer prevents it.
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const word = params.misspelledWord
+    if (!word || !params.isEditable) return
+    mainWindow?.webContents.send(IPC.spellcheckSuggestions, {
+      word,
+      suggestions: params.dictionarySuggestions.slice(0, 5),
+    })
   })
 
   const win = mainWindow
@@ -463,6 +488,20 @@ function registerIpc() {
   ipcMain.handle(IPC.editClipboardRead, () => clipboard.readText())
   ipcMain.handle(IPC.editClipboardWrite, (_event, text: string) => {
     clipboard.writeText(typeof text === 'string' ? text : '')
+  })
+
+  ipcMain.handle(IPC.spellcheckReplace, (event, text: string) => {
+    if (typeof text !== 'string' || !text) return
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    win.webContents.replaceMisspelling(text)
+  })
+
+  ipcMain.handle(IPC.spellcheckAddWord, (event, word: string) => {
+    if (typeof word !== 'string' || !word.trim()) return false
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return false
+    return win.webContents.session.addWordToSpellCheckerDictionary(word)
   })
 
   ipcMain.on(IPC.modeShortcutSet, (_e, enabled: boolean) => {

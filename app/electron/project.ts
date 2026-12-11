@@ -224,6 +224,7 @@ export class ProjectStore {
       if (fm.color) base.color = fm.color
       if (typeof fm.order === 'number') base.order = fm.order
       if (fm.project) base.project = fm.project
+      if (fm.comments) base.comments = fm.comments
       base.blocks = parseMarkdownToBlocks(md)
     }
     if (type === 'chat' && fs.existsSync(abs)) {

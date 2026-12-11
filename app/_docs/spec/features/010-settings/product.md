@@ -5,9 +5,10 @@ The gear in the footer and ⌘, open this dialog over the app. It is not a tab. 
 
 ## General
 
-- [x] **General** edits the workspace name and emoji, stored in `.polymatica/workspace.json`.
-- [x] **Name** is the name on the sidebar profile button. Pressing Enter, leaving the field, or closing the dialog saves the trimmed name to `.polymatica/workspace.json`. A blank name is ignored, and the field returns to the stored name. The name’s first letter is stored as the initial.
-- [x] **Icon** shows the workspace emoji, or the name’s initial when there is no emoji. The button opens the emoji picker. A choice is written to the workspace at once. **Remove** clears the emoji. **Random** picks one and leaves the picker open. Escape, or a click outside the picker, closes the picker and leaves the dialog open.
+- [x] **General** edits the workspace name, user name, and emoji, stored in `.polymatica/workspace.json`.
+- [x] **Workspace Name** is the name on the sidebar profile button. Pressing Enter, leaving the field, or closing the dialog saves the trimmed name to `.polymatica/workspace.json`. A blank name is ignored, and the field returns to the stored name. The workspace name’s first letter is stored as the initial.
+- [x] **User Name** is the person’s name, stored in `.polymatica/workspace.json` and shown nowhere else in the app. Pressing Enter, leaving the field, or closing the dialog saves the trimmed name; a blank name is ignored, and the field returns to the stored name. The field may stay empty and shows the placeholder **User name**.
+- [x] **Icon** shows the workspace emoji, or the workspace name’s initial when there is no emoji. The button opens the emoji picker. A choice is written to the workspace at once. **Remove** clears the emoji. **Random** picks one and leaves the picker open. Escape, or a click outside the picker, closes the picker and leaves the dialog open.
 
 ## Models
 

@@ -2,6 +2,11 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { ChatMode, DocumentSources, DocumentDownloadRequest, DocumentDownloadResponse, DocumentOpenRequest, DocumentOpenResponse, DocumentSaveRequest, DocumentSaveResponse, FilePreview, ProjectState, WorkstationState, WorkspaceFile } from '../shared/types'
 
+type SpellcheckSuggestions = {
+  word: string
+  suggestions: string[]
+}
+
 const api = {
   isElectron: true as const,
   platform: process.platform,
@@ -152,6 +157,21 @@ const api = {
   toggleMaximize: (): Promise<void> => ipcRenderer.invoke(IPC.windowToggleMaximize),
   readClipboard: (): Promise<string> => ipcRenderer.invoke(IPC.editClipboardRead),
   writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke(IPC.editClipboardWrite, text),
+  spellcheckReplace: (text: string): Promise<void> => ipcRenderer.invoke(IPC.spellcheckReplace, text),
+  spellcheckAddWord: (word: string): Promise<boolean> => ipcRenderer.invoke(IPC.spellcheckAddWord, word),
+  onSpellcheckSuggestions: (cb: (data: SpellcheckSuggestions) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, data: unknown) => {
+      if (!data || typeof data !== 'object') return
+      const { word, suggestions } = data as Partial<SpellcheckSuggestions>
+      if (typeof word !== 'string' || !Array.isArray(suggestions)) return
+      cb({
+        word,
+        suggestions: suggestions.filter((item): item is string => typeof item === 'string'),
+      })
+    }
+    ipcRenderer.on(IPC.spellcheckSuggestions, handler)
+    return () => ipcRenderer.removeListener(IPC.spellcheckSuggestions, handler)
+  },
 }
 
 contextBridge.exposeInMainWorld('polymatica', api)

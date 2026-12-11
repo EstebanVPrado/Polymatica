@@ -52,7 +52,7 @@ export const EnvFileEditor: React.FC<EnvFileEditorProps> = ({ file, viewKey, onU
   const description =
     file.type === 'workspace' ? (
       <>
-        Workspace name, emoji, and preferences. Stored in{' '}
+        Workspace name, user name, emoji, and preferences. Stored in{' '}
         <span className="font-mono">.polymatica/workspace.json</span> on this machine.
       </>
     ) : (

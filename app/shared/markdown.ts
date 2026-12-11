@@ -1,5 +1,5 @@
 import { suggestionPlain } from './suggestionText'
-import type { NoteBlock, ReferenceRecord, WorkspaceFile } from './types'
+import type { NoteBlock, NoteComment, ReferenceRecord, WorkspaceFile } from './types'
 import { normalizeLegacyDepth } from './noteBlockTree'
 import {
   LEGACY_POLYMATICA_FOLDER,
@@ -25,6 +25,7 @@ export type NoteFrontMatter = {
   color?: string
   order?: number
   project?: string
+  comments?: NoteComment[]
 }
 
 export function parseNoteFrontMatter(md: string): Partial<NoteFrontMatter> {
@@ -43,6 +44,17 @@ export function parseNoteFrontMatter(md: string): Partial<NoteFrontMatter> {
     if (val.startsWith('"') && val.endsWith('"')) return val.slice(1, -1)
     return val
   }
+  // A JSON value is written as a JSON string, so it stays on one front matter line.
+  const readJson = (key: string) => {
+    const raw = body.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'))?.[1]?.trim()
+    if (!raw) return undefined
+    try {
+      return JSON.parse(JSON.parse(raw)) as unknown
+    } catch {
+      return undefined
+    }
+  }
+  const comments = readJson('comments')
   return {
     title: read('title'),
     icon: read('icon'),
@@ -52,6 +64,7 @@ export function parseNoteFrontMatter(md: string): Partial<NoteFrontMatter> {
     color: read('color'),
     order: readNum('order'),
     project: readQuoted('project'),
+    comments: Array.isArray(comments) ? (comments as NoteComment[]) : undefined,
   }
 }
 
@@ -74,6 +87,7 @@ function buildFrontMatter(file: WorkspaceFile): string {
   if (file.color) lines.push(`color: "${file.color}"`)
   if (typeof file.order === 'number') lines.push(`order: ${file.order}`)
   if (file.project) lines.push(`project: ${JSON.stringify(file.project)}`)
+  if (file.comments?.length) lines.push(`comments: ${JSON.stringify(JSON.stringify(file.comments))}`)
   return `---\n${lines.join('\n')}\n---\n\n`
 }
 

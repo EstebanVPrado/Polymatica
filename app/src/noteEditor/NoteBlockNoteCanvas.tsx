@@ -16,7 +16,7 @@ import { TextSelection } from 'prosemirror-state';
 import { BlockNoteView } from '@blocknote/mantine';
 import '@blocknote/mantine/style.css';
 import '@blocknote/core/fonts/inter.css';
-import type { NoteBlock, WorkspaceFile } from '@shared/types';
+import type { CommentAnchor, NoteBlock, NoteComment, WorkspaceFile } from '@shared/types';
 import { noteBlocksMatch, noteBlocksSignature } from '@shared/markdown';
 import { renumberNumberedLists } from '@shared/noteBlockTree';
 import { modShortcut } from '../components/SelectionToolbar';
@@ -33,6 +33,14 @@ import {
   setPolymaticaLegacyActions,
 } from './polymaticaBlockNoteSchema';
 import { createSuggestionModePlugin } from './suggestionModePlugin';
+import { CHAT_PIN_PLUGIN_KEY, createChatPinPlugin } from './chatPinPlugin';
+import {
+  COMMENT_HIGHLIGHT_PLUGIN_KEY,
+  DRAFT_COMMENT_ID,
+  commentAnchorFromSelection,
+  createCommentHighlightPlugin,
+  type HighlightComment,
+} from './commentHighlightPlugin';
 import type { NoteCanvasMode } from './NoteModeMenu';
 import { useSuggestionReview } from './SuggestionCard';
 
@@ -64,6 +72,14 @@ export type NoteBlockNoteCanvasProps = {
   onCreateChildPage?: (parentFileId: string, title: string) => Promise<string | null>;
   /** Send the highlighted canvas text to the chat beside this note. */
   onAddSelectionToChat?: (selection: { text: string; blocks: NoteBlock[] }) => void;
+  /** Comments anchored in this note. */
+  comments?: NoteComment[];
+  /** A comment being composed, highlighted before it is saved. */
+  draftComment?: CommentAnchor | null;
+  /** The user chose Comment, with the anchor of the current selection. */
+  onStartComment?: (anchor: CommentAnchor) => void;
+  /** The user clicked a comment highlight. */
+  onOpenComment?: (commentId: string) => void;
   vaultNotes?: WorkspaceFile[];
   parentFileId: string;
   /** Set when Enter in the title should move the caret. The value is the block to prefer. */
@@ -83,6 +99,8 @@ type CaretEditor = {
   getTextCursorPosition: () => { block: { id: string } };
   forEachBlock: (callback: (block: { id: string }) => boolean) => void;
 };
+
+const NO_COMMENTS: NoteComment[] = [];
 
 /** Put a text caret at the start of `preferredId`, or the first block that can hold one. */
 function placeCaretAtBlockStart(editor: CaretEditor, preferredId: string | null): boolean {
@@ -147,6 +165,21 @@ function AddToChatToolbarButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+function CommentToolbarButton({ onClick }: { onClick: () => void }) {
+  const Components = useComponentsContext();
+  const editor = useBlockNoteEditor();
+  if (!Components || !editor.getSelectedText().trim()) return null;
+  return (
+    <Components.FormattingToolbar.Button
+      mainTooltip={`Comment (${modShortcut('⇧M')})`}
+      label="Comment"
+      onClick={onClick}
+    >
+      Comment
+    </Components.FormattingToolbar.Button>
+  );
+}
+
 export function NoteBlockNoteCanvas({
   fileId,
   editorKey,
@@ -159,6 +192,10 @@ export function NoteBlockNoteCanvas({
   onOpenLinkedFile,
   onCreateChildPage,
   onAddSelectionToChat,
+  comments = NO_COMMENTS,
+  draftComment = null,
+  onStartComment,
+  onOpenComment,
   vaultNotes,
   parentFileId,
   caretBlockId = null,
@@ -181,6 +218,14 @@ export function NoteBlockNoteCanvas({
   onCaretPlacedRef.current = onCaretPlaced;
   const onAddSelectionToChatRef = useRef(onAddSelectionToChat);
   onAddSelectionToChatRef.current = onAddSelectionToChat;
+  const onStartCommentRef = useRef(onStartComment);
+  onStartCommentRef.current = onStartComment;
+  const onOpenCommentRef = useRef(onOpenComment);
+  onOpenCommentRef.current = onOpenComment;
+  const commentHighlightRef = useRef<HighlightComment[]>([]);
+  commentHighlightRef.current = draftComment
+    ? [...comments, { ...draftComment, id: DRAFT_COMMENT_ID }]
+    : comments;
   const onHistoryRef = useRef(onHistory);
   onHistoryRef.current = onHistory;
   const inputKindRef = useRef<'typing' | 'other'>('other');
@@ -196,6 +241,22 @@ export function NoteBlockNoteCanvas({
   }, [canvasKey]);
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
+
+  // Code is never spellchecked. BlockNote renders inline code as <code> and
+  // code blocks as <pre><code>, and those elements are replaced as the user types.
+  useEffect(() => {
+    const node = canvasRef.current;
+    if (!node) return;
+    const markCode = () => {
+      for (const code of node.querySelectorAll('pre, code, [data-content-type="codeBlock"]')) {
+        if (code.getAttribute('spellcheck') !== 'false') code.setAttribute('spellcheck', 'false');
+      }
+    };
+    markCode();
+    const observer = new MutationObserver(markCode);
+    observer.observe(node, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
   const createSubpageRef = useRef<(() => Promise<string | null>) | null>(null);
   createSubpageRef.current = onCreateChildPage
     ? () => onCreateChildPage(parentFileId, 'New note')
@@ -216,11 +277,26 @@ export function NoteBlockNoteCanvas({
       schema: polymaticaBlockNoteSchema,
       initialContent: initialContent as never,
       trailingBlock: true,
+      domAttributes: {
+        editor: {
+          spellcheck: 'true',
+          lang: navigator.language || 'en-US',
+        },
+      },
       _extensions: {
         suggestionMode: {
           plugin: createSuggestionModePlugin(
             () => suggestRef.current && !syncingRef.current
           ),
+        },
+        // Not `comments`: that key is BlockNote's built-in comments extension.
+        // Reusing it makes BlockNoteView mount its own comment UI, which expects
+        // an `onUpdate` store this plugin does not provide.
+        polymaticaCommentHighlight: {
+          plugin: createCommentHighlightPlugin(() => commentHighlightRef.current),
+        },
+        polymaticaChatPin: {
+          plugin: createChatPinPlugin(),
         },
       },
       resolveFileUrl: resolveAssetUrl,
@@ -432,8 +508,14 @@ export function NoteBlockNoteCanvas({
   const sendSelectionToChat = () => {
     const send = onAddSelectionToChatRef.current;
     if (!send) return;
+    const view = editor.prosemirrorView;
     const text = getSelectionText();
     if (!text.trim()) return;
+    if (view && view.state.selection.from !== view.state.selection.to) {
+      // Keep the passage painted after the chat takes focus.
+      const { from, to } = view.state.selection;
+      view.dispatch(view.state.tr.setMeta(CHAT_PIN_PLUGIN_KEY, { from, to }));
+    }
     const latest = partialBlocksToNoteBlocks(
       editor.document as import('./noteBlockAdapter').BnPartialBlock[]
     );
@@ -442,7 +524,50 @@ export function NoteBlockNoteCanvas({
   const sendSelectionToChatRef = useRef(sendSelectionToChat);
   sendSelectionToChatRef.current = sendSelectionToChat;
 
+  const startComment = () => {
+    const callback = onStartCommentRef.current;
+    if (!callback) return;
+    const view = editor.prosemirrorView;
+    if (!view) return;
+    const anchor = commentAnchorFromSelection(view.state);
+    if (!anchor) return;
+    callback(anchor);
+  };
+  const startCommentRef = useRef(startComment);
+  startCommentRef.current = startComment;
+
+  // Comments are decorations, so a new comment or draft has to bump the editor
+  // state before the highlight is painted. Skip the mount pass: the first
+  // decorations call already reads the saved comments.
+  const commentHighlightSignature = JSON.stringify({ comments, draftComment });
+  const lastCommentHighlightSignatureRef = useRef(commentHighlightSignature);
+  useLayoutEffect(() => {
+    if (lastCommentHighlightSignatureRef.current === commentHighlightSignature) return;
+    lastCommentHighlightSignatureRef.current = commentHighlightSignature;
+    const view = editor.prosemirrorView;
+    if (!view) return;
+    view.dispatch(view.state.tr.setMeta(COMMENT_HIGHLIGHT_PLUGIN_KEY, true));
+  }, [commentHighlightSignature, editor]);
+
+  // A press in the body starts a new selection, so the sent passage no longer
+  // needs its highlight. Presses on the formatting toolbar and side menu do not
+  // clear it, so a pending Add to Chat click is not disturbed.
+  useEffect(() => {
+    const node = canvasRef.current;
+    if (!node) return;
+    const clearChatPin = (event: Event) => {
+      const view = editor.prosemirrorView;
+      if (!view || !view.dom.contains(event.target as Node)) return;
+      if (CHAT_PIN_PLUGIN_KEY.getState(view.state)) {
+        view.dispatch(view.state.tr.setMeta(CHAT_PIN_PLUGIN_KEY, null));
+      }
+    };
+    node.addEventListener('pointerdown', clearChatPin, true);
+    return () => node.removeEventListener('pointerdown', clearChatPin, true);
+  }, [editor]);
+
   const hasAddToChat = Boolean(onAddSelectionToChat);
+  const hasComment = Boolean(onStartComment);
   const formattingToolbar = useMemo(
     () =>
       (props: FormattingToolbarProps) => (
@@ -451,9 +576,12 @@ export function NoteBlockNoteCanvas({
           {hasAddToChat ? (
             <AddToChatToolbarButton onClick={() => sendSelectionToChatRef.current()} />
           ) : null}
+          {hasComment ? (
+            <CommentToolbarButton onClick={() => startCommentRef.current()} />
+          ) : null}
         </FormattingToolbar>
       ),
-    [hasAddToChat]
+    [hasAddToChat, hasComment]
   );
 
   useEffect(() => {
@@ -466,6 +594,20 @@ export function NoteBlockNoteCanvas({
       event.preventDefault();
       event.stopImmediatePropagation();
       sendSelectionToChatRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [editor]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'm') return;
+      if (!onStartCommentRef.current || !editor.isFocused()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      startCommentRef.current();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -568,7 +710,15 @@ export function NoteBlockNoteCanvas({
       className="polymatica-blocknote bn-mantine bn-default-colors note-blocknote-canvas"
       onPointerOver={suggestionReview.onPointerOver}
       onPointerOut={suggestionReview.onPointerOut}
-      onClick={suggestionReview.onClick}
+      onClick={(event) => {
+        suggestionReview.onClick(event);
+        const highlight =
+          event.target instanceof Element
+            ? event.target.closest('.polymatica-comment-highlight')
+            : null;
+        const id = highlight?.getAttribute('data-comment-id');
+        if (id && id !== DRAFT_COMMENT_ID) onOpenCommentRef.current?.(id);
+      }}
     >
       <VaultNotesProvider notes={vaultNotes ?? []}>
         <BlockNoteView

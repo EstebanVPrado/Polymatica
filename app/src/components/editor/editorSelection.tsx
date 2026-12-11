@@ -45,6 +45,10 @@ export type TextSelectionMenuState = {
   text: string;
   start: number;
   end: number;
+  /** The misspelled word under a right-click, when the spelling menu is showing. */
+  word?: string;
+  /** Corrections for `word`, shown above the text actions. */
+  suggestions?: string[];
 };
 
 /** Passage kept painted after Send to Chat moves focus into the chat pane. */

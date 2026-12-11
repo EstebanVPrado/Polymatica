@@ -50,9 +50,12 @@ export function rangeAnchor(range: Range): SelectionAnchor | null {
 export function SelectionToolbar({
   anchor,
   actions,
+  leading = [],
 }: {
   anchor: SelectionAnchor;
   actions: SelectionAction[];
+  /** Actions above a divider, such as spelling suggestions. */
+  leading?: SelectionAction[];
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: anchor.left, top: -9999 });
@@ -68,9 +71,26 @@ export function SelectionToolbar({
     top = Math.max(8, Math.min(top, window.innerHeight - rect.height - 8));
     const next = { left: Math.round(left), top: Math.round(top) };
     setPos((current) => (current.left === next.left && current.top === next.top ? current : next));
-  }, [anchor.left, anchor.top, anchor.bottom, actions]);
+  }, [anchor.left, anchor.top, anchor.bottom, actions, leading]);
 
-  if (actions.length === 0) return null;
+  if (actions.length === 0 && leading.length === 0) return null;
+
+  const renderAction = (action: SelectionAction, key: string) => (
+    <button
+      key={key}
+      type="button"
+      role="menuitem"
+      className="flex w-full items-center gap-6 rounded-[12px] px-2.5 py-[7px] text-left text-[14px] font-medium text-white hover:bg-white/10 cursor-pointer"
+      onClick={action.onClick}
+    >
+      <span className="min-w-0 flex-1 whitespace-nowrap">{action.label}</span>
+      {action.shortcut ? (
+        <span className="shrink-0 text-[12px] font-medium tracking-wide text-white/40">
+          {action.shortcut}
+        </span>
+      ) : null}
+    </button>
+  );
 
   return createPortal(
     <div
@@ -81,22 +101,11 @@ export function SelectionToolbar({
       style={{ left: pos.left, top: pos.top }}
       onMouseDown={(event) => event.preventDefault()}
     >
-      {actions.map((action) => (
-        <button
-          key={action.label}
-          type="button"
-          role="menuitem"
-          className="flex w-full items-center gap-6 rounded-[12px] px-2.5 py-[7px] text-left text-[14px] font-medium text-white hover:bg-white/10 cursor-pointer"
-          onClick={action.onClick}
-        >
-          <span className="min-w-0 flex-1 whitespace-nowrap">{action.label}</span>
-          {action.shortcut ? (
-            <span className="shrink-0 text-[12px] font-medium tracking-wide text-white/40">
-              {action.shortcut}
-            </span>
-          ) : null}
-        </button>
-      ))}
+      {leading.map((action, index) => renderAction(action, `leading-${index}-${action.label}`))}
+      {leading.length > 0 && actions.length > 0 ? (
+        <div role="separator" className="mx-2 my-1 h-px bg-white/10" />
+      ) : null}
+      {actions.map((action, index) => renderAction(action, `action-${index}-${action.label}`))}
     </div>,
     document.body
   );

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Minus, Plus } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Loader2, Minus, Plus } from 'lucide-react';
 import { modShortcut, SelectionToolbar } from './SelectionToolbar';
 import { CanvasHeaderActions } from './canvasHeaderActions';
+import { FolderPickerDialog } from './FolderPickerDialog';
 import { rememberFileViewPosition, savedFileViewPosition } from '../fileViewScroll';
 import {
   getDocument,
@@ -10,6 +11,7 @@ import {
 } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { ChatSelectionRef, WorkspaceFile } from '@shared/types';
+import { isTemporaryFileId } from '@shared/types';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 import { PdfPage } from './pdf/PdfPage';
@@ -39,6 +41,9 @@ export type { PdfChatScope } from './pdf/pdfText';
 export function PdfViewer({
   file,
   viewKey,
+  files = [],
+  onCreateFolder,
+  onSaveTempPdf,
   onSendSelection,
   onSendPdf,
   isFavorite = false,
@@ -47,12 +52,23 @@ export function PdfViewer({
   file: WorkspaceFile;
   /** Tab identity, so the left and right panes can hold this file apart. */
   viewKey: string;
+  /** The library, for the temp PDF's folder picker. */
+  files?: WorkspaceFile[];
+  onCreateFolder?: (name: string, parent: string) => Promise<string | null>;
+  /** Saves a temp PDF into a `files/…` folder. Rejects with a message on failure. */
+  onSaveTempPdf?: (file: WorkspaceFile, folder: string) => Promise<WorkspaceFile>;
   onSendSelection: (selection: ChatSelectionRef, options?: { newChat?: boolean }) => void;
   onSendPdf: (payload: PdfChatScope) => void;
   /** Whether this library PDF is a favorite (§3.0). */
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
 }) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<{
+    kind: 'saving' | 'saved' | 'error';
+    text: string;
+  } | null>(null);
+  const saving = saveStatus?.kind === 'saving';
   const rootRef = useRef<HTMLDivElement>(null);
   const sendRef = useRef(onSendSelection);
   const sendPdfRef = useRef(onSendPdf);
@@ -530,12 +546,45 @@ export function PdfViewer({
   };
 
   const pageCount = pdf?.numPages ?? 0;
+  const canDownload = isTemporaryFileId(file.id) && Boolean(onSaveTempPdf);
+
+  const saveToFolder = (folder: string) => {
+    setPickerOpen(false);
+    if (!onSaveTempPdf) return;
+    setSaveStatus({ kind: 'saving', text: 'Saving…' });
+    void onSaveTempPdf(file, folder).then(
+      () => setSaveStatus({ kind: 'saved', text: `Saved to ${folder}/` }),
+      (error) =>
+        setSaveStatus({
+          kind: 'error',
+          text: error instanceof Error ? error.message : 'The PDF could not be saved.',
+        })
+    );
+  };
 
   return (
     <div ref={rootRef} className="pdf-viewer flex h-full min-h-0 flex-col bg-transparent select-text">
       <div className="liquid-glass-chrome flex items-center justify-between gap-3 px-4 py-1.5">
         <div className="truncate text-sm font-medium text-zinc-900">{file.name}</div>
         <CanvasHeaderActions
+          leading={
+            canDownload ? (
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                disabled={saving}
+                aria-label="Download to Files"
+                title="Download to Files"
+                className="inline-flex shrink-0 cursor-pointer items-center rounded-md p-1 text-zinc-400 transition-colors hover:bg-white/60 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400 disabled:cursor-default disabled:opacity-50"
+              >
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" />
+                )}
+              </button>
+            ) : undefined
+          }
           favorite={
             onToggleFavorite
               ? { isFavorite, onToggle: onToggleFavorite, surface: 'glass' }
@@ -601,6 +650,18 @@ export function PdfViewer({
         </button>
       </div>
 
+      {saveStatus ? (
+        <p
+          role="status"
+          aria-live="polite"
+          className={`px-4 py-1 text-[11px] ${
+            saveStatus.kind === 'error' ? 'text-rose-600' : 'text-zinc-500'
+          }`}
+        >
+          {saveStatus.text}
+        </p>
+      ) : null}
+
       <div ref={setScrollerEl} className="relative min-h-0 flex-1 overflow-auto bg-zinc-100/75">
         {error && <p className="px-6 py-8 text-sm text-zinc-500">{error}</p>}
         {!error && !pdf && <p className="px-6 py-8 text-sm text-zinc-400">Opening PDF…</p>}
@@ -638,6 +699,17 @@ export function PdfViewer({
           ]}
         />
       )}
+
+      {pickerOpen && canDownload ? (
+        <FolderPickerDialog
+          title="Download PDF"
+          files={files}
+          confirmLabel="Download"
+          onCancel={() => setPickerOpen(false)}
+          onChoose={saveToFolder}
+          onCreateFolder={onCreateFolder}
+        />
+      ) : null}
     </div>
   );
 }

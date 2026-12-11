@@ -92,12 +92,14 @@ Tables:
 
 Toggle (modeled on Notion):
 
-- [x] A toggle has a chevron, a title, and nested blocks underneath. The chevron shows or hides the nested blocks. New toggles start open.
+- [x] A toggle has a chevron, a title, and nested blocks underneath. The chevron shows or hides the nested blocks.
+- [x] A new toggle is closed by default.
 - [x] Toggle keyboard behavior:
   - [x] Enter:
-    - [x] Collapsed and empty: move the caret to the next empty block below.
-    - [x] Collapsed with content: create a new toggle below.
+    - [x] Closed: create a new toggle below and move the caret into it.
     - [x] Expanded: move the caret to the first nested block.
+  - [x] Shift+Enter:
+    - [x] Closed: open the toggle and move the caret to its first nested block, creating one when it has none.
 
 ##### Divider
 

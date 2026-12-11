@@ -52,6 +52,8 @@ See [What Each View Shows](../../005-projects/product.md#what-each-view-shows).
 - [x] Favorite a note: In the `…` menu, **Add to favorites** or **Remove from favorites** toggles the note's favorite state. The note header's favorite star button does the same.
 - [x] Nest a note: Drag a note row onto another note to nest it under that note.
 - [x] Reorder a note: With the Notes module sorted by **Manual**, ⌥-drag a note row to reorder it among its siblings. While sorted by **Last Edited**, a drag cannot change the order; choose **Manual** first ([Module Options](../../002-sidebar/product.md#module-options)).
+- [x] Un-nest a note: Drag a subpage row into the empty area of the Notes module—below the last row or anywhere not on a note row—to move the note and its subpages to the top level. While the subpage is dragged over it, the module body shows the same blue inset ring as the Files module ([Files](../../008-files/product.md#side-bar-file-tree)).
+  - [x] Un-nesting works under **Manual** and **Last Edited**. Under **Manual**, the note is placed after the last top-level note; under **Last Edited**, it takes its place by last-edited time.
 
 - [x] Attach or link a note by dragging it: Drag any note row, including a favorite from the Favorites module, onto a chat to attach it as a chip without sending. Drag a note row onto an open note to insert a link to that note, displayed as in **Subpage link** ([Canvas Note Editor](../006-02-canvas-note-editor/product.md#subpage)).
 

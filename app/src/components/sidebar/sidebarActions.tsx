@@ -28,6 +28,10 @@ export const EMPTY_ROW_CLASS = 'px-2.5 py-2 text-[11px] text-zinc-400 italic';
 /** Roomier empty copy inside the full-list canvas card. */
 export const VIEW_ALL_EMPTY_CLASS = 'px-3 py-4 text-sm italic text-zinc-400';
 
+/** Blue inset ring shown on a module body that accepts a move to its root. */
+export const ROOT_DROP_RING_CLASS =
+  'rounded-md bg-white/30 ring-1 ring-inset ring-indigo-300/80';
+
 /** Quiet action in a full-list section header, mirroring the project home. */
 export function GhostActionButton({
   children,

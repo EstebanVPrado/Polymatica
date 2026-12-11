@@ -53,7 +53,8 @@ The style follows three principles:
 
 ### Components
 
-- [x] A document-results card is horizontally centered in the thread and at most 28rem wide. Hovering a row tints it `white/45` → `white/70` and underlines the title, while the arrow and download control turn indigo and take a white background and an indigo ring when hovered or focused. Keyboard focus draws the same tint and ring inside the row.
+- [x] A document-results card is horizontally centered in the thread and at most 28rem wide. Hovering a row tints it `white/45` → `white/70` and underlines the title. Keyboard focus draws the same tint and ring inside the row. Each row action keeps its neutral color until that control itself is hovered or focused; then it takes a white background, indigo text, and an indigo ring.
+- [x] A document-results row’s **Copy link** control uses the same 28 px button box, indigo hover, and white focus ring as its open and download controls.
 - [x] The PDF reading pane sits on a gray background that overlays the canvas glass at 75% opacity, so the glass shows through the reading pane but never through a page. Pages keep a small gap between them and a thin frame around each one.
 - [x] A `.pdf` uses a filled page icon; every other file uses the page icon.
 - [x] A saved document row shows a green check; a failed link shows a red warning.

@@ -78,6 +78,8 @@ export interface SidebarRowsApi {
   entriesIn: (parent: string) => WorkspaceFile[];
   draggingItemId: string | null;
   setDraggingItemId: Dispatch<SetStateAction<string | null>>;
+  /** Set the item id while a Files library move drag is active. */
+  setLibraryDragId: Dispatch<SetStateAction<string | null>>;
   toggleFolder: (folderKey: string) => void;
   toggleFavoriteFolder: (folderKey: string) => void;
   onOpenFile: (fileId: string) => void;
@@ -150,6 +152,7 @@ export function sidebarRows(api: SidebarRowsApi) {
     entriesIn,
     draggingItemId,
     setDraggingItemId,
+    setLibraryDragId,
     toggleFolder,
     toggleFavoriteFolder,
     onOpenFile,
@@ -512,6 +515,7 @@ export function sidebarRows(api: SidebarRowsApi) {
     const row = event.currentTarget.closest('[data-chat-drag-row]') ?? event.currentTarget;
     event.dataTransfer.setDragImage(row, 12, 14);
     setDraggingItemId(item.id);
+    if (moduleId === 'files') setLibraryDragId(item.id);
   };
 
   const itemDragProps = (
@@ -527,6 +531,9 @@ export function sidebarRows(api: SidebarRowsApi) {
       beginItemDrag(event, item, moduleId),
     onDragEnd: () => {
       setDraggingItemId((current) => (current === item.id ? null : current));
+      if (moduleId === 'files') {
+        setLibraryDragId((current) => (current === item.id ? null : current));
+      }
       setMoveDropTargetId(null);
       reorder.end();
     },
@@ -570,9 +577,11 @@ export function sidebarRows(api: SidebarRowsApi) {
       event.dataTransfer.setData(LIBRARY_MOVE_MIME, id);
       event.dataTransfer.setDragImage(event.currentTarget, 12, 14);
       setDraggingItemId(id);
+      setLibraryDragId(id);
     },
     onDragEnd: () => {
       setDraggingItemId((current) => (current === id ? null : current));
+      setLibraryDragId((current) => (current === id ? null : current));
       setMoveDropTargetId(null);
       reorder.end();
     },

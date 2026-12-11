@@ -1050,15 +1050,17 @@ export class ProjectStore {
     const abs = this.resolve(fileId)
     if (!abs.toLowerCase().endsWith('.md')) throw new Error('Only notes can be nested')
     const rel = relativeFromProject(this.projectRoot, abs)
+    const current = this.fileEntry(rel, abs, Date.now())
     if (!parentFileId) {
       const parentRel = parentNoteRel(rel)
       if (!parentRel) throw new Error('Note is already at the top level')
-      const parentFolder = path.dirname(parentRel)
-      const destAbs = this.assertInside(
-        path.join(this.projectRoot, parentFolder === '.' ? '' : parentFolder)
-      )
-      const next = this.moveNoteBundle(abs, destAbs)
-      this.rewriteIdentity(next, path.basename(next))
+      const normalized = rel.replace(/\\/g, '/')
+      const destRel = normalized.startsWith(`${NOTES_FOLDER}/`) ? NOTES_FOLDER : ''
+      const destAbs = this.assertInside(path.join(this.projectRoot, destRel))
+      fs.mkdirSync(destAbs, { recursive: true })
+      const fileName = unusedName(destAbs, path.basename(abs))
+      const next = this.moveNoteBundle(abs, destAbs, fileName)
+      this.rewriteIdentity(next, path.basename(next), current.title)
       const nextRel = relativeFromProject(this.projectRoot, next)
       return this.fileEntry(nextRel, next, Date.now())
     }

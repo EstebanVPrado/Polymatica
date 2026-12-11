@@ -154,7 +154,7 @@ function noteBlockToPartial(block: NoteBlock): BnPartialBlock {
       return {
         id,
         type: 'toggle',
-        props: { toggleOpen: block.toggleOpen !== false },
+        props: { toggleOpen: block.toggleOpen === true },
         content: textToInline(block.content),
         children,
       };
@@ -253,7 +253,7 @@ function partialToNoteBlock(block: BnPartialBlock): NoteBlock {
         id,
         type: 'toggle',
         content,
-        toggleOpen: block.props?.toggleOpen !== false,
+        toggleOpen: block.props?.toggleOpen === true,
         children,
       };
     case 'divider':

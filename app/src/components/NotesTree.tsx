@@ -16,6 +16,7 @@ import {
 } from '@shared/notePages';
 import {
   EMPTY_ROW_CLASS,
+  ROOT_DROP_RING_CLASS,
   ViewAllRow,
   VIEW_ALL_EMPTY_CLASS,
   rowContextMenu,
@@ -88,10 +89,12 @@ export function NotesTree({
   viewAll?: boolean;
 }) {
   const forest = useMemo(() => buildNoteForest(notes, sort), [notes, sort]);
+  const rootIds = useMemo(() => new Set(forest.map((node) => node.file.id)), [forest]);
   const [treeDraggingId, setTreeDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<
     | { kind: 'nest'; parentId: string }
     | { kind: 'reorder'; targetId: string; edge: 'before' | 'after' }
+    | { kind: 'root' }
     | null
   >(null);
   const draggingRef = useRef<string | null>(null);
@@ -182,15 +185,45 @@ export function NotesTree({
     }
     if (dropTarget.kind === 'nest') {
       if (childId !== dropTarget.parentId) await onNest(childId, dropTarget.parentId);
-    } else {
+    } else if (dropTarget.kind === 'reorder') {
       const targetFile = notes.find((f) => f.id === dropTarget.targetId);
       const base = targetFile?.order ?? 0;
       await onReorder(
         childId,
         dropTarget.edge === 'before' ? base - 1 : base + 1
       );
+    } else if (!rootIds.has(childId)) {
+      await onNest(childId, null);
     }
     onTreeDragEnd();
+  };
+
+  const draggingIsSubpage = treeDraggingId !== null && !rootIds.has(treeDraggingId);
+  const rootDropActive = dropTarget?.kind === 'root';
+
+  const isInsideNoteRow = (event: React.DragEvent) =>
+    event.target instanceof Element && Boolean(event.target.closest('[data-note-tree-row]'));
+
+  // The Notes module body outside a row is the root drop zone. Dropping a subpage
+  // there moves it to the top level, leaving a row drop to nest or reorder.
+  const rootDropProps = {
+    onDragOver: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!draggingIsSubpage || isInsideNoteRow(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = 'move';
+      setDropTarget({ kind: 'root' });
+    },
+    onDragLeave: (event: React.DragEvent<HTMLDivElement>) => {
+      const next = event.relatedTarget;
+      if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+        setDropTarget((current) => (current?.kind === 'root' ? null : current));
+      }
+    },
+    onDrop: (event: React.DragEvent<HTMLDivElement>) => {
+      if (isInsideNoteRow(event)) return;
+      void resolveDrop(event);
+    },
   };
 
   const renderRow = (node: NoteTreeNode) => {
@@ -359,7 +392,10 @@ export function NotesTree({
   };
 
   return (
-    <>
+    <div
+      className={`relative ${rootDropActive ? ROOT_DROP_RING_CLASS : ''}`}
+      {...rootDropProps}
+    >
       {visibleForest.length > 0 ? (
         viewAll ? (
           <>
@@ -374,6 +410,7 @@ export function NotesTree({
       ) : (
         <div className={viewAll ? VIEW_ALL_EMPTY_CLASS : EMPTY_ROW_CLASS}>No notes found</div>
       )}
-    </>
+      {draggingIsSubpage && <div data-note-root-drop className="h-8" aria-hidden />}
+    </div>
   );
 }

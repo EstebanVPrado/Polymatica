@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Check, Download, ExternalLink, Loader2, TriangleAlert } from 'lucide-react';
+import { BookOpen, Check, Download, ExternalLink, Link2, Loader2, TriangleAlert } from 'lucide-react';
 import { PdfPageIcon } from './PdfPageIcon';
 import { documentSubtitle, type FoundDocument } from '@shared/documents';
 import { FILES_FOLDER, type WorkspaceFile } from '@shared/types';
@@ -11,14 +11,33 @@ type OpenStatus = 'opening' | 'failed';
 /** A batch saves a few at a time; a dozen parallel archive downloads stall. */
 const DOWNLOAD_CONCURRENCY = 3;
 
-/** The row's open control and download control share one 28 px button box. */
+/** The row's open, copy, and download controls share one 28 px button box. */
 const ROW_ACTION_CLASS =
-  'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors group-hover/row:text-indigo-600 hover:bg-white hover:text-indigo-600 focus-visible:bg-white focus-visible:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400 disabled:cursor-default';
+  'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white hover:text-indigo-600 focus-visible:bg-white focus-visible:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400 disabled:cursor-default';
 
 /** "Files" or the folder under it, for the status line. */
 function folderLabel(folder: string): string {
   if (folder === FILES_FOLDER) return 'Files';
   return folder.startsWith(`${FILES_FOLDER}/`) ? folder.slice(FILES_FOLDER.length + 1) : folder;
+}
+
+/** Copy text, with the same hidden-textarea fallback the reply actions use. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    document.body.removeChild(area);
+    return copied;
+  }
 }
 
 /**
@@ -27,9 +46,9 @@ function folderLabel(folder: string): string {
  * The card is centered in the thread under the reply. Clicking a row, or its
  * open control, fetches the PDF into the OS temp folder and opens it in the PDF
  * reader. Without that handler the row stays a link the window opens in the
- * browser. When the app passes `onDownloadDocument`, every row also saves the
- * PDF into a folder the user picks in the Files tree, and the header offers the
- * same for the whole card.
+ * browser. Each row can copy its link, and when the app passes
+ * `onDownloadDocument`, every row also saves the PDF into a folder the user
+ * picks in the Files tree, and the header offers the same for the whole card.
  *
  * Hover and keyboard focus tint the row and underline the title. Type color
  * stays put, the same as the note card the model creates, so a passing pointer
@@ -151,6 +170,23 @@ export const DocumentResultsCard: React.FC<{
       }));
     }
   };
+
+  const copyLink = async (doc: FoundDocument) => {
+    const copied = await copyText(doc.url);
+    setSummary(copied ? 'Link copied.' : 'The link could not be copied.');
+  };
+
+  const copyAction = (doc: FoundDocument) => (
+    <button
+      type="button"
+      onClick={() => void copyLink(doc)}
+      title="Copy link"
+      aria-label={`Copy link for ${doc.title}`}
+      className={ROW_ACTION_CLASS}
+    >
+      <Link2 className="h-3.5 w-3.5" />
+    </button>
+  );
 
   const openAction = (doc: FoundDocument) => {
     if (!onOpenDocument) {
@@ -320,6 +356,7 @@ export const DocumentResultsCard: React.FC<{
                 )}
                 <div className="mt-0.5 flex shrink-0 items-center gap-0.5">
                   {openAction(doc)}
+                  {copyAction(doc)}
                   {rowAction(doc)}
                 </div>
               </div>

@@ -31,6 +31,10 @@
 - [x] `chat.ts` names every checked source in the running line: **Searching Internet Archive, OpenAlex and the web for “{query}”…**, with a single name when one source is checked.
 - [x] **OpenAlex** joins the rows in Settings → Search (`OPENALEX_API_KEY`). It is masked, revealed, and cleared like the others, and `handleUpdateSettings` in `App.tsx` writes it with the other search keys; opening a workspace reads it back into `searchKeys`.
 
+## Documents Found Online
+
+- [x] The **Copy link** control writes `doc.url` with `navigator.clipboard.writeText`, falling back to the hidden-textarea copy used by the reply actions. A resolved write puts **Link copied.** in the card status line; a rejected write puts **The link could not be copied.**
+
 ## Chat Documents
 
 A prompt may carry the text of the PDFs it points at: an attached PDF card, a PDF named in the prompt, or both. The text is read from the workspace copy when the prompt is sent, page by page, and the model's own context window sets how much of it may go. A fixed cap does not serve that: 80,000 characters is about 20k tokens, under twenty pages of ordinary book text, so on a 1M-token model it sent the opening pages of a long document and left the rest out, whatever the model could have read.

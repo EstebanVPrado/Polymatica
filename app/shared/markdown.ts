@@ -590,7 +590,7 @@ function parseStandardMarkdown(text: string): NoteBlock[] {
         id: nextBlockId(),
         type: 'toggle',
         content: line.slice('> [!toggle]'.length).trim(),
-        toggleOpen: true,
+        toggleOpen: false,
         children: [],
       }
       i += 1

@@ -3480,9 +3480,14 @@ export function App() {
       const child = filesRef.current.find((file) => file.id === childId);
       if (!child) return;
       if (!parentId) {
-        const slash = child.folder.lastIndexOf('/');
-        const folder = slash < 0 ? NOTES_FOLDER : child.folder.slice(0, slash);
-        placeDraftNote(childId, folder || NOTES_FOLDER);
+        placeDraftNote(childId, NOTES_FOLDER);
+        const order = orderForNewSibling(
+          noteSiblings(filesRef.current, NOTES_FOLDER, child.name),
+          'bottom'
+        );
+        commitFiles((prev) =>
+          prev.map((file) => (file.id === childId ? { ...file, order } : file))
+        );
         return;
       }
       const parent = filesRef.current.find((file) => file.id === parentId);
@@ -3500,11 +3505,25 @@ export function App() {
         filesRef.current.find((file) => file.id === childId) ?? { folder: '', name: '' }
       );
       const files = result.files;
-      if (result.moved?.id && result.moved.id !== childId) {
-        retargetOpenFile(childId, result.moved.id);
+      const moved = result.moved;
+      if (moved?.id && moved.id !== childId) {
+        retargetOpenFile(childId, moved.id);
       }
       adoptDiskFilesRef.current(files);
-      if (result.moved?.name) rewriteFavorites(fromRel, relativePathOf(result.moved));
+      if (moved?.name) rewriteFavorites(fromRel, relativePathOf(moved));
+      if (parentId === null && moved?.id) {
+        // Un-nesting places the note after the last top-level note under Manual.
+        try {
+          const order = orderForNewSibling(
+            noteSiblings(files, moved.folder, moved.name),
+            'bottom'
+          );
+          const ordered = (await window.polymatica.setNoteOrder(moved.id, order)) as WorkspaceFile[];
+          adoptDiskFilesRef.current(ordered);
+        } catch {
+          // The note already moved; applying the explicit order is best-effort.
+        }
+      }
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Could not move that note');
     }
@@ -3678,6 +3697,31 @@ export function App() {
       layoutRef.current = next;
       return next;
     });
+  };
+
+  /**
+   * Save a temp PDF from the reader into the Files library.
+   *
+   * The main process copies the open temp file, so no second download runs, and
+   * the returned library entry carries the chosen folder and active project. The
+   * tab is retargeted to that entry so the rest of the reader works on the copy.
+   */
+  const handleSaveTempDocument = async (
+    tempFile: WorkspaceFile,
+    folder: string
+  ): Promise<WorkspaceFile> => {
+    if (!window.polymatica) throw new Error('Saving needs the desktop app.');
+    const response = await window.polymatica.saveOpenDocument({
+      fileId: tempFile.id,
+      folder,
+      project: activeLibraryProject(),
+    });
+    if (!response.ok) throw new Error(response.error);
+    const saved = response.file;
+    const next = (await window.polymatica.listFiles()) as WorkspaceFile[];
+    adoptDiskFilesRef.current(next);
+    retargetOpenFile(tempFile.id, saved.id);
+    return saved;
   };
 
   /** Delete a note, every note nested under it, and the subpage cards that open them. */
@@ -4213,11 +4257,17 @@ export function App() {
     }
     if (paneFile.type === 'folder') return null;
     if (paneFile.type === 'file' && paneFile.extension.toLowerCase() === '.pdf') {
+      // A temp PDF is retargeted to its saved library copy after a download. A
+      // stable key keeps the reader mounted, so it can report the save result.
+      const pdfEditorKey = editorKeyByFile.current.get(paneFile.id) ?? paneFile.id;
       return (
         <PdfViewer
-          key={paneFile.id}
+          key={pdfEditorKey}
           file={paneFile}
           viewKey={viewKey}
+          files={files}
+          onCreateFolder={handleCreateFolder}
+          onSaveTempPdf={handleSaveTempDocument}
           onSendSelection={(text, options) => handleSendSelectionToChat(paneFile, text, options)}
           onSendPdf={(payload) => handleSendPdfToChat(paneFile, payload)}
           isFavorite={sidebarFavoritePaths(workspaceMeta).includes(relativePathOf(paneFile))}

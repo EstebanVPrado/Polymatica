@@ -17,7 +17,7 @@ import {
 import { runAgentCompletion } from './chat'
 import { readPdfFile } from './pdfText'
 import { downloadPdfForViewing, downloadPdfToTemp } from './documentDownload'
-import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentOpenRequest, DocumentSources, NoteBlock, WorkspaceFile, WorkstationState } from '../shared/types'
+import type { ChatMessage, ChatMode, ChatQuote, DocumentDownloadRequest, DocumentOpenRequest, DocumentSaveRequest, DocumentSources, NoteBlock, WorkspaceFile, WorkstationState } from '../shared/types'
 import {
   POLYMATICA_FOLDER,
   FILES_FOLDER,
@@ -699,6 +699,33 @@ function registerIpc() {
       return {
         ok: false,
         error: error instanceof Error ? error.message : 'The download failed.',
+      }
+    }
+  })
+
+  ipcMain.handle(IPC.fileSaveOpenDocument, (_e, request: DocumentSaveRequest) => {
+    if (!projectStore.projectRoot) return { ok: false, error: 'Open a workspace first.' }
+    const fileId = typeof request?.fileId === 'string' ? request.fileId.trim() : ''
+    const opened = openDocuments.get(fileId)
+    if (!opened) return { ok: false, error: 'That PDF is no longer open.' }
+    if (!fs.existsSync(opened.localPath)) {
+      return { ok: false, error: 'That PDF is no longer available.' }
+    }
+    const folder =
+      typeof request?.folder === 'string' && request.folder.trim()
+        ? request.folder.trim()
+        : FILES_FOLDER
+    const project =
+      typeof request?.project === 'string' && request.project.trim()
+        ? request.project.trim()
+        : null
+    try {
+      const file = projectStore.addDownloadedFile(opened.localPath, opened.name, folder, project)
+      return { ok: true, file }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'The PDF could not be saved.',
       }
     }
   })

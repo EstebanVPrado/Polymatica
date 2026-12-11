@@ -33,24 +33,6 @@ function lineAround(slices: CaretSlices) {
   };
 }
 
-function inlineText(content: unknown): string {
-  if (!Array.isArray(content)) return '';
-  return content
-    .map((item) => {
-      if (typeof item === 'string') return item;
-      if (item && typeof item === 'object' && 'text' in item) {
-        const text = (item as { text?: string }).text;
-        return typeof text === 'string' ? text : '';
-      }
-      return '';
-    })
-    .join('');
-}
-
-function blockIsBlank(block: NoteBlock): boolean {
-  return inlineText(block.content).trim().length === 0;
-}
-
 function firstTextBlock(blocks: NoteBlock[]): NoteBlock | null {
   for (const block of blocks) {
     if (block.content !== undefined) return block;
@@ -59,8 +41,8 @@ function firstTextBlock(blocks: NoteBlock[]): NoteBlock | null {
 }
 
 /** Add a paragraph under a block, as its first nested block. */
-function insertNestedParagraph(editor: NoteSlashEditor, block: NoteBlock): NoteBlock | null {
-  const inserted = editor.insertBlocks([{ type: 'paragraph' }], block, 'after')[0];
+function insertNestedParagraph(editor: NoteSlashEditor, blockId: string): NoteBlock | null {
+  const inserted = editor.insertBlocks([{ type: 'paragraph' }], blockId, 'after')[0];
   if (!inserted) return null;
   editor.setTextCursorPosition(inserted, 'start');
   if (editor.canNestBlock()) editor.nestBlock();
@@ -82,21 +64,19 @@ function focusBlockBelow(editor: NoteSlashEditor, block: NoteBlock) {
   editor.focus();
 }
 
-/** Put the caret in the next block below when it is empty, otherwise in a new paragraph. */
-function focusEmptyBlockBelow(editor: NoteSlashEditor, block: NoteBlock) {
-  editor.setTextCursorPosition(block, 'start');
-  const next = editor.getTextCursorPosition().nextBlock;
-  if (next && blockIsBlank(next)) {
-    editor.setTextCursorPosition(next, 'start');
+/** Put the caret in a toggle's first nested block, adding one when it has none. */
+function focusToggleBody(editor: NoteSlashEditor, block: ToggleBlock) {
+  const nested = firstTextBlock(block.children ?? []);
+  if (nested) {
+    editor.setTextCursorPosition(nested, 'start');
     editor.focus();
     return;
   }
-  const inserted = editor.insertBlocks([{ type: 'paragraph' }], block, 'after')[0];
+  const inserted = insertNestedParagraph(editor, block.id);
   if (!inserted) return;
   editor.setTextCursorPosition(inserted, 'start');
   editor.focus();
 }
-
 
 /** A callout keeps Enter inside it unless the caret sits on an empty line. */
 function handleCalloutKey(
@@ -126,33 +106,26 @@ function handleCalloutKey(
   return true;
 }
 
-/** A toggle opens onto its nested blocks, and Enter follows the chevron. */
+/** A closed toggle opens on Shift+Enter; Enter creates a sibling toggle. */
 function handleToggleKey(
   event: KeyboardEvent,
   editor: NoteSlashEditor,
   block: ToggleBlock
 ): boolean {
   if (event.key === 'Enter') {
-    if (event.shiftKey) return false;
-    event.preventDefault();
-    event.stopPropagation();
-    const open = block.props?.toggleOpen !== false;
-    if (open) {
-      const nested = firstTextBlock(block.children ?? []);
-      if (nested) {
-        editor.setTextCursorPosition(nested, 'start');
-        editor.focus();
-        return true;
-      }
-      const inserted = insertNestedParagraph(editor, block);
-      if (!inserted) return true;
-      editor.setTextCursorPosition(inserted, 'start');
-      editor.focus();
+    const open = block.props?.toggleOpen === true;
+    if (event.shiftKey) {
+      if (open) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      editor.updateBlock(block.id, { type: 'toggle', props: { toggleOpen: true } });
+      focusToggleBody(editor, block);
       return true;
     }
-    const slices = caretSlices(editor);
-    if (!slices || blockIsBlank(block)) {
-      focusEmptyBlockBelow(editor, block);
+    event.preventDefault();
+    event.stopPropagation();
+    if (open) {
+      focusToggleBody(editor, block);
       return true;
     }
     const inserted = editor.insertBlocks([{ type: 'toggle' }], block, 'after')[0];

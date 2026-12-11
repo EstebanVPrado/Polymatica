@@ -50,6 +50,7 @@ import {
   ProjectAddActions,
   ProjectTagActions,
   RenameMenuItem,
+  ROOT_DROP_RING_CLASS,
   ViewAllRow,
   VIEW_ALL_EMPTY_CLASS,
 } from './sidebar/sidebarActions';
@@ -279,6 +280,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     edge: ModuleDropEdge;
   } | null>(null);
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
+  const [libraryDragId, setLibraryDragId] = useState<string | null>(null);
   const [moveDropTargetId, setMoveDropTargetId] = useState<string | null>(null);
   const [moduleMenu, setModuleMenu] = useState<{
     moduleId: SidebarModule;
@@ -844,6 +846,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     entriesIn,
     draggingItemId,
     setDraggingItemId,
+    setLibraryDragId,
     toggleFolder,
     toggleFavoriteFolder,
     onOpenFile,
@@ -959,10 +962,12 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
 
     if (moduleId === 'files') {
       const filesBodyClass = `${bodyClass} ${
-        moveDropTargetId === FILES_FOLDER
-          ? 'rounded-md bg-white/30 ring-1 ring-inset ring-indigo-300/80'
-          : ''
+        moveDropTargetId === FILES_FOLDER ? ROOT_DROP_RING_CLASS : ''
       }`;
+      const rootDropActive = Boolean(
+        libraryDragId &&
+          files.some((file) => file.id === libraryDragId && file.folder !== FILES_FOLDER)
+      );
       return (
         <div className={filesBodyClass} {...filesRootDropProps}>
           {visibleTopFileEntries.length > 0 ? (
@@ -975,6 +980,7 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
           {filesHasMore && !isViewAll && (
             <ViewAllRow onClick={() => onOpenViewAll?.('files')} />
           )}
+          {rootDropActive && <div data-files-root-drop className="h-8" aria-hidden />}
         </div>
       );
     }

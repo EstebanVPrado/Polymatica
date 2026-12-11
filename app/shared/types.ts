@@ -443,6 +443,20 @@ export type DocumentOpenResponse =
   | { ok: true; file: WorkspaceFile }
   | { ok: false; error: string };
 
+/** One temp PDF from the reader, queued to be saved into the library. */
+export interface DocumentSaveRequest {
+  /** The `__temp__:` id of the open document. */
+  fileId: string;
+  /** A workspace-relative `files/…` folder. */
+  folder: string;
+  project?: string | null;
+}
+
+/** Reply to one temp-file save. */
+export type DocumentSaveResponse =
+  | { ok: true; file: WorkspaceFile }
+  | { ok: false; error: string };
+
 export const POLYMATICA_FOLDER = '.polymatica';
 /** Metadata folder used before the Polymatica rename. Read once, then moved into POLYMATICA_FOLDER. */
 export const LEGACY_POLYMATICA_FOLDER = '.daedalus';

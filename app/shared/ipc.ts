@@ -31,6 +31,7 @@ export const IPC = {
   fileSetNoteOrder: 'file:setNoteOrder',
   fileDownload: 'file:download',
   fileOpenDocument: 'file:openDocument',
+  fileSaveOpenDocument: 'file:saveOpenDocument',
   fileCopyAsset: 'file:copyAsset',
   fileReadAsset: 'file:readAsset',
   fileWriteAsset: 'file:writeAsset',

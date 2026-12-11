@@ -73,14 +73,14 @@ const toggleSpec = createReactBlockSpec(
   {
     type: 'toggle',
     propSchema: {
-      toggleOpen: { default: true },
+      toggleOpen: { default: false },
     },
     content: 'inline',
     hardBreakShortcut: 'none',
   },
   {
     render: ({ block, editor, contentRef }) => {
-      const open = block.props.toggleOpen !== false;
+      const open = block.props.toggleOpen === true;
       return (
         <div className="my-1 flex w-full items-start gap-1.5">
           <button

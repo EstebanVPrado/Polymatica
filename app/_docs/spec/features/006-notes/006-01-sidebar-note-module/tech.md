@@ -12,6 +12,7 @@ How the side bar note tree is built. Behavior is in [Requirements](./product.md)
 - [x] Expanded paths are stored under `notes.expanded`.
 - [x] Favorites are notes, chats, files, and folders, stored under `sidebar.favorites`. A note path already stored under `notes.favorites` stays a favorite note.
 - [x] Dropping a note row on an open note inserts a `pageLink`.
+- [x] Dropping a subpage row on the Notes module body outside a note row calls `onNest(childId, null)`; `ProjectStore.nestNote` moves the note file and its companion folder to the notes root, using an unused name when the name is taken. The body reuses the Files root-drop ring (`ROOT_DROP_RING_CLASS`), and a 32px empty strip appears below the rows while a subpage is dragged so the target is reachable; the drop is accepted only for a subpage. Under **Manual**, the drop also writes the note's `order` after the last top-level note (`setNoteOrder`); under **Last Edited**, the saved `updatedAtMs` places it.
 - [x] Renaming a note renames the file. The body is not rewritten. The companion folder moves with the file.
 - [x] Notes may share a title. Front matter `title` is the name shown in the sidebar, the tab, and the editor, and it is stored as typed. The file path is unique in that folder. Front matter `path` is that file. The companion folder uses the file name. A link to the note uses the path.
 - [x] Naming Rules:

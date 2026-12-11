@@ -5,12 +5,10 @@ import {
   FileText,
   Folder,
   FolderOpen,
-  Link2,
   MessageSquare,
   MoreVertical,
   Plus,
   Star,
-  Trash2,
 } from 'lucide-react';
 import {
   CHAT_DROP_MIME,
@@ -27,13 +25,11 @@ import {
 } from '@shared/types';
 import { companionDirRel, noteDisplayTitle, noteRelPath } from '@shared/notePages';
 import { PdfPageIcon } from '../PdfPageIcon';
-import { MENU_DANGER_CLASS, MENU_ITEM_CLASS, MENU_PANEL_CLASS } from '../solidChrome';
+import { MENU_ITEM_CLASS } from '../solidChrome';
 import {
   EMPTY_ROW_CLASS,
   nextNewFileName,
   nextNewFolderName,
-  ProjectTagActions,
-  RenameMenuItem,
   rowContextMenu,
   rowIconButtonClass,
   VIEW_ALL_EMPTY_CLASS,
@@ -352,7 +348,8 @@ export function sidebarRows(api: SidebarRowsApi) {
   const renderProjectEntry = (entry: WorkspaceFile): React.ReactNode => {
     const isFolder = entry.type === 'folder';
     const pathKey = projectPathOf(entry);
-    const isMenuOpen = openMenuId === entry.id;
+    const menuId = `entry:${entry.id}`;
+    const isMenuOpen = openMenuId === menuId;
     const isExpanded =
       Boolean(expandedFolders[pathKey]) ||
       (Boolean(searchQuery) && isFolder && entryMatchesSearch(entry) && !entry.name.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -383,7 +380,12 @@ export function sidebarRows(api: SidebarRowsApi) {
             if (isFolder) toggleFolder(pathKey);
             else onOpenFile(entry.id);
           }}
-          onContextMenu={(event) => rowContextMenu(event, () => setOpenMenuId(entry.id))}
+          onContextMenu={(event) =>
+            rowContextMenu(event, (anchor) => {
+              setMenuAnchor(anchor);
+              setOpenMenuId(menuId);
+            })
+          }
           className={`group relative flex items-center justify-between transition cursor-pointer ${rowSize} ${
             isFolder ? '' : 'active:cursor-grabbing'
           } ${draggingItemId === entry.id ? 'opacity-40' : ''} ${
@@ -456,73 +458,12 @@ export function sidebarRows(api: SidebarRowsApi) {
             type="button"
             data-row-menu
             data-row-actions
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpenMenuId(isMenuOpen ? null : entry.id);
-            }}
+            onClick={(e) => openRowMenu(e, menuId)}
             className={rowIconButtonClass(isMenuOpen)}
             title="More actions"
           >
             <MoreVertical className="w-3 h-3" />
           </button>
-
-          {isMenuOpen && (
-            <div
-              data-row-menu
-              onClick={(e) => e.stopPropagation()}
-              className={`absolute right-1 z-30 w-44 ${viewAll ? 'top-10' : 'top-7'} ${MENU_PANEL_CLASS}`}
-            >
-              {onRenameFile && (
-                <RenameMenuItem onRename={() => beginRename(`entry:${entry.id}`, entry.name)} />
-              )}
-              {renderFavoriteMenuItem(entry, () => setOpenMenuId(null))}
-              <ProjectTagActions
-                file={entry}
-                projects={projectList}
-                projectFolders={projectFolders}
-                onTag={tagFile}
-              />
-              {onCopyNotePath && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onCopyNotePath(projectPathOf(entry));
-                    setOpenMenuId(null);
-                  }}
-                  className={MENU_ITEM_CLASS}
-                >
-                  <Link2 className="w-3 h-3 text-zinc-400" />
-                  <span>Copy path</span>
-                </button>
-              )}
-              {onRevealFile && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onRevealFile(entry.id);
-                    setOpenMenuId(null);
-                  }}
-                  className={MENU_ITEM_CLASS}
-                >
-                  <FolderOpen className="w-3 h-3 text-zinc-400" />
-                  <span>Reveal in Finder</span>
-                </button>
-              )}
-              {onDeleteFile && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteFile(entry.id);
-                    setOpenMenuId(null);
-                  }}
-                  className={MENU_DANGER_CLASS}
-                >
-                  <Trash2 className="w-3 h-3 text-rose-500" />
-                  <span>Delete</span>
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {isFolder && isExpanded && (

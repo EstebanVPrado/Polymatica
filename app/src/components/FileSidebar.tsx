@@ -889,7 +889,9 @@ export const FileSidebar: React.FC<FileSidebarProps> = ({
     ? openMenuId.slice('module:'.length)
     : openMenuId?.startsWith('item:')
       ? openMenuId.slice('item:'.length)
-      : null;
+      : openMenuId?.startsWith('entry:')
+        ? openMenuId.slice('entry:'.length)
+        : null;
   const moduleMenuFile = moduleMenuFileId
     ? files.find((file) => file.id === moduleMenuFileId)
     : undefined;

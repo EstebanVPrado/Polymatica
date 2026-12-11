@@ -613,7 +613,10 @@ function parseStandardMarkdown(text: string): NoteBlock[] {
       continue
     }
     if (line.startsWith('![')) {
-      const m = line.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/)
+      // Asset names can contain spaces (for example `image 4.png`), so the
+      // path cannot stop at the first space. The optional `w=`/`a=` title is
+      // still separated from the path by whitespace.
+      const m = line.match(/^!\[([^\]]*)\]\(([^)]+?)(?:\s+"([^"]*)")?\)$/)
       if (m) {
         const meta = parseImageTitle(m[3] ?? '')
         blocks.push({

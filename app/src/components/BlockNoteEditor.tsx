@@ -31,7 +31,7 @@ import {
 } from './noteEditorFields';
 import type { ChatSelectionRef, CommentAnchor, NoteBlock, NoteComment, WorkspaceFile } from '@shared/types';
 import { EmojiPicker } from './EmojiPicker';
-import { modShortcut, SelectionToolbar } from './SelectionToolbar';
+import { modShortcut, SelectionToolbar, type SelectionAction } from './SelectionToolbar';
 import { CanvasHeaderActions } from './canvasHeaderActions';
 import { NoteBlockNoteCanvas, type NoteBlockNoteCanvasHandle } from '../noteEditor/NoteBlockNoteCanvas';
 import {
@@ -258,6 +258,9 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const textMenuStateRef = useRef<TextSelectionMenuState | null>(null);
   textMenuStateRef.current = textMenu;
   const spellcheckPendingRef = useRef(false);
+  const spellcheckOpenRef = useRef(false);
+  /** Pointer of the right-click waiting for Electron's misspelled word. */
+  const spellcheckPointerRef = useRef<{ left: number; top: number } | null>(null);
   const spellcheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spellcheckLastRef = useRef<{ word: string; suggestions: string[]; at: number } | null>(null);
   const clearSpellcheckTimer = () => {
@@ -272,11 +275,22 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       spellcheckLastRef.current = { ...data, at: Date.now() };
       spellcheckPendingRef.current = false;
       clearSpellcheckTimer();
-      setTextMenu((current) =>
-        current && !current.text.trim()
-          ? { ...current, word: data.word, suggestions: data.suggestions }
-          : current
-      );
+      const pointer = spellcheckPointerRef.current;
+      spellcheckPointerRef.current = null;
+      if (!pointer) return;
+      spellcheckOpenRef.current = true;
+      // Open the spelling menu at the right-click even when that click selected
+      // the word, which is what the native menu does.
+      setTextMenu({
+        left: pointer.left,
+        top: pointer.top,
+        bottom: pointer.top + 18,
+        text: '',
+        start: 0,
+        end: 0,
+        word: data.word,
+        suggestions: data.suggestions,
+      });
     });
     return () => {
       off();
@@ -512,6 +526,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     historyLock.current = true;
     typingMark.current = null;
     undoArmed.current = false;
+    spellcheckOpenRef.current = false;
     setTextMenu(null);
     setPinnedChat(null);
     blocksRef.current = structuredClone(snapshot.blocks);
@@ -573,7 +588,10 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     placeCaret({ kind: 'block', id: blockId, start: caret, end: caret });
   };
 
-  const closeTextMenu = () => setTextMenu(null);
+  const closeTextMenu = () => {
+    spellcheckOpenRef.current = false;
+    setTextMenu(null);
+  };
 
   const copySelection = (target: EditableField) => {
     const text = selectedFieldTextFromTarget(target, richForTarget(target));
@@ -790,6 +808,26 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     if (!menu) return;
     void writeClipboard(menu.text);
     collapseMenuSelection();
+    closeTextMenu();
+  };
+
+  const nativeCut = () => {
+    void window.polymatica?.editCut?.();
+    closeTextMenu();
+  };
+
+  const nativeCopy = () => {
+    void window.polymatica?.editCopy?.();
+    closeTextMenu();
+  };
+
+  const nativePaste = () => {
+    void window.polymatica?.editPaste?.();
+    closeTextMenu();
+  };
+
+  const disableSpellCheck = () => {
+    void window.polymatica?.spellcheckDisable?.();
     closeTextMenu();
   };
 
@@ -1034,6 +1072,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     typingMark.current = null;
     undoArmed.current = false;
     selectingRef.current = false;
+    spellcheckOpenRef.current = false;
     setTextMenu(null);
     setPinnedChat(null);
   }, [file.id]);
@@ -1123,10 +1162,13 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     };
     const hideMenu = () => {
       spellcheckPendingRef.current = false;
+      spellcheckOpenRef.current = false;
+      spellcheckPointerRef.current = null;
       clearSpellcheckTimer();
       setTextMenu((current) => (current ? null : current));
     };
     const showFromField = () => {
+      if (spellcheckOpenRef.current) return;
       const scroller = root.querySelector<HTMLElement>('[data-note-scroll]');
       const active = document.activeElement;
       if (!ownsField(active)) {
@@ -1168,6 +1210,8 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       spellcheckPendingRef.current = false;
+      spellcheckOpenRef.current = false;
+      spellcheckPointerRef.current = null;
       clearSpellcheckTimer();
       const target = event.target;
       if (!(target instanceof Node)) return;
@@ -1195,20 +1239,37 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       if (target instanceof Element && target.closest('[data-selection-toolbar]')) return;
       if (target instanceof Element && target.closest('[data-polymatica-blocknote]')) {
         if (!(target instanceof Element) || !target.closest('[contenteditable="true"]')) return;
-        const selection = window.getSelection();
-        if (selection && !selection.isCollapsed && selection.toString().trim()) return;
         const top = Math.round(event.clientY);
         const left = Math.round(event.clientX);
         menuTargetRef.current = null;
         menuRichRef.current = null;
-        spellcheckPendingRef.current = true;
+        spellcheckPointerRef.current = { left, top };
         clearSpellcheckTimer();
-        spellcheckTimerRef.current = setTimeout(() => {
-          spellcheckPendingRef.current = false;
-          setTextMenu((current) => (current && !current.word ? null : current));
-        }, 800);
         const recent = spellcheckLastRef.current;
         const fresh = recent && Date.now() - recent.at < 250 ? recent : null;
+        const selection = window.getSelection();
+        const hasSelection = Boolean(
+          selection && !selection.isCollapsed && selection.toString().trim()
+        );
+        if (hasSelection && !fresh) {
+          // Right-clicking a misspelled word selects it on macOS. Keep the
+          // normal selection menu while Electron reports the word, then let
+          // the suggestion payload replace it with the spelling menu.
+          spellcheckPendingRef.current = false;
+          spellcheckTimerRef.current = setTimeout(() => {
+            spellcheckPointerRef.current = null;
+          }, 1000);
+          requestAnimationFrame(showFromField);
+          return;
+        }
+        spellcheckPendingRef.current = true;
+        spellcheckTimerRef.current = setTimeout(() => {
+          spellcheckPendingRef.current = false;
+          spellcheckPointerRef.current = null;
+          setTextMenu((current) =>
+            current && !current.word && !current.text.trim() ? null : current
+          );
+        }, 800);
         setTextMenu({
           left,
           top,
@@ -1234,25 +1295,38 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
           : field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
             ? fieldMenuAnchor(field)
             : null;
+      const top = Math.round(event.clientY);
+      const left = Math.round(event.clientX);
       menuTargetRef.current = field;
       menuRichRef.current = field instanceof HTMLDivElement ? richForTarget(field) : null;
+      spellcheckPointerRef.current = { left, top };
+      clearSpellcheckTimer();
       if (next) {
-        event.preventDefault();
-        spellcheckPendingRef.current = false;
-        clearSpellcheckTimer();
+        // Right-clicking a misspelled word selects it. Keep the selection menu
+        // open while Electron reports the word, and do not preventDefault so
+        // the native context-menu event still fires.
+        spellcheckPendingRef.current = true;
+        spellcheckTimerRef.current = setTimeout(() => {
+          spellcheckPendingRef.current = false;
+          spellcheckPointerRef.current = null;
+          setTextMenu((current) =>
+            current && !current.word && !current.text.trim() ? null : current
+          );
+          requestAnimationFrame(showFromField);
+        }, 800);
         setTextMenu({ ...next });
         return;
       }
       // No selection: keep the menu at the click so spelling suggestions can
       // fill it. Do not preventDefault: Electron reads the misspelled word from
       // the native context-menu event, which preventDefault would suppress.
-      const top = Math.round(event.clientY);
-      const left = Math.round(event.clientX);
       spellcheckPendingRef.current = true;
-      clearSpellcheckTimer();
       spellcheckTimerRef.current = setTimeout(() => {
         spellcheckPendingRef.current = false;
-        setTextMenu((current) => (current && !current.word ? null : current));
+        spellcheckPointerRef.current = null;
+        setTextMenu((current) =>
+          current && !current.word && !current.text.trim() ? null : current
+        );
       }, 800);
       const recent = spellcheckLastRef.current;
       const fresh = recent && Date.now() - recent.at < 250 ? recent : null;
@@ -1279,6 +1353,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         const pos = fieldSelection(field, rich).end;
         setFieldSelection(field, pos, pos, rich);
       }
+      spellcheckOpenRef.current = false;
       setTextMenu(null);
     };
     const onScroll = () => {
@@ -1441,15 +1516,17 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
 
   const misspelledWord = textMenu?.word ?? '';
   const spellingSuggestions = textMenu?.suggestions ?? [];
-  const spellingActions = misspelledWord
+  const spellingSuggestedActions: SelectionAction[] = misspelledWord
+    ? spellingSuggestions.map((suggestion) => ({
+        label: suggestion,
+        onClick: () => {
+          void window.polymatica?.spellcheckReplace?.(suggestion);
+          closeTextMenu();
+        },
+      }))
+    : [];
+  const spellingActions: SelectionAction[] = misspelledWord
     ? [
-        ...spellingSuggestions.map((suggestion) => ({
-          label: suggestion,
-          onClick: () => {
-            void window.polymatica?.spellcheckReplace?.(suggestion);
-            closeTextMenu();
-          },
-        })),
         {
           label: 'Add to dictionary',
           onClick: () => {
@@ -1457,6 +1534,11 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
             closeTextMenu();
           },
         },
+        { label: 'Disable spell check', onClick: disableSpellCheck },
+        { separator: true },
+        { label: 'Cut', shortcut: modShortcut('X'), onClick: nativeCut },
+        { label: 'Copy', shortcut: modShortcut('C'), onClick: nativeCopy },
+        { label: 'Paste', shortcut: modShortcut('V'), onClick: nativePaste },
       ]
     : [];
   const selectionActions = textMenu && textMenu.text.trim()
@@ -1753,8 +1835,10 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       {textMenu && (
         <SelectionToolbar
           anchor={{ left: textMenu.left, top: textMenu.top, bottom: textMenu.bottom }}
-          leading={spellingActions}
-          actions={selectionActions}
+          leading={spellingSuggestedActions}
+          actions={spellingActions.length > 0 ? spellingActions : selectionActions}
+          placement={misspelledWord ? 'below' : 'above'}
+          variant={misspelledWord ? 'solid' : 'dark'}
         />
       )}
     </div>

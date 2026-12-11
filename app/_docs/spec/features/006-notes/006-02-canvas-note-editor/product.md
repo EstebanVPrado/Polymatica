@@ -74,12 +74,14 @@ Tables:
 
 - [x] Spell check: The note title and body check spelling and mark each misspelled word with a red underline.
 - [x] Language: Spelling uses the operating system’s language, and English when the system reports none.
-- [x] Suggestions: Right-clicking a misspelled word shows suggested corrections at the top of the note text menu.
-  - [x] Choosing a suggestion replaces the misspelled word.
-  - [x] **Add to dictionary** stops that word from being marked on this machine.
+- [ ] Spelling menu: Right-clicking a misspelled word opens a menu card that lists, in order, the suggested corrections, **Add to dictionary**, **Disable spell check**, **Cut**, **Copy**, and **Paste** (see [spell-check-menu.png](./spell-check-menu.png)).
+  - [ ] The menu uses the app's solid menu colors: a white card with zinc text.
+  - [ ] Choosing a suggestion replaces the misspelled word.
+  - [ ] **Add to dictionary** stops that word from being marked on this machine.
+  - [ ] **Disable spell check** turns spell checking off until the app restarts.
+  - [ ] The menu has no **Look Up** or **Search with Google** options.
 - [x] Code: Code blocks and inline code are not checked and never show a misspelling underline.
 - [x] Suggest mode: The editor checks spelling in both **Edit** and **Suggest** modes.
-- [x] Always on: Spell check is on for every note, and no setting turns it off.
 
 #### Undo and Redo
 

@@ -490,6 +490,24 @@ function registerIpc() {
     clipboard.writeText(typeof text === 'string' ? text : '')
   })
 
+  ipcMain.handle(IPC.editCut, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    win.webContents.cut()
+  })
+
+  ipcMain.handle(IPC.editCopy, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    win.webContents.copy()
+  })
+
+  ipcMain.handle(IPC.editPaste, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    win.webContents.paste()
+  })
+
   ipcMain.handle(IPC.spellcheckReplace, (event, text: string) => {
     if (typeof text !== 'string' || !text) return
     const win = BrowserWindow.fromWebContents(event.sender)
@@ -502,6 +520,12 @@ function registerIpc() {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (!win || win.isDestroyed()) return false
     return win.webContents.session.addWordToSpellCheckerDictionary(word)
+  })
+
+  ipcMain.handle(IPC.spellcheckDisable, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    win.webContents.session.setSpellCheckerEnabled(false)
   })
 
   ipcMain.on(IPC.modeShortcutSet, (_e, enabled: boolean) => {

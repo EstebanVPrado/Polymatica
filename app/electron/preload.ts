@@ -157,8 +157,12 @@ const api = {
   toggleMaximize: (): Promise<void> => ipcRenderer.invoke(IPC.windowToggleMaximize),
   readClipboard: (): Promise<string> => ipcRenderer.invoke(IPC.editClipboardRead),
   writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke(IPC.editClipboardWrite, text),
+  editCut: (): Promise<void> => ipcRenderer.invoke(IPC.editCut),
+  editCopy: (): Promise<void> => ipcRenderer.invoke(IPC.editCopy),
+  editPaste: (): Promise<void> => ipcRenderer.invoke(IPC.editPaste),
   spellcheckReplace: (text: string): Promise<void> => ipcRenderer.invoke(IPC.spellcheckReplace, text),
   spellcheckAddWord: (word: string): Promise<boolean> => ipcRenderer.invoke(IPC.spellcheckAddWord, word),
+  spellcheckDisable: (): Promise<void> => ipcRenderer.invoke(IPC.spellcheckDisable),
   onSpellcheckSuggestions: (cb: (data: SpellcheckSuggestions) => void) => {
     const handler = (_: Electron.IpcRendererEvent, data: unknown) => {
       if (!data || typeof data !== 'object') return

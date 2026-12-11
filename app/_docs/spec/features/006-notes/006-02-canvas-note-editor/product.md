@@ -27,7 +27,8 @@ The note editor header bar, from left to right has:
 
 Note Title:
 
-- [x] Title field: a text field at the top of the note column that grows with the title. A long title wraps inside the column ([Design System](../../../design-system.md#typography)).
+- [x] Title field: a text field at the top of the note column that grows with the title. 
+- [x] A long title wraps inside the column.
 
 Note Body:
 

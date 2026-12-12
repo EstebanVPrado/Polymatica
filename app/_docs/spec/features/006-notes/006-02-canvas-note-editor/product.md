@@ -130,12 +130,16 @@ Toggle (modeled on Notion):
   - [ ] The selected text stays highlighted while its comment exists.
 - [ ] Write comment card: The card has a text field with the placeholder **Add a comment…** and a send button.
   - [ ] It has no attachment or mention button.
+  - [ ] In a narrow note pane, the write comment card stays a full card at the bottom of the pane instead of collapsing to a marker.
 - [ ] Send a comment: Sending adds the comment to the right of the note column and clears the composer.
   - [ ] An empty comment does not send.
 - [ ] Comment author: A new comment shows the user name from Settings as its author.
   - [ ] When the user name is empty, the author is **You**.
 - [ ] Comment card: The card shows the author’s avatar initial, the author’s name, the relative time, and the comment text (see [comment-card.png](./comment-card.png)).
   - [ ] The card floats at the same height as its highlighted text, to the right of the note column, with no vertical divider line (see [comment-card-placement.png](./comment-card-placement.png)).
+  - [ ] Comment cards share the note’s annotation rail with suggestion cards ([Suggestion Card](../006-03-suggestion/product.md#suggestion-card)). They stack in vertical order, so no card covers another.
+  - [ ] In a narrow note pane, comments collapse to a compact marker with a comment bubble icon and the number of comments anchored there; hovering or clicking it opens the cards as a popover.
+  - [ ] Opening or closing the AI sidebar reflows the rail; the note text stays in place. When the pane becomes narrow, comment cards collapse to markers, and they expand back when it widens.
   - [ ] Hovering or focusing the card shows a reaction button, a resolve checkmark, and a three-dot menu.
   - [ ] Three-dot menu: **Edit** and **Delete** in the error red (see [comment-card-menu.png](./comment-card-menu.png)).
 - [ ] The note body text stays in place when comments are shown.

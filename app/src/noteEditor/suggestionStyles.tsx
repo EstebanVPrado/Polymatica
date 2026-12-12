@@ -30,7 +30,7 @@ function tuneMark(
 /** New text typed in Suggest mode. Inclusive, so the next character stays green. */
 export const suggestionInsertStyle = tuneMark(
   createReactStyleSpec(
-    { type: 'suggestionInsert', propSchema: 'boolean' },
+    { type: 'suggestionInsert', propSchema: 'string' },
     { render: SuggestionInsert }
   ),
   { inclusive: true, excludes: 'suggestionDelete' }
@@ -39,7 +39,7 @@ export const suggestionInsertStyle = tuneMark(
 /** Text removed in Suggest mode. Exclusive, so typing beside it starts a new insertion. */
 export const suggestionDeleteStyle = tuneMark(
   createReactStyleSpec(
-    { type: 'suggestionDelete', propSchema: 'boolean' },
+    { type: 'suggestionDelete', propSchema: 'string' },
     { render: SuggestionDelete }
   ),
   { inclusive: false, excludes: 'suggestionInsert' }

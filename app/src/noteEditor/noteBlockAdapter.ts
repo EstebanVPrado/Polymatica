@@ -3,6 +3,7 @@ import { createBlockId } from '@shared/noteBlockTree';
 import {
   parseSuggestionRuns,
   serializeSuggestionRuns,
+  type SuggestionAuthor,
   type SuggestionKind,
 } from '@shared/suggestionText';
 
@@ -27,11 +28,18 @@ const NATIVE_TYPES = new Set([
   'page',
 ]);
 
-function suggestionOf(styles: unknown): SuggestionKind | undefined {
+type SuggestionMark = { kind: SuggestionKind; author: SuggestionAuthor };
+
+function suggestionOf(styles: unknown): SuggestionMark | undefined {
   if (!styles || typeof styles !== 'object') return undefined;
-  const record = styles as { suggestionDelete?: boolean; suggestionInsert?: boolean };
-  if (record.suggestionDelete) return 'delete';
-  if (record.suggestionInsert) return 'insert';
+  const record = styles as { suggestionDelete?: unknown; suggestionInsert?: unknown };
+  const author = (value: unknown): SuggestionAuthor => (value === 'ai' ? 'ai' : 'user');
+  if (record.suggestionDelete === true || typeof record.suggestionDelete === 'string') {
+    return { kind: 'delete', author: author(record.suggestionDelete) };
+  }
+  if (record.suggestionInsert === true || typeof record.suggestionInsert === 'string') {
+    return { kind: 'insert', author: author(record.suggestionInsert) };
+  }
   return undefined;
 }
 
@@ -45,9 +53,9 @@ function textToInline(text: string | undefined | null) {
     text: run.text,
     styles:
       run.suggestion === 'insert'
-        ? { suggestionInsert: true }
+        ? { suggestionInsert: run.author === 'ai' ? 'ai' : 'user' }
         : run.suggestion === 'delete'
-          ? { suggestionDelete: true }
+          ? { suggestionDelete: run.author === 'ai' ? 'ai' : 'user' }
           : {},
   }));
 }
@@ -61,9 +69,11 @@ function inlineToText(content: unknown): string {
       if (typeof item === 'string') return { text: item };
       if (item && typeof item === 'object' && 'text' in item) {
         const text = (item as { text?: string }).text;
+        const suggestion = suggestionOf((item as { styles?: unknown }).styles);
         return {
           text: typeof text === 'string' ? text : '',
-          suggestion: suggestionOf((item as { styles?: unknown }).styles),
+          suggestion: suggestion?.kind,
+          author: suggestion?.author,
         };
       }
       return { text: '' };

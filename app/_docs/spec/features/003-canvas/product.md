@@ -6,12 +6,14 @@ The canvas is divided into panes: `main` on the left and an optional split pane 
 
 ## Tab Strip
 
-The tab strip belongs to the canvas panel, not to a window-wide bar. It is the canvas panel’s first row, on the bar described in the [Design System](../../design-system.md#surfaces).
+The tab strip belongs to the canvas panel, not to a window-wide bar. It is the canvas panel’s first row, on the bar described in the [Design System](../../foundation/design-system.md#surfaces).
 
 The tab strip shows
-- [x] The tabs of the open items.
-- [x] The active tab is the tab active in the focused pane. 
-- [x] The **Split Editor** button sits at the right end of the tab strip. 
+- [x] The history arrows, the tabs of the open items, and the **New Tab** button.
+- [x] The active tab is the tab active in the focused pane.
+- [x] The **Split Editor** button at the right end, while the canvas is not split; once a split exists, the two pane strips replace it.
+- [x] The **AI sidebar** toggle at the far right, in every state.
+- [x] The **New Tab**, **Split Editor**, and **AI sidebar** buttons share one icon-button box, sit on one top edge at `m-0.5` from the band, and align with each other, following the tab-band action-button rule in the [Design System](../../foundation/design-system.md#surfaces).
 
 Behavior:
 - [x] The empty parts of the tab strip drag the window.

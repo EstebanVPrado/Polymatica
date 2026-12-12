@@ -18,3 +18,4 @@ How notes are stored and edited. Behavior is in [Requirements](./product.md). Th
 
 - [Side Bar Note Module Implementation](./006-01-sidebar-note-module/tech.md) — creation and empty notes, subpages, sibling sort, expanded paths, favorites, naming rules, duplication, and deletion.
 - [Canvas Note Editor Implementation](./006-02-canvas-note-editor/tech.md) — the BlockNote adapter, spell check, undo and redo, save and caret stability, the block menu, Add to Chat, and paragraph spacing.
+- [Suggestion Implementation](./006-03-suggestion/tech.md) — the Suggest-mode marks, their author, and the suggestion card.

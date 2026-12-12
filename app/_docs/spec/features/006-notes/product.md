@@ -14,7 +14,8 @@ The feature is split into three sub-features:
 
 ## Implementation
 
-How the note file model is built is in [Notes Implementation](./tech.md#note-model). The side bar module and the editor each have their own implementation notes:
+How the note file model is built is in [Notes Implementation](./tech.md#note-model). Each sub-feature has its own implementation notes:
 
 - [Side Bar Note Module Implementation](./006-01-sidebar-note-module/tech.md)
 - [Canvas Note Editor Implementation](./006-02-canvas-note-editor/tech.md)
+- [Suggestion Implementation](./006-03-suggestion/tech.md)

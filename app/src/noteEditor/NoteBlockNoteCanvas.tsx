@@ -43,6 +43,7 @@ import {
 } from './commentHighlightPlugin';
 import type { NoteCanvasMode } from './NoteModeMenu';
 import { useSuggestionReview } from './SuggestionCard';
+import type { AnnotationItem } from './AnnotationRail';
 
 export type NoteBlockNoteCanvasHandle = {
   /** The caret for an undo snapshot: its block and the text offset inside it. */
@@ -88,6 +89,10 @@ export type NoteBlockNoteCanvasProps = {
   caretRequest?: number;
   /** The caret is in the body. The title can stop holding this request. */
   onCaretPlaced?: () => void;
+  /** The user name from Settings, used as a suggestion's author. */
+  userName?: string;
+  /** Suggestion rail items for the shared annotation rail in the note editor. */
+  onSuggestionsChange?: (items: AnnotationItem[]) => void;
   /** Edit writes through. Suggest marks insertions and deletions. */
   mode?: NoteCanvasMode;
 };
@@ -201,6 +206,8 @@ export function NoteBlockNoteCanvas({
   caretBlockId = null,
   caretRequest = 0,
   onCaretPlaced,
+  userName = '',
+  onSuggestionsChange,
   mode = 'edit',
 }: NoteBlockNoteCanvasProps) {
   const blocksRef = useRef(blocks);
@@ -700,7 +707,12 @@ export function NoteBlockNoteCanvas({
     onUpdateBlocks(fileId, next, 'BlockNote canvas');
   }, editor);
 
-  const suggestionReview = useSuggestionReview(() => editor.prosemirrorView);
+  const suggestionItems = useSuggestionReview(editor, userName);
+  const onSuggestionsChangeRef = useRef(onSuggestionsChange);
+  onSuggestionsChangeRef.current = onSuggestionsChange;
+  useLayoutEffect(() => {
+    onSuggestionsChangeRef.current?.(suggestionItems);
+  }, [suggestionItems]);
 
   return (
     <div
@@ -708,10 +720,7 @@ export function NoteBlockNoteCanvas({
       data-polymatica-blocknote="true"
       data-note-mode={mode}
       className="polymatica-blocknote bn-mantine bn-default-colors note-blocknote-canvas"
-      onPointerOver={suggestionReview.onPointerOver}
-      onPointerOut={suggestionReview.onPointerOut}
       onClick={(event) => {
-        suggestionReview.onClick(event);
         const highlight =
           event.target instanceof Element
             ? event.target.closest('.polymatica-comment-highlight')
@@ -733,7 +742,6 @@ export function NoteBlockNoteCanvas({
           <FormattingToolbarController formattingToolbar={formattingToolbar} />
         </BlockNoteView>
       </VaultNotesProvider>
-      {suggestionReview.card}
     </div>
   );
 }

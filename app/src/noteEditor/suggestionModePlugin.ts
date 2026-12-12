@@ -5,7 +5,6 @@ import { ReplaceStep } from '@tiptap/pm/transform'
 const suggestionPluginKey = new PluginKey('polymatica-suggestion')
 const SUGGESTION_META = 'polymatica-suggestion'
 
-export type SuggestionKind = 'insert' | 'delete'
 export type SuggestionAction = 'accept' | 'reject'
 
 type SuggestionDispatch = {
@@ -17,51 +16,41 @@ type SuggestionDispatch = {
   dispatch: (tr: Transaction) => void
 }
 
-/** The whole run of one suggestion mark that contains `pos`. */
-export function suggestionRange(
-  doc: ProseNode,
-  pos: number,
-  markType: MarkType
-): { from: number; to: number } | null {
-  const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)))
-  const after = $pos.nodeAfter
-  const before = $pos.nodeBefore
-  let from = pos
-  let to = pos
-  if (after?.isText && markType.isInSet(after.marks)) to = pos + after.nodeSize
-  else if (before?.isText && markType.isInSet(before.marks)) from = pos - before.nodeSize
-  else return null
-  while (from > 0) {
-    const $from = doc.resolve(from)
-    if (!$from.nodeBefore?.isText || !markType.isInSet($from.nodeBefore.marks)) break
-    from -= $from.nodeBefore.nodeSize
-  }
-  while (to < doc.content.size) {
-    const $to = doc.resolve(to)
-    if (!$to.nodeAfter?.isText || !markType.isInSet($to.nodeAfter.marks)) break
-    to += $to.nodeAfter.nodeSize
-  }
-  return from < to ? { from, to } : null
-}
-
 /**
- * Accept keeps an insertion and drops a deletion. Reject drops an insertion
- * and restores a deletion. The transaction is not tracked as a new suggestion.
+ * Accept keeps every insertion and drops every deletion in the run. Reject
+ * drops every insertion and restores every deletion. The transaction is not
+ * tracked as a new suggestion.
  */
-export function resolveSuggestion(
+export function resolveSuggestionRun(
   view: SuggestionDispatch,
   from: number,
   to: number,
-  kind: SuggestionKind,
   action: SuggestionAction
 ) {
-  const drop =
-    (kind === 'insert' && action === 'reject') || (kind === 'delete' && action === 'accept')
-  const markName = kind === 'insert' ? 'suggestionInsert' : 'suggestionDelete'
-  const mark = view.state.schema.marks[markName]
+  const insertType = view.state.schema.marks.suggestionInsert
+  const deleteType = view.state.schema.marks.suggestionDelete
+  if (!insertType || !deleteType) return
   const tr = view.state.tr
-  if (drop) tr.delete(from, to)
-  else if (mark) tr.removeMark(from, to, mark)
+  const removeMarks: { from: number; to: number; type: MarkType }[] = []
+  const deletes: { from: number; to: number }[] = []
+  view.state.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText || !node.text) return
+    const start = Math.max(from, pos)
+    const end = Math.min(to, pos + node.nodeSize)
+    if (start >= end) return
+    if (insertType.isInSet(node.marks)) {
+      if (action === 'reject') deletes.push({ from: start, to: end })
+      else removeMarks.push({ from: start, to: end, type: insertType })
+    } else if (deleteType.isInSet(node.marks)) {
+      if (action === 'accept') deletes.push({ from: start, to: end })
+      else removeMarks.push({ from: start, to: end, type: deleteType })
+    }
+  })
+  // Marks do not change positions; delete them first so the ranges stay valid.
+  for (const range of removeMarks) tr.removeMark(range.from, range.to, range.type)
+  deletes.sort((left, right) => right.from - left.from)
+  for (const range of deletes) tr.delete(range.from, range.to)
+  if (!tr.docChanged) return
   tr.setMeta(SUGGESTION_META, true)
   view.dispatch(tr)
 }
@@ -115,7 +104,7 @@ function deletedText(
     if (insertType.isInSet(node.marks)) return
     const marks = node.marks.filter((mark) => mark.type !== insertType)
     parts.push(
-      doc.type.schema.text(text, deleteType.isInSet(marks) ? marks : [...marks, deleteType.create()])
+      doc.type.schema.text(text, deleteType.isInSet(marks) ? marks : [...marks, deleteType.create({ stringValue: 'user' })])
     )
   })
   return Fragment.from(parts)
@@ -193,7 +182,7 @@ export function createSuggestionModePlugin(enabled: () => boolean): Plugin {
         const insertTo = insertFrom + change.insertedSize
         if (insertTo > insertFrom) {
           tr.removeMark(insertFrom, insertTo, deleteType)
-          tr.addMark(insertFrom, insertTo, insertType.create())
+          tr.addMark(insertFrom, insertTo, insertType.create({ stringValue: 'user' }))
         }
       }
       if (changes.some((change) => change.restore.size > 0)) {

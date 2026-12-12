@@ -1,12 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react';
-import { ArrowUp, Check, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { ArrowUp, Check, MessageSquareText, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import type { CommentAnchor, NoteComment } from '@shared/types';
 import {
   MENU_DANGER_CLASS,
@@ -14,6 +7,7 @@ import {
   MENU_PANEL_CLASS,
 } from '../components/solidChrome';
 import { DRAFT_COMMENT_ID } from './commentHighlightPlugin';
+import type { AnnotationItem } from './AnnotationRail';
 
 const REACTIONS = ['👍', '❤️', '🎉', '😄'];
 
@@ -295,8 +289,20 @@ export type CommentComposerState =
 
 const COMPOSER_KEY = '__composer__';
 
-/** Floating comment cards, at the height of each highlight. The overlay takes no layout width. */
-export function NoteCommentsOverlay({
+function CommentMarker({ count }: { count: number }) {
+  return (
+    <span className="flex items-center gap-1 text-zinc-500">
+      <MessageSquareText className="h-4 w-4" strokeWidth={2} />
+      <span className="text-[12px] font-medium leading-none">{count}</span>
+    </span>
+  );
+}
+
+/**
+ * Turns note comments and the open composer into annotation rail items. Their
+ * positions come from the comment highlight DOM, so cards follow the note.
+ */
+export function useCommentAnnotations({
   rootRef,
   comments,
   composer,
@@ -318,162 +324,88 @@ export function NoteCommentsOverlay({
   onDelete: (comment: NoteComment) => void;
   onToggleResolved: (comment: NoteComment) => void;
   onReact: (comment: NoteComment, emoji: string) => void;
-}) {
+}): AnnotationItem[] {
   const now = useNow();
-  const overlayRef = useRef<HTMLDivElement>(null);
   const composerTargetId = composer
     ? composer.mode === 'edit'
       ? composer.comment.id
       : DRAFT_COMMENT_ID
     : null;
 
-  const position = useCallback(() => {
+  const elementOf = (id: string | null) => {
+    if (!id) return null;
     const root = rootRef.current;
-    const overlay = overlayRef.current;
-    if (!root || !overlay) return;
-    const cardElement = (key: string) =>
-      overlay.querySelector<HTMLDivElement>(
-        `[data-comment-card-wrapper="${CSS.escape(key)}"]`
-      );
-    const rootRect = overlay.getBoundingClientRect();
-    const scroll = root.querySelector<HTMLElement>('[data-note-scroll="true"]');
-    const scrollRect = scroll?.getBoundingClientRect();
-    const editor = root.querySelector<HTMLElement>('.bn-editor');
-    const editorRight = editor
-      ? editor.getBoundingClientRect().right - rootRect.left
-      : rootRect.width;
-    const available = rootRect.width - editorRight - 16;
-    const width = Math.round(Math.max(200, Math.min(320, available)));
-    const left = Math.round(available >= 320 ? rootRect.width - width - 16 : editorRight + 12);
+    if (!root) return null;
+    return root.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(id)}"]`);
+  };
+  const rectOf = (id: string | null) => {
+    const rect = elementOf(id)?.getBoundingClientRect();
+    return rect ? { top: rect.top, bottom: rect.bottom } : null;
+  };
+  const reveal = (id: string | null) => {
+    elementOf(id)?.scrollIntoView({ block: 'center' });
+  };
 
-    const place = (element: HTMLDivElement | null, commentId: string) => {
-      if (!element) return null;
-      const highlight = root.querySelector<HTMLElement>(
-        `[data-comment-id="${CSS.escape(commentId)}"]`
-      );
-      const rect = highlight?.getBoundingClientRect();
-      if (!rect) {
-        element.style.display = 'none';
-        return null;
-      }
-      const visible = scrollRect
-        ? rect.bottom >= scrollRect.top && rect.top <= scrollRect.bottom
-        : true;
-      element.style.left = `${left}px`;
-      element.style.width = `${width}px`;
-      return { element, top: rect.top - rootRect.top, visible };
-    };
-
-    const items = comments
-      .map((comment) => place(cardElement(comment.id), comment.id))
-      .filter(
-        (item): item is { element: HTMLDivElement; top: number; visible: boolean } =>
-          item !== null
-      )
-      .sort((first, second) => first.top - second.top);
-
-    const composerItem = composerTargetId
-      ? place(cardElement(COMPOSER_KEY), composerTargetId)
-      : null;
-    const visibleComposer = composerItem?.visible ? composerItem : null;
-    if (visibleComposer) {
-      const index = items.findIndex((item) => item.top > visibleComposer.top);
-      items.splice(index < 0 ? items.length : index, 0, visibleComposer);
-    }
-
-    let cursor = -Infinity;
-    for (const item of items) {
-      if (!item.visible) {
-        item.element.style.display = 'none';
-        continue;
-      }
-      const height = item.element.offsetHeight;
-      const top = Math.max(item.top, cursor);
-      item.element.style.display = '';
-      item.element.style.top = `${Math.round(top)}px`;
-      cursor = top + height + 8;
-    }
-
-    const composerElement = cardElement(COMPOSER_KEY);
-    if (composerElement && composerTargetId && !visibleComposer) {
-      const height = composerElement.offsetHeight;
-      const bottom = scrollRect ? scrollRect.bottom - rootRect.top : rootRect.height;
-      composerElement.style.display = '';
-      composerElement.style.left = `${left}px`;
-      composerElement.style.width = `${width}px`;
-      composerElement.style.top = `${Math.round(Math.max(0, bottom - height - 16))}px`;
-    }
-  }, [comments, composerTargetId, rootRef]);
-
-  useLayoutEffect(position);
-
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const scroll = root.querySelector<HTMLElement>('[data-note-scroll="true"]');
-    let frame = 0;
-    const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(position);
-    };
-    const observer = new MutationObserver(schedule);
-    observer.observe(root, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributes: true,
-      attributeFilter: ['class', 'data-comment-id'],
+  const items: AnnotationItem[] = [];
+  const groups = new Map<string, NoteComment[]>();
+  for (const comment of comments) {
+    const key = `${comment.blockIndex}:${comment.start}:${comment.occurrence}:${comment.quote}`;
+    const group = groups.get(key) ?? [];
+    group.push(comment);
+    groups.set(key, group);
+  }
+  for (const [key, group] of groups) {
+    const first = group[0];
+    items.push({
+      id: `comment-group:${key}`,
+      kind: 'comment',
+      label: group.length === 1 ? `Comment by ${first.author}` : `${group.length} comments`,
+      memberIds: group.map((comment) => comment.id),
+      anchorRect: () => rectOf(first.id),
+      reveal: () => reveal(first.id),
+      card: (
+        <div className="flex flex-col gap-2">
+          {group.map((comment) => (
+            <CommentCard
+              key={comment.id}
+              comment={comment}
+              now={now}
+              focused={focusedId === comment.id}
+              onEdit={() => onEdit(comment)}
+              onDelete={() => onDelete(comment)}
+              onToggleResolved={() => onToggleResolved(comment)}
+              onReact={(emoji) => onReact(comment, emoji)}
+            />
+          ))}
+        </div>
+      ),
+      marker: <CommentMarker count={group.length} />,
     });
-    scroll?.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      scroll?.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-    };
-  }, [position, rootRef]);
+  }
 
-  return (
-    <div
-      ref={overlayRef}
-      aria-label="Comments"
-      className="pointer-events-none absolute inset-0 z-10"
-    >
-      {comments.map((comment) => (
-        <div
-          key={comment.id}
-          data-comment-card-wrapper={comment.id}
-          className="pointer-events-auto absolute"
-        >
-          <CommentCard
-            comment={comment}
-            now={now}
-            focused={focusedId === comment.id}
-            onEdit={() => onEdit(comment)}
-            onDelete={() => onDelete(comment)}
-            onToggleResolved={() => onToggleResolved(comment)}
-            onReact={(emoji) => onReact(comment, emoji)}
-          />
-        </div>
-      ))}
-      {composer ? (
-        <div
-          data-comment-card-wrapper={COMPOSER_KEY}
-          className="pointer-events-auto absolute"
-        >
-          <CommentComposer
-            key={
-              composer.mode === 'edit'
-                ? `edit:${composer.comment.id}`
-                : `draft:${composer.anchor.blockIndex}:${composer.anchor.start}:${composer.anchor.occurrence}`
-            }
-            initialText={composer.mode === 'edit' ? composer.comment.text : ''}
-            onSubmit={onSubmit}
-            onCancel={onCancel}
-          />
-        </div>
-      ) : null}
-    </div>
-  );
+  if (composer) {
+    items.push({
+      id: COMPOSER_KEY,
+      kind: 'composer',
+      label: composer.mode === 'edit' ? 'Edit comment' : 'Write a comment',
+      alwaysOpen: true,
+      anchorRect: () => rectOf(composerTargetId),
+      reveal: () => reveal(composerTargetId),
+      card: (
+        <CommentComposer
+          key={
+            composer.mode === 'edit'
+              ? `edit:${composer.comment.id}`
+              : `draft:${composer.anchor.blockIndex}:${composer.anchor.start}:${composer.anchor.occurrence}`
+          }
+          initialText={composer.mode === 'edit' ? composer.comment.text : ''}
+          onSubmit={onSubmit}
+          onCancel={onCancel}
+        />
+      ),
+      marker: null,
+    });
+  }
+
+  return items;
 }

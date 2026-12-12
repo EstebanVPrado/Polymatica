@@ -20,21 +20,27 @@
     "sidebarOpen": true,
     "sidebarWidth": 240,
     "splitRatio": 0.52,
-    "focused": "main",
+    "focused": "split",
     "main": {
       "tabs": [
-        "notes/ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 Parent.md"
+        "__launcher__",
+        "__launcher__"
+      ],
+      "activeIndex": 1
+    },
+    "split": {
+      "tabs": [
+        "__launcher__"
       ],
       "activeIndex": 0
     },
-    "split": null,
     "modulesCollapsed": {
       "favorites": false,
       "notes": false,
       "chat": false,
       "files": false
     },
-    "aiSidebarOpen": false,
+    "aiSidebarOpen": true,
     "aiSidebarWidth": 380
   }
 }

@@ -51,6 +51,7 @@ The requirements below describe **Glass** mode. In Light and Dark the wallpaper 
 - [x] The PDF’s page toolbar is a chrome bar like its header, with a white hairline and white hover tints, so the reading pane sits under one continuous band of glass.
 - [x] Tabs are rounded capsules: the active tab is a raised glass pill, an inactive tab is clear until hovered, and the tab strip has no per-tab borders.
 - [x] The tab band’s back, forward, and close controls use a white hover, like the tab capsules. An icon button that also sits on the note’s white page — the favorite star — keeps a neutral zinc hover, so it stays visible on white.
+- [x] The tab band’s action buttons — **New Tab**, **Split Editor**, and the AI sidebar toggle — share one icon-button box: a 32 px square (`h-8 w-8`), `rounded-lg`, a centered icon, and `m-0.5` spacing. They are top-aligned in the 40 px band by that `m-0.5`, so all three boxes share one top edge and one vertical center. They use the same white hover as the history arrows, so the action buttons read as one row of peers, with the AI sidebar toggle at the far right.
 - [x] The side bar’s search field, project switcher, module rows, and footer are clear or raised glass; the hover tint is white, not gray.
 
 ### Accent and Interactive States

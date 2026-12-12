@@ -7,7 +7,7 @@ The AI sidebar is a panel on the right of the canvas that holds chat tabs. It re
 - [x] Placement: 
     - [x] Sits right of canvas.
     - [x] The AI side bar is its own floating panel, like the normal side bar and the canvas.
-- [x] Toggle button: Button on the right side of the tab strip that opens/closes the sidebar.
+- [x] Toggle button: Button on the right side of the tab strip that opens/closes the sidebar, in the tab-band action-button box defined in the [Design System](../../foundation/design-system.md#surfaces).
 
 - [x] The sidebar looks like the Cursor sidebar (see screenshot, [cursor_sidebar.png](./cursor_sidebar.png))
   - [x] Tabs: Side bar has tabs. Only chat tabs!

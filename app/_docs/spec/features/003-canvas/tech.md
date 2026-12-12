@@ -22,6 +22,7 @@ How the canvas tab strip and the editor-pane model are built. Behavior is in [Re
 ## Tab Strip and History
 
 - [x] `renderTabStrip(paneKey)` renders each pane's strip as `role="tablist"` with `data-tab-strip`, `data-tab-count`, and per-tab `data-tab-id`, `data-tab-pane`, and `data-tab-index` hooks.
+- [x] The tab band's action buttons share one set of classes: `m-0.5 flex h-8 w-8 items-center justify-center rounded-lg` with a centered icon and the white hover. `renderTabStrip` renders **New Tab**; the shell renders **Split Editor** only while `layout.split` is null and the AI sidebar toggle at the far right ([AI Sidebar](../013-ai-sidebar/tech.md#floating-panel)). Each button sits directly in an `items-stretch` row so its `m-0.5` top margin gives all three the same top edge (2 px in the 40 px band); do not wrap one in `items-center`, which centers it 2 px lower than its peers.
 - [x] A tab shows the launcher **New Tab** plus icon, a project home's emoji or folder glyph and project name, a note's `noteDisplayTitle`, a chat's `chatTabLabel`, or a file's own icon and name. A tab whose file is gone, or whose project is no longer in the snapshot, renders nothing rather than read a missing record.
 - [x] A view-all tab shows the module name.
 - [x] The close button is `data-tab-close`, hidden until hover unless the tab is active. Middle-click on a tab also closes it. `handleCloseTab` routes to `closeFileInLayout`.
@@ -71,4 +72,4 @@ How the canvas tab strip and the editor-pane model are built. Behavior is in [Re
 
 - Run `npm --prefix app run build`: the renderer, main, preload, and shared types compile.
 - Run `npm --prefix app run electron:dev`: opening an item takes over the active tab, an already-open item returns to its tab, split and drag-to-edge create a right pane, closing the last split tab collapses it, and a restart restores tabs, order, active tab, split, and the reader's PDF page.
-- The tab strip has no automated test; verify the take-over, history arrows, drag reorder, and split behavior in the Electron window.
+- The tab strip has no automated test; verify the take-over, history arrows, drag reorder, split behavior, and that the tab-band action buttons share one icon-button box in the Electron window.

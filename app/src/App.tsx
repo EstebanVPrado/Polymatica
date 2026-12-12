@@ -5136,13 +5136,13 @@ export function App() {
                 <>
                   {renderHistoryNav('main')}
                   {renderTabStrip('main')}
-                  <div className="app-no-drag flex shrink-0 items-center px-1.5">
+                  <div className="app-no-drag flex shrink-0">
                     <button
                       type="button"
                       onClick={() => setLayout((prev) => splitEditorLayout(prev))}
                       aria-label="Split Editor"
-                      title="Split Editor (⌘\)"
-                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition hover:bg-white/60 hover:text-zinc-800"
+                      title="Split Editor (⌘\\)"
+                      className="m-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-zinc-500 transition hover:bg-white/60 hover:text-zinc-800 shrink-0"
                     >
                       <Columns2 className="h-4 w-4" />
                     </button>

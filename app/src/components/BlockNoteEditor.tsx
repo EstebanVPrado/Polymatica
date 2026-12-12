@@ -67,7 +67,8 @@ import {
 } from './editor/editorSelection';
 import { BreadcrumbIcon, NoteCoverBanner } from './editor/noteChrome';
 import { NoteModeMenu, type NoteCanvasMode } from '../noteEditor/NoteModeMenu';
-import { NoteCommentsOverlay, type CommentComposerState } from '../noteEditor/NoteComments';
+import { useCommentAnnotations, type CommentComposerState } from '../noteEditor/NoteComments';
+import { AnnotationRail, type AnnotationItem } from '../noteEditor/AnnotationRail';
 
 interface BlockNoteEditorProps {
   file: WorkspaceFile;
@@ -194,6 +195,7 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
   const comments = file.comments ?? EMPTY_COMMENTS;
   const [commentComposer, setCommentComposer] = useState<CommentComposerState>(null);
   const [focusedCommentId, setFocusedCommentId] = useState<string | null>(null);
+  const [suggestionItems, setSuggestionItems] = useState<AnnotationItem[]>([]);
   const noteSessionKey = editorKey ?? file.id;
   const [modeSessionKey, setModeSessionKey] = useState(noteSessionKey);
   const [noteMode, setNoteMode] = useState<NoteCanvasMode>('edit');
@@ -921,6 +923,20 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
     patchComment(comment.id, { reactions: next });
   };
 
+  const commentAnnotations = useCommentAnnotations({
+    rootRef: editorRootRef,
+    comments,
+    composer: commentComposer,
+    focusedId: focusedCommentId,
+    onSubmit: submitComment,
+    onCancel: () => setCommentComposer(null),
+    onEdit: (comment) => setCommentComposer({ mode: 'edit', comment }),
+    onDelete: deleteComment,
+    onToggleResolved: (comment) => patchComment(comment.id, { resolved: !comment.resolved }),
+    onReact: toggleReaction,
+  });
+  const annotationItems = [...suggestionItems, ...commentAnnotations];
+
 
   useEffect(() => {
     if (!focusedCommentId) return;
@@ -1509,7 +1525,6 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
       : 'pointer-events-none opacity-0 group-hover/title:pointer-events-auto group-hover/title:opacity-100'
   }`;
   const showAddCover = !embedded && !file.cover && !!onUpdateCover;
-  const showComments = comments.length > 0 || commentComposer !== null;
   const typedTitle = titleDraft.replace(/\s+/g, ' ').trim();
   const breadcrumbCurrentTitle =
     typedTitle && !isGeneratedNoteTitle(typedTitle) ? typedTitle : noteDisplayTitle(file);
@@ -1774,6 +1789,8 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
                 editorKey={editorKey}
                 mode={noteMode}
                 parentFileId={file.id}
+                userName={userName}
+                onSuggestionsChange={setSuggestionItems}
                 blocks={blocks}
                 caretBlockId={titleEnterFocusId || titleEnterBlockRef.current}
                 caretRequest={bodyCaretRequest}
@@ -1816,22 +1833,11 @@ export const BlockNoteEditor: React.FC<BlockNoteEditorProps> = ({
         <div className="min-h-[12vh] flex-1" aria-hidden="true" />
         </div>
       </div>
-      {showComments && (
-        <NoteCommentsOverlay
-          rootRef={editorRootRef}
-          comments={comments}
-          composer={commentComposer}
-          focusedId={focusedCommentId}
-          onSubmit={submitComment}
-          onCancel={() => setCommentComposer(null)}
-          onEdit={(comment) => setCommentComposer({ mode: 'edit', comment })}
-          onDelete={deleteComment}
-          onToggleResolved={(comment) =>
-            patchComment(comment.id, { resolved: !comment.resolved })
-          }
-          onReact={toggleReaction}
-        />
-      )}
+      <AnnotationRail
+        rootRef={editorRootRef}
+        items={annotationItems}
+        requestedOpenId={focusedCommentId}
+      />
       {textMenu && (
         <SelectionToolbar
           anchor={{ left: textMenu.left, top: textMenu.top, bottom: textMenu.bottom }}

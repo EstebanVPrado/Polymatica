@@ -4,6 +4,7 @@ import {
   parseSuggestionRuns,
   serializeSuggestionRuns,
   suggestionPlain,
+  type SuggestionAuthor,
   type SuggestionKind,
   type SuggestionRun,
 } from './suggestionText'
@@ -448,7 +449,7 @@ function paragraphBlock(text: string): NoteBlock {
   return {
     id: createBlockId(),
     type: 'paragraph',
-    content: serializeSuggestionRuns([{ text, suggestion: 'insert' }]),
+    content: serializeSuggestionRuns([{ text, suggestion: 'insert', author: 'ai' }]),
   }
 }
 
@@ -459,11 +460,23 @@ function spliceSuggestion(content: string, start: number, end: number, replaceme
   const after: SuggestionRun[] = []
   let pos = 0
 
-  const push = (bucket: SuggestionRun[], text: string, suggestion?: SuggestionKind) => {
+  const push = (
+    bucket: SuggestionRun[],
+    text: string,
+    suggestion?: SuggestionKind,
+    author?: SuggestionAuthor
+  ) => {
     if (!text) return
     const last = bucket[bucket.length - 1]
-    if (last && last.suggestion === suggestion) last.text += text
-    else bucket.push(suggestion ? { text, suggestion } : { text })
+    if (
+      last &&
+      last.suggestion === suggestion &&
+      (last.author ?? 'user') === (author ?? 'user')
+    ) {
+      last.text += text
+    } else {
+      bucket.push(suggestion ? { text, suggestion, author } : { text })
+    }
   }
 
   for (const run of runs) {
@@ -480,7 +493,7 @@ function spliceSuggestion(content: string, start: number, end: number, replaceme
       }
       const bucket = mode === 'before' ? before : mode === 'mid' ? deleted : after
       const suggestion: SuggestionKind | undefined = mode === 'mid' ? 'delete' : run.suggestion
-      push(bucket, buf, suggestion)
+      push(bucket, buf, suggestion, mode === 'mid' ? 'ai' : run.author)
       buf = ''
     }
     for (let index = 0; index < run.text.length; index += 1) {
@@ -507,7 +520,7 @@ function spliceSuggestion(content: string, start: number, end: number, replaceme
   }
 
   const merged: SuggestionRun[] = [...before, ...deleted]
-  if (replacement) merged.push({ text: replacement, suggestion: 'insert' })
+  if (replacement) merged.push({ text: replacement, suggestion: 'insert', author: 'ai' })
   merged.push(...after)
   return serializeSuggestionRuns(merged)
 }
